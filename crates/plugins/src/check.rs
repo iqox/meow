@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use xo_contract::{ItemData, Mode};
+use xo_contract::{ItemData, MAP_ITEM_PREFIX, Mode};
 use xo_player::{
     Control, EditError, Enchantment, GameMode, ItemStack, MAX_FILLED_BLOCKS, Owner, PlayerId,
     WorldError, enchantment_name, enchantment_named,
@@ -12,6 +12,7 @@ use crate::menu::MenuKind;
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 use crate::traces::Traces;
+use crate::worlds::{MAX_COPIES_PER_TICK, MAX_NOTES_PER_TICK};
 
 pub(crate) const MAX_TEXT_BYTES: usize = 4_096;
 pub(crate) const MAX_SCREEN_TEXT_BYTES: usize = 256;
@@ -24,6 +25,7 @@ const HIGHEST_Y: f32 = 4_096.0;
 const MAX_LOGGED_UNKNOWNS: usize = 64;
 const MAX_CLOSED_MENUS: usize = 64;
 const MAX_FAILED_DATA: usize = 1_024;
+const MAX_ASKED_COPIES: usize = 256;
 pub(crate) const NAMESPACE: &str = "minecraft:";
 
 #[derive(Default)]
@@ -36,6 +38,9 @@ pub(crate) struct Ledger {
     pub(crate) projectiles_left: u32,
     pub(crate) explosions_left: u32,
     pub(crate) particles_left: u32,
+    pub(crate) copies_left: u32,
+    pub(crate) notes_left: u32,
+    pub(crate) asked_copies: VecDeque<String>,
     pub(crate) open_menus: BTreeMap<PlayerId, (u32, MenuKind)>,
     pub(crate) closed_menus: Vec<(PlayerId, u32)>,
     pub(crate) pending_fills: BTreeMap<([i32; 3], [i32; 3]), Vec<u32>>,
@@ -44,6 +49,7 @@ pub(crate) struct Ledger {
     pub(crate) failed_data: Vec<u32>,
     pub(crate) traces: Traces,
     pub(crate) last_skin: Option<CachedSkin>,
+    next_handle: u64,
 }
 
 impl Ledger {
@@ -55,6 +61,9 @@ impl Ledger {
             projectiles_left: MAX_THROWN_PROJECTILES,
             explosions_left: MAX_EXPLOSIONS,
             particles_left: MAX_PARTICLES,
+            copies_left: MAX_COPIES_PER_TICK,
+            notes_left: MAX_NOTES_PER_TICK,
+            asked_copies: VecDeque::new(),
             open_menus: BTreeMap::new(),
             closed_menus: Vec::new(),
             pending_fills: BTreeMap::new(),
@@ -63,7 +72,28 @@ impl Ledger {
             failed_data: Vec::new(),
             traces: Traces::default(),
             last_skin: None,
+            next_handle: 0,
         }
+    }
+
+    pub(crate) fn next_handle(&mut self) -> u64 {
+        self.next_handle = self.next_handle.wrapping_add(1);
+        self.next_handle
+    }
+
+    pub(crate) fn note_asked_copy(&mut self, copy: String) {
+        if self.asked_copies.len() >= MAX_ASKED_COPIES {
+            self.asked_copies.pop_front();
+        }
+        self.asked_copies.push_back(copy);
+    }
+
+    pub(crate) fn take_asked_copy(&mut self, copy: &str) -> bool {
+        let Some(index) = self.asked_copies.iter().position(|asked| asked == copy) else {
+            return false;
+        };
+        self.asked_copies.remove(index);
+        true
     }
 
     pub(crate) fn note_closed(&mut self, player: PlayerId, menu: u32) {
@@ -80,6 +110,7 @@ impl Ledger {
 
     pub(crate) fn clear_state(&mut self) {
         self.timers.clear();
+        self.asked_copies.clear();
         self.open_menus.clear();
         self.closed_menus.clear();
         self.pending_fills.clear();
@@ -227,6 +258,7 @@ pub(crate) fn resolve_block(
 pub(crate) fn build_item(
     level: &Control<'_, Shelf>,
     plugin: &str,
+    maps: &BTreeSet<String>,
     unknowns: &mut Unknowns,
     item: &ItemData,
     max_count: i32,
@@ -241,12 +273,26 @@ pub(crate) fn build_item(
     {
         return None;
     }
-    let Some(mut stack) = (item.name.len() <= MAX_NAME_BYTES)
-        .then(|| level.item(&item.name, item.count))
-        .flatten()
-    else {
-        unknowns.note(plugin, "item", &item.name);
-        return None;
+    let mut stack = if let Some(map) = item.name.strip_prefix(MAP_ITEM_PREFIX) {
+        if map.is_empty() || map.len() > MAX_NAME_BYTES {
+            return None;
+        }
+        let full = format!("{plugin}:{map}");
+        if !maps.contains(&full) {
+            return None;
+        }
+        let mut stack = level.map_item(&full)?;
+        stack.count = item.count;
+        stack
+    } else {
+        let Some(stack) = (item.name.len() <= MAX_NAME_BYTES)
+            .then(|| level.item(&item.name, item.count))
+            .flatten()
+        else {
+            unknowns.note(plugin, "item", &item.name);
+            return None;
+        };
+        stack
     };
     if let Some(name) = &item.display_name {
         stack = stack.named(name);

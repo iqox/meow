@@ -4,14 +4,17 @@
 mod act;
 mod blocks;
 mod bots;
+mod camera;
 mod check;
 mod combat;
 mod displays;
 mod events;
+mod maps;
 mod menu;
 mod options;
 mod players;
 mod plugin;
+mod replays;
 mod running;
 mod sandbox;
 mod saved;
@@ -20,6 +23,7 @@ mod setup;
 mod shelf;
 mod traces;
 mod world;
+mod worlds;
 
 pub use options::{
     MAX_OPTION_COMMENT_BYTES, MAX_OPTION_NAME_BYTES, MAX_OPTION_TEXT_BYTES, MAX_OPTIONS,

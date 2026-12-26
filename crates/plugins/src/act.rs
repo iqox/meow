@@ -6,18 +6,22 @@ use xo_player::{
 
 use crate::blocks;
 use crate::bots;
+use crate::camera;
 use crate::check::{
     Ledger, MAX_SCREEN_TEXT_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, build_item, contract_mode,
     game_mode, is_valid_block_pos, is_valid_sound, item_data, resolve_block, resolve_item,
 };
 use crate::combat;
 use crate::displays;
+use crate::maps;
 use crate::menu;
 use crate::players;
+use crate::replays;
 use crate::saved;
 use crate::scene;
 use crate::shelf::Shelf;
 use crate::world;
+use crate::worlds;
 
 const MAX_TIMERS: usize = 1_024;
 
@@ -134,9 +138,14 @@ pub(crate) fn obey(
             if level.player(id).is_none() {
                 return;
             }
-            if let Some(stack) =
-                build_item(level, plugin, &mut ledger.unknowns, &item, MAX_GIVEN_ITEMS)
-                && let Some(mut player) = level.player(id)
+            if let Some(stack) = build_item(
+                level,
+                plugin,
+                &ledger.traces.maps,
+                &mut ledger.unknowns,
+                &item,
+                MAX_GIVEN_ITEMS,
+            ) && let Some(mut player) = level.player(id)
             {
                 player.give_or_drop(stack);
             }
@@ -151,6 +160,7 @@ pub(crate) fn obey(
                     let Some(stack) = build_item(
                         level,
                         plugin,
+                        &ledger.traces.maps,
                         &mut ledger.unknowns,
                         &item,
                         i32::from(MAX_STACK_COUNT),
@@ -281,6 +291,18 @@ pub(crate) fn obey(
             world::play_sound(level, ledger, plugin, name, position);
         }
         Order::KeepLoaded(from, to) => world::keep_loaded(level, ledger, plugin, from, to),
+        Order::CloseCopy(name) => worlds::close_copy(level, name),
+        Order::TellWorld(world, message) => {
+            worlds::tell_world(level, ledger, plugin, world, message);
+        }
+        Order::PlayScene(id, data) => camera::play_scene(level, ledger, id, data),
+        Order::ReleaseCamera(id) => camera::release_camera(level, ledger, id),
+        Order::ForgetReplay(handle) => replays::forget_replay(ledger, handle),
+        Order::SetReplaySpeed(handle, speed) => replays::set_speed(level, ledger, handle, speed),
+        Order::JumpReplay(handle, tick) => replays::jump(level, ledger, handle, tick),
+        Order::StopReplay(handle) => replays::stop_playback(level, ledger, handle),
+        Order::DrawMap(name, data) => maps::draw(level, ledger, plugin, name, data),
+        Order::EraseMap(name) => maps::erase(level, ledger, plugin, name),
         other => players::obey(level, ledger, plugin, other),
     }
 }
@@ -365,6 +387,20 @@ pub(crate) fn answer(
         Question::IsLoaded(position) => {
             Some(Reply::Bool(world::is_loaded(&shared.terrain(), position)))
         }
+        Question::OpenCopy(template) => {
+            worlds::open_copy(level, ledger, plugin, template).map(Reply::Text)
+        }
+        Question::IsCopy => Some(Reply::Bool(shared.name().is_copy())),
+        Question::StartRecording(from, to, ticks) => {
+            replays::start_recording(level, ledger, from, to, ticks).map(Reply::Recording)
+        }
+        Question::StopRecording(handle) => {
+            replays::stop_recording(level, ledger, handle).map(Reply::Replay)
+        }
+        Question::PlayReplay(handle) => {
+            replays::play_replay(level, ledger, handle).map(Reply::Playback)
+        }
+        Question::ReplayTick(handle) => replays::tick(shared, ledger, handle).map(Reply::Tick),
     };
     told.unwrap_or(Reply::Nothing)
 }

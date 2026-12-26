@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use xo_gameplay::with_features;
+use xo_nbt::NbtTag;
 use xo_player::{
     Control, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature, Ingredient,
     MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId, PlayerView, Product, Recipe,
@@ -19,6 +21,9 @@ use xo_protocol::{
     SetTitle, ShakeKind as ProtocolShakeKind, Skin, StackAction, StopSound, Text, ToastRequest,
     Transfer, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
     WORLD_EVENT_STOP_THUNDER,
+};
+use xo_protocol::{
+    CameraInstruction, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_MOVEMENT, MAP_SIDE, MapItemData,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -6184,4 +6189,1139 @@ fn reload_releases_only_the_removed_plugins_kept_zones() {
     server.ticks(u32::try_from(UNLOAD_INTERVAL_TICKS).unwrap() + 5);
     assert!(server.level().world().is_loaded([400 >> 4, 400 >> 4]));
     assert!(!server.level().world().is_loaded([800 >> 4, 800 >> 4]));
+}
+
+const WORLDS_PLUGIN: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct MatchLog {
+    told: Vec<String>,
+    failed: Vec<String>,
+}
+
+#[event]
+fn told(world: String, message: String, log: &mut MatchLog) {
+    log.told.push(format!("{world}:{message}"));
+}
+
+#[event]
+fn copy_failed(world: String, reason: String, log: &mut MatchLog) {
+    log.failed.push(format!("{world}:{reason}"));
+}
+
+#[event]
+fn join(player: Player, log: &mut MatchLog) {
+    if is_copy() {
+        player.message(format!(
+            "copy_join:{}:{}",
+            is_copy(),
+            log.told.join(",")
+        ));
+    }
+}
+
+#[command("Checks whether this world is a copy")]
+fn check_copy() -> String {
+    format!("{}:{}", world_name(), is_copy())
+}
+
+#[command("Opens a copy, tells it, and sends the player")]
+fn start_copy(player: Player, template: String) -> String {
+    let Some(copy) = open_copy(template) else {
+        return "none".to_owned();
+    };
+    tell_world(&copy, "kit:archer");
+    player.send_to_world(&copy);
+    copy
+}
+
+#[command("Opens a copy without sending players")]
+fn ask_copy(template: String) -> String {
+    open_copy(template).unwrap_or_else(|| "none".to_owned())
+}
+
+#[command("Closes a copy")]
+fn end_copy(name: String) {
+    close_copy(name);
+}
+
+#[command("Tells another world")]
+fn send_word(world: String, text: String) {
+    tell_world(world, text);
+}
+
+#[command("Floods copies and messages")]
+fn flood_worlds() -> String {
+    let mut opened = 0;
+    for _ in 0..10 {
+        if open_copy("arena").is_some() {
+            opened += 1;
+        }
+    }
+    for i in 0..70 {
+        tell_world("main", format!("m{i}"));
+    }
+    tell_world("main", "x".repeat(4_097));
+    tell_world("", "bad");
+    opened.to_string()
+}
+
+#[command("Reports told and failed messages")]
+fn world_log(log: &mut MatchLog) -> String {
+    format!("told={};failed={}", log.told.join(","), log.failed.join(","))
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    if message == "judge_worlds" {
+        let asked = open_copy("arena").is_some();
+        let copy = is_copy();
+        tell_world("main", "from_judge");
+        return deny(format!("judge:{asked}:{copy}"));
+    }
+    allow()
+}
+"#;
+
+const WORLDS_BYSTANDER: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct Bystander {
+    told: Vec<String>,
+    failed: Vec<String>,
+}
+
+#[event]
+fn told(world: String, message: String, state: &mut Bystander) {
+    state.told.push(format!("{world}:{message}"));
+}
+
+#[event]
+fn copy_failed(world: String, reason: String, state: &mut Bystander) {
+    state.failed.push(format!("{world}:{reason}"));
+}
+
+#[command("Reports bystander log")]
+fn bystander_log(state: &mut Bystander) -> String {
+    format!(
+        "told={};failed={}",
+        state.told.join(","),
+        state.failed.join(",")
+    )
+}
+"#;
+
+fn worlds_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("worlds_plugin", WORLDS_PLUGIN), "worlds_plugin"))
+}
+
+fn worlds_bystander() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        build(
+            &written("worlds_bystander", WORLDS_BYSTANDER),
+            "worlds_bystander",
+        )
+    })
+}
+
+#[test]
+fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join() {
+    let plugins = Plugins::from_iter([
+        plugin("worlds", worlds_plugin()),
+        plugin("bystander", worlds_bystander()),
+    ]);
+    let main_modules = plugins.clone().add_to(Modules::default());
+    let mut server =
+        TestServer::with_modules(GameMode::Survival, &complete(main_modules, |_| true)).unwrap();
+    server
+        .add_template(
+            "arena",
+            GameMode::Survival,
+            plugins.clone().add_to(Modules::default()),
+        )
+        .unwrap();
+    server
+        .add_world_with("hub", GameMode::Survival, |level| {
+            plugins.clone().add_to(Modules::default()).install_in(level)
+        })
+        .unwrap();
+    server.add_world("plain", GameMode::Survival).unwrap();
+    server.start();
+
+    let ana = server.join("Ana");
+    server.tick();
+    server.messages(ana);
+
+    assert_eq!(server.run(ana, "/check-copy"), ["main:false"]);
+
+    let reply = server.run(ana, "/start-copy arena");
+    assert_eq!(reply, ["arena#1"]);
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("arena#1"));
+    assert_eq!(server.run(ana, "/check-copy"), ["arena#1:true"]);
+    assert!(
+        server
+            .messages(ana)
+            .contains(&"copy_join:true:main:kit:archer".to_owned())
+    );
+    assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/send-word main won:Ana").is_empty());
+    assert!(server.run(ana, "/end-copy main").is_empty());
+    assert!(server.run(ana, "/end-copy arena").is_empty());
+    server.ticks(2);
+    assert!(server.world("arena#1").is_some());
+    assert!(server.run(ana, "/end-copy arena#1").is_empty());
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert!(server.world("arena#1").is_none());
+
+    assert_eq!(
+        server.run(ana, "/world-log"),
+        ["told=arena#1:won:Ana;failed="]
+    );
+    assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
+
+    server.ticks(60);
+    server.console("world tp hub Ana");
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("hub"));
+    assert_eq!(server.run(ana, "/check-copy"), ["hub:false"]);
+    assert_eq!(server.run(ana, "/ask-copy plain"), ["plain#2"]);
+    server.ticks(5);
+    let hub_log = server.run(ana, "/world-log");
+    assert!(hub_log[0].contains("failed=plain#2:"), "{hub_log:?}");
+    assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
+
+    server.ticks(60);
+    server.console("world tp main Ana");
+    server.ticks(5);
+    assert_eq!(server.run(ana, "/ask-copy bad!"), ["none"]);
+    assert_eq!(server.run(ana, "/flood-worlds"), ["8"]);
+    server.tick();
+    let main_log = server.run(ana, "/world-log");
+    assert!(main_log[0].contains("main:m63"), "{main_log:?}");
+    assert!(!main_log[0].contains("main:m64"), "{main_log:?}");
+    assert!(!main_log[0].contains("xxxx"), "{main_log:?}");
+
+    server.ticks(60);
+    server.messages(ana);
+    server.say(ana, "judge_worlds");
+    assert_eq!(server.messages(ana), ["judge:false:false"]);
+    server.tick();
+    assert!(server.run(ana, "/world-log")[0].contains("main:from_judge"));
+}
+
+const SCENES_A: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SceneLog(Vec<String>);
+
+#[event]
+fn scene_ended(player: Player, log: &mut SceneLog) {
+    log.0.push(player.name());
+    player.message("a_scene_ended");
+}
+
+#[command("Plays a timed scene")]
+fn play_tour(player: Player) {
+    let scene = Scene::new()
+        .fade(Fade::black().times(4, 4, 4))
+        .cut(View::at([10.0, 80.0, 10.0]).looking_at([0.5, 64.0, 0.5]))
+        .wait(2)
+        .glide(View::at([-10.0, 75.0, 10.0]).turned(20.0, -45.0), 4)
+        .travel(
+            [
+                View::at([0.0, 72.0, 10.0]).looking_at([0.0, 64.0, 0.0]),
+                View::at([10.0, 72.0, 0.0]).looking_at([0.0, 64.0, 0.0]),
+            ],
+            4,
+        );
+    player.play_scene(scene);
+}
+
+#[command("Plays a staying scene")]
+fn play_stay(player: Player, unlocked: bool) {
+    let mut scene = Scene::new()
+        .cut(View::at([4.5, 70.0, 4.5]).turned(45.0, 0.0))
+        .stay();
+    if unlocked {
+        scene = scene.unlocked();
+    }
+    player.play_scene(scene);
+}
+
+#[command("Follows and watches a target")]
+fn play_track(player: Player, target: Player, watch: bool) {
+    let scene = if watch {
+        Scene::new().watch(target).wait(20)
+    } else {
+        Scene::new().follow(target, [0.0, 2.0, -4.0]).wait(20)
+    };
+    player.play_scene(scene);
+}
+
+#[command("Releases camera")]
+fn free_cam(player: Player) {
+    player.release_camera();
+}
+
+#[command("Tries bad scenes")]
+fn bad_scenes(player: Player) {
+    player.play_scene(Scene::new());
+    player.play_scene(Scene::new().cut(View::at([f32::NAN, 64.0, 0.0])));
+    player.play_scene(Scene::new().cut(View::at([0.0, 5000.0, 0.0])));
+    player.play_scene(Scene::new().cut(View::at([0.0, 70.0, 0.0]).looking_at([f32::INFINITY, 64.0, 0.0])));
+    player.play_scene(Scene::new().cut(View::at([0.0, 70.0, 0.0]).turned(95.0, 0.0)));
+    player.play_scene(Scene::new().cut(View::at([0.0, 70.0, 0.0]).turned(0.0, f32::NAN)));
+    player.play_scene(Scene::new().glide(View::at([0.0, 70.0, 0.0]), 12_001));
+    player.play_scene(Scene::new().travel([View::at([0.0, 70.0, 0.0])], 10));
+    let many_views: Vec<View> = (0..65).map(|i| View::at([i as f32, 70.0, 0.0])).collect();
+    player.play_scene(Scene::new().travel(many_views, 20));
+    player.play_scene(Scene::new().follow(player, [f32::NAN, 0.0, 0.0]));
+    player.play_scene(Scene::new().fade(Fade::black().times(300, 0, 0)));
+    player.play_scene(Scene::new().wait(12_001));
+    let mut big = Scene::new();
+    for _ in 0..257 {
+        big = big.wait(1);
+    }
+    player.play_scene(big);
+}
+
+#[command("Reports ended scenes")]
+fn scene_log(log: &mut SceneLog) -> String {
+    log.0.join(",")
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "judge_scene_play" {
+        player.play_scene(Scene::new().cut(View::at([3.0, 72.0, 3.0])).stay());
+        return deny("scene_later");
+    }
+    if message == "judge_scene_free" {
+        player.release_camera();
+        return deny("free_later");
+    }
+    allow()
+}
+"#;
+
+const SCENES_B: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SceneB(Vec<String>);
+
+#[event]
+fn scene_ended(player: Player, log: &mut SceneB) {
+    log.0.push(player.name());
+}
+
+#[command("Plays a staying scene from B")]
+fn b_stay(player: Player) {
+    player.play_scene(Scene::new().cut(View::at([8.0, 72.0, 8.0])).stay());
+}
+
+#[command("Tries releasing camera from B")]
+fn b_free(player: Player) {
+    player.release_camera();
+}
+
+#[command("Reports B ended scenes")]
+fn b_scene_log(log: &mut SceneB) -> String {
+    log.0.join(",")
+}
+"#;
+
+fn scenes_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("scenes_a", SCENES_A), "scenes_a"))
+}
+
+fn scenes_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("scenes_b", SCENES_B), "scenes_b"))
+}
+
+static SCENE_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_scene_folder(plugins: Vec<Plugin>) {
+    *SCENE_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct SceneFolder;
+
+impl Module for SceneFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = SCENE_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn scenes_play_glide_travel_follow_watch_isolate_and_release_on_reload() {
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("scenes_a", scenes_a()),
+            plugin("scenes_b", scenes_b()),
+        ],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.ticks(10);
+    server.packets(ana);
+    server.packets(ben);
+
+    assert!(server.run(ana, "/play-tour").is_empty());
+    server.tick();
+    let packets = server.packets(ana);
+    let instructions: Vec<CameraInstruction> = packets
+        .iter()
+        .filter_map(|packet| match packet {
+            GamePacket::CameraInstruction(instruction) => Some((**instruction).clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(instructions.iter().any(|ins| ins.fade.is_some()));
+    assert!(instructions.iter().any(|ins| ins.set.is_some()));
+    assert!(packets.contains(&GamePacket::InputLocks(
+        INPUT_LOCK_CAMERA | INPUT_LOCK_MOVEMENT
+    )));
+
+    server.ticks(2);
+    let glide_packets = server.packets(ana);
+    assert!(glide_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins)
+            if ins.set.is_some_and(|set| set.ease == Some((Easing::InOutSine, 0.2)))
+    )));
+
+    server.ticks(8);
+    let end_packets = server.packets(ana);
+    assert!(end_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+    assert!(end_packets.contains(&GamePacket::InputLocks(0)));
+    assert_eq!(server.run(ana, "/scene-log"), ["Ana"]);
+    assert_eq!(server.run(ana, "/b-scene-log"), [""]);
+
+    server.ticks(60);
+    server.packets(ana);
+    assert!(server.run(ana, "/play-stay true").is_empty());
+    server.tick();
+    let stay_packets = server.packets(ana);
+    assert!(stay_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+    assert!(!stay_packets.contains(&GamePacket::InputLocks(
+        INPUT_LOCK_CAMERA | INPUT_LOCK_MOVEMENT
+    )));
+    assert!(server.run(ana, "/b-free").is_empty());
+    assert!(server.packets(ana).is_empty());
+    assert!(server.run(ana, "/free-cam").is_empty());
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+    assert_eq!(server.run(ana, "/scene-log"), ["Ana"]);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/play-track Ben false").is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+    server.walk_to(ben, [5.5, 64.0, 5.5]);
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+    server.console("kill Ben");
+    server.ticks(2);
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+    assert_eq!(server.run(ana, "/scene-log"), ["Ana,Ana"]);
+    server.respawn(ben);
+    server.tick();
+
+    server.ticks(60);
+    server.packets(ana);
+    assert!(server.run(ana, "/bad-scenes").is_empty());
+    server.tick();
+    assert!(server.packets(ana).is_empty());
+
+    let wire_bad = handmade(
+        r#"(data (i32.const 64) "\00\5f\01\00\01")
+        (func (export "xo1:event:join") (call $send (i32.const 64) (i32.const 5)))"#,
+    );
+    let mut wired = server_from_plugins([plugin("wire_scene", &wire_bad)]);
+    let cleo = wired.join("Cleo");
+    wired.tick();
+    assert!(
+        !wired
+            .packets(cleo)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::CameraInstruction(_)))
+    );
+
+    server.messages(ana);
+    server.packets(ana);
+    server.say(ana, "judge_scene_play");
+    assert_eq!(server.messages(ana), ["scene_later"]);
+    assert!(server.packets(ana).is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+    server.ticks(60);
+    server.packets(ana);
+    server.say(ana, "judge_scene_free");
+    assert_eq!(server.messages(ana), ["free_later"]);
+    assert!(server.packets(ana).is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+
+    change_scene_folder(vec![
+        plugin("scenes_a", scenes_a()),
+        plugin("scenes_b", scenes_b()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| SceneFolder));
+    let mut reloaded = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    reloaded.start();
+    let ana = reloaded.join("Ana");
+    let ben = reloaded.join("Ben");
+    reloaded.tick();
+    assert!(reloaded.run(ana, "/play-stay false").is_empty());
+    assert!(reloaded.run(ben, "/b-stay").is_empty());
+    reloaded.tick();
+    assert!(reloaded.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+    assert!(reloaded.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.set.is_some()
+    )));
+
+    change_scene_folder(vec![plugin("scenes_b", scenes_b())]);
+    assert!(reloaded.reload_options().is_ok());
+    reloaded.tick();
+    assert!(reloaded.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+    reloaded.ticks(60);
+    assert!(!reloaded.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+    assert!(reloaded.run(ben, "/b-free").is_empty());
+    assert!(reloaded.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+    )));
+}
+
+const REPLAY_A: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct Reel {
+    recording: Option<Recording>,
+    replays: Vec<Replay>,
+    playbacks: Vec<Playback>,
+}
+
+#[command("Starts recording")]
+fn rec_start(reel: &mut Reel, ticks: u32) -> String {
+    match Recording::start([-5, 63, -5], [5, 70, 5], ticks) {
+        Some(recording) => {
+            reel.recording = Some(recording);
+            "ok".to_owned()
+        }
+        None => "none".to_owned(),
+    }
+}
+
+#[command("Stops recording")]
+fn rec_stop(reel: &mut Reel) -> String {
+    let Some(recording) = reel.recording.take() else {
+        return "none".to_owned();
+    };
+    match recording.stop() {
+        Some(replay) => {
+            reel.replays.push(replay);
+            "ok".to_owned()
+        }
+        None => "none".to_owned(),
+    }
+}
+
+#[command("Plays latest replay")]
+fn rec_play(reel: &mut Reel) -> String {
+    let Some(&replay) = reel.replays.last() else {
+        return "none".to_owned();
+    };
+    match replay.play() {
+        Some(playback) => {
+            reel.playbacks.push(playback);
+            "ok".to_owned()
+        }
+        None => "none".to_owned(),
+    }
+}
+
+#[command("Controls latest playback")]
+fn rec_ctrl(reel: &mut Reel, action: String, value: f32) -> String {
+    let Some(&playback) = reel.playbacks.last() else {
+        return "none".to_owned();
+    };
+    match action.as_str() {
+        "tick" => playback.tick().map_or_else(|| "none".to_owned(), |t| t.to_string()),
+        "speed" => {
+            playback.set_speed(value);
+            "ok".to_owned()
+        }
+        "jump" => {
+            playback.jump(value as u32);
+            "ok".to_owned()
+        }
+        "stop" => {
+            playback.stop();
+            "ok".to_owned()
+        }
+        "forget" => {
+            if let Some(replay) = reel.replays.pop() {
+                replay.forget();
+            }
+            "ok".to_owned()
+        }
+        _ => "bad".to_owned(),
+    }
+}
+
+#[command("Tests replay limits and bad inputs")]
+fn rec_limits() -> String {
+    let bad_start = [
+        Recording::start([-5, 63, -5], [5, 70, 5], 0),
+        Recording::start([-5, 63, -5], [5, 70, 5], 80_000),
+        Recording::start([40_000_000, 63, 0], [40_000_005, 70, 5], 20),
+        Recording::start([5000, 63, 5000], [5005, 70, 5005], 20),
+    ];
+    let bad_count = bad_start.into_iter().flatten().count();
+    let mut recs = Vec::new();
+    for _ in 0..5 {
+        if let Some(rec) = Recording::start([-5, 63, -5], [5, 70, 5], 20) {
+            recs.push(rec);
+        }
+    }
+    let mut replays = Vec::new();
+    for rec in recs.iter().copied() {
+        if let Some(rep) = rec.stop() {
+            replays.push(rep);
+        }
+    }
+    let fifth_rep = Recording::start([-5, 63, -5], [5, 70, 5], 20)
+        .and_then(|rec| rec.stop())
+        .is_some();
+    let mut plays = Vec::new();
+    for _ in 0..5 {
+        if let Some(play) = replays[0].play() {
+            plays.push(play);
+        }
+    }
+    let (replays_made, plays_made) = (replays.len(), plays.len());
+    plays[0].set_speed(f32::NAN);
+    plays[0].set_speed(-1.0);
+    plays[0].set_speed(50.0);
+    let can_replay_after_forget = {
+        let doomed = replays.pop().unwrap();
+        doomed.forget();
+        doomed.play().is_some()
+    };
+    for play in plays {
+        play.stop();
+    }
+    for rep in replays {
+        rep.forget();
+    }
+    format!(
+        "{bad_count}:{}:{}:{}:{fifth_rep}:{can_replay_after_forget}",
+        recs.len(),
+        replays_made,
+        plays_made
+    )
+}
+
+#[event]
+fn chat(message: String, reel: &mut Reel) -> Answer {
+    if message == "judge_replay" {
+        let started = Recording::start([-5, 63, -5], [5, 70, 5], 20).is_some();
+        let stopped = reel.recording.is_some_and(|r| r.stop().is_some());
+        let played = reel.replays.first().is_some_and(|r| r.play().is_some());
+        let ticked = reel.playbacks.last().is_some_and(|p| p.tick().is_some());
+        if let Some(&p) = reel.playbacks.last() {
+            p.stop();
+        }
+        return deny(format!("judge:{started}:{stopped}:{played}:{ticked}"));
+    }
+    allow()
+}
+"#;
+
+const REPLAY_B: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct ReelB {
+    recording: Option<Recording>,
+    playback: Option<Playback>,
+}
+
+#[command("Records for B")]
+fn b_record(state: &mut ReelB) {
+    state.recording = Recording::start([-12, 63, -12], [-8, 68, -8], 40);
+}
+
+#[command("Starts B replay")]
+fn b_replay(state: &mut ReelB) -> String {
+    let replay = state.recording.take().and_then(Recording::stop);
+    state.playback = replay.and_then(Replay::play);
+    state.playback.is_some().to_string()
+}
+
+#[command("Checks B playback tick")]
+fn b_tick(state: &mut ReelB) -> String {
+    state
+        .playback
+        .and_then(Playback::tick)
+        .map_or_else(|| "none".to_owned(), |t| t.to_string())
+}
+"#;
+
+fn replay_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("replay_a", REPLAY_A), "replay_a"))
+}
+
+fn replay_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("replay_b", REPLAY_B), "replay_b"))
+}
+
+static REPLAY_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_replay_folder(plugins: Vec<Plugin>) {
+    *REPLAY_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct ReplayFolder;
+
+impl Module for ReplayFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = REPLAY_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn replays_record_play_isolate_enforce_limits_and_clean_up_on_reload() {
+    let mut server = server(
+        GameMode::Creative,
+        [
+            plugin("replay_a", replay_a()),
+            plugin("replay_b", replay_b()),
+        ],
+    );
+    let ana = server.join("Ana");
+    server.tick();
+
+    assert_eq!(server.run(ana, "/rec-start 40"), ["ok"]);
+    server.walk_to(ana, [2.5, 64.0, 2.5]);
+    server.tick();
+    assert!(server.hold(ana, "gold_block", 1));
+    server.click_block(ana, [2, 63, 1]);
+    server.ticks(4);
+    assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:gold_block"));
+    assert_eq!(server.run(ana, "/rec-stop"), ["ok"]);
+
+    server.console("fill 2 64 1 2 64 1 air");
+    server.tick();
+    assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:air"));
+
+    server.packets(ana);
+    assert_eq!(server.run(ana, "/rec-play"), ["ok"]);
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["0"]);
+    server.ticks(2);
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["1"]);
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddPlayer(added) if added.runtime_id >= FIRST_DISPLAY_ID && added.name == "Ana"
+    )));
+
+    assert_eq!(server.run(ana, "/rec-ctrl speed 2.0"), ["ok"]);
+    server.tick();
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["3"]);
+    assert_eq!(server.run(ana, "/rec-ctrl jump 1"), ["ok"]);
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["1"]);
+    server.tick();
+    assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:gold_block"));
+
+    assert_eq!(server.run(ana, "/rec-ctrl stop 0"), ["ok"]);
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["none"]);
+    assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:air"));
+
+    server.ticks(60);
+    assert_eq!(server.run(ana, "/rec-play"), ["ok"]);
+    server.messages(ana);
+    server.say(ana, "judge_replay");
+    assert_eq!(server.messages(ana), ["judge:false:false:false:false"]);
+    assert_ne!(server.run(ana, "/rec-ctrl tick 0"), ["none"]);
+    server.tick();
+    assert_eq!(server.run(ana, "/rec-ctrl tick 0"), ["none"]);
+    assert_eq!(server.run(ana, "/rec-ctrl forget 0"), ["ok"]);
+    assert_eq!(server.run(ana, "/rec-play"), ["none"]);
+
+    server.ticks(60);
+    assert_eq!(server.run(ana, "/rec-limits"), ["0:4:4:4:false:false"]);
+
+    let meddler = handmade(
+        r#"(data (i32.const 64) "\01\17\01")
+        (data (i32.const 96) "\01\18\01")
+        (data (i32.const 128) "\00\64\01")
+        (data (i32.const 160) "\01\19\01")
+        (func (export "xo1:event:join")
+            (call $send (i32.const 64) (i32.const 3))
+            (call $send (i32.const 96) (i32.const 3))
+            (call $send (i32.const 128) (i32.const 3))
+            (call $send (i32.const 160) (i32.const 3)))"#,
+    );
+    change_replay_folder(vec![
+        plugin("replay_a", replay_a()),
+        plugin("replay_b", replay_b()),
+        plugin("meddler", &meddler),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| ReplayFolder));
+    let mut reloaded = TestServer::with_modules(GameMode::Creative, &modules).unwrap();
+    reloaded.start();
+    let ana = reloaded.join("Ana");
+    let ben = reloaded.join("Ben");
+    reloaded.tick();
+    assert_eq!(reloaded.run(ana, "/rec-start 40"), ["ok"]);
+    assert!(reloaded.run(ben, "/b-record").is_empty());
+    assert!(reloaded.hold(ana, "diamond_block", 1));
+    reloaded.click_block(ana, [2, 63, 2]);
+    reloaded.ticks(15);
+    assert_eq!(reloaded.run(ana, "/rec-stop"), ["ok"]);
+    reloaded.console("fill 2 64 2 2 64 2 air");
+    reloaded.tick();
+    assert_eq!(reloaded.run(ana, "/rec-play"), ["ok"]);
+    assert_eq!(reloaded.run(ben, "/b-replay"), ["true"]);
+    reloaded.ticks(4);
+    assert_eq!(
+        reloaded.block_at([2, 64, 2]),
+        Some("minecraft:diamond_block")
+    );
+
+    reloaded.packets(ana);
+    change_replay_folder(vec![plugin("replay_b", replay_b())]);
+    assert!(reloaded.reload_options().is_ok());
+    reloaded.tick();
+    assert_eq!(reloaded.block_at([2, 64, 2]), Some("minecraft:air"));
+    assert!(reloaded.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed) if removed.unique_id >= FIRST_DISPLAY_ID.cast_signed()
+    )));
+    assert_ne!(reloaded.run(ben, "/b-tick"), ["none"]);
+}
+
+const MAPS_A: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    let mut pic = Picture::new(4, 4)
+        .fill([10, 20, 30])
+        .set(1, 1, [200, 50, 60])
+        .rectangle(2, 2, 2, 2, [40, 180, 90]);
+    draw_map("logo", pic);
+
+    let mut many = Picture::new(20, 20);
+    let mut idx = 0_u16;
+    for y in 0..20_u8 {
+        for x in 0..20_u8 {
+            let r = (idx % 256) as u8;
+            let g = ((idx * 7) % 256) as u8;
+            let b = ((idx * 13) % 256) as u8;
+            many = many.set(x, y, [r, g, b]);
+            idx += 1;
+        }
+    }
+    draw_map("quantized", many);
+    pic = Picture::new(0, 10);
+    draw_map("bad_zero", pic);
+    draw_map("bad_big", Picture::new(129, 10));
+    draw_map("", Picture::new(4, 4));
+}
+
+#[command("Gives a map item")]
+fn give_map(player: Player, name: String) {
+    player.give(Item::map(name));
+}
+
+#[command("Redraws logo")]
+fn redraw_logo() {
+    draw_map("logo", Picture::new(4, 4).fill([90, 80, 70]));
+}
+
+#[command("Erases a map")]
+fn del_map(name: String) {
+    erase_map(name);
+}
+
+#[command("Fills 33 maps")]
+fn fill_maps() {
+    for i in 0..33 {
+        draw_map(format!("m{i}"), Picture::new(2, 2).fill([i as u8, 10, 20]));
+    }
+}
+"#;
+
+const MAPS_B: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    draw_map("logo", Picture::new(4, 4).fill([1, 2, 3]));
+}
+
+#[command("Gives B map")]
+fn b_give_map(player: Player, name: String) {
+    player.give(Item::map(name));
+}
+
+#[command("Tries erasing A map")]
+fn b_erase(name: String) {
+    erase_map(name);
+}
+"#;
+
+fn maps_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("maps_a", MAPS_A), "maps_a"))
+}
+
+fn maps_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("maps_b", MAPS_B), "maps_b"))
+}
+
+static MAP_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_map_folder(plugins: Vec<Plugin>) {
+    *MAP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct MapFolder;
+
+impl Module for MapFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = MAP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+fn map_packets_of(packets: Vec<GamePacket>) -> Vec<MapItemData> {
+    packets
+        .into_iter()
+        .filter_map(|packet| match packet {
+            GamePacket::MapItemData(map) => Some(*map),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn maps_draw_quantize_isolate_reject_bad_inputs_and_erase_on_reload() {
+    let bad_wire = handmade(
+        r#"(data (i32.const 64) "\00\65\03bad\04\04\01\0a\14\1e\02\00\00")
+        (data (i32.const 96) "\00\65\04bad2\02\02\01\0a\14\1e\04\00\05\00\00")
+        (func (export "xo1:event:join")
+            (call $send (i32.const 64) (i32.const 15))
+            (call $send (i32.const 96) (i32.const 17)))"#,
+    );
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("maps_a", maps_a()),
+            plugin("maps_b", maps_b()),
+            plugin("bad_wire", &bad_wire),
+        ],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+
+    assert!(server.run(ana, "/give-map missing").is_empty());
+    assert!(server.run(ana, "/give-map bad_zero").is_empty());
+    assert!(server.run(ana, "/give-map bad_big").is_empty());
+    assert!(server.player(ana).unwrap().inventory().held().is_none());
+
+    assert!(server.run(ana, "/give-map logo").is_empty());
+    let held = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(server.level().item_name(held), Some("minecraft:filled_map"));
+    server.tick();
+    let maps = map_packets_of(server.packets(ana));
+    assert_eq!(maps.len(), 1);
+    assert_eq!(maps[0].width, 4);
+    assert_eq!(maps[0].pixels[0], [10, 20, 30, 255]);
+    assert_eq!(maps[0].pixels[5], [200, 50, 60, 255]);
+    assert_eq!(maps[0].pixels[10], [40, 180, 90, 255]);
+    assert_eq!(maps[0].pixels[15], [40, 180, 90, 255]);
+
+    assert!(server.run(ben, "/b-give-map logo").is_empty());
+    server.tick();
+    let b_maps = map_packets_of(server.packets(ben));
+    assert_eq!(b_maps.len(), 1);
+    assert_eq!(b_maps[0].pixels[0], [1, 2, 3, 255]);
+    assert_ne!(maps[0].id, b_maps[0].id);
+
+    assert!(server.run(ana, "/redraw-logo").is_empty());
+    server.tick();
+    let updated = map_packets_of(server.packets(ana));
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].pixels[0], [90, 80, 70, 255]);
+    assert!(server.run(ben, "/b-erase logo").is_empty());
+    server.select(ana, 1);
+    assert!(server.run(ana, "/give-map quantized").is_empty());
+    server.tick();
+    let q_maps = map_packets_of(server.packets(ana));
+    assert_eq!(q_maps.len(), 1);
+    assert_eq!((q_maps[0].width, q_maps[0].pixels.len()), (20, 400));
+
+    server.ticks(60);
+    assert!(server.run(ana, "/del-map logo").is_empty());
+    assert!(server.run(ana, "/give-map logo").is_empty());
+    assert!(server.player(ana).unwrap().inventory().slot(2).is_none());
+
+    assert!(server.run(ana, "/fill-maps").is_empty());
+    server.console("clear Ana");
+    assert!(server.run(ana, "/give-map m0").is_empty());
+    assert!(server.player(ana).unwrap().inventory().slot(0).is_some());
+    assert!(server.run(ana, "/give-map m32").is_empty());
+    assert!(server.player(ana).unwrap().inventory().slot(1).is_none());
+
+    let mut maps_a_v2 = maps_a().to_vec();
+    maps_a_v2.extend_from_slice(&[0, 3, 2, b'v', b'2']);
+    let v2_source = MAPS_A.replace(
+        r#"#[event]
+fn start() {"#,
+        r#"#[event]
+fn start() {
+    if false {"#,
+    );
+    let _ = v2_source;
+    let empty_maps_a = build(
+        &written(
+            "maps_a_v2",
+            r#"use xo::*;
+#[command("Gives a map item")]
+fn give_map(player: Player, name: String) {
+    player.give(Item::map(name));
+}
+"#,
+        ),
+        "maps_a_v2",
+    );
+    change_map_folder(vec![plugin("maps_a", maps_a()), plugin("maps_b", maps_b())]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| MapFolder));
+    let mut reloaded = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    reloaded.start();
+    let ana = reloaded.join("Ana");
+    reloaded.tick();
+    assert!(reloaded.run(ana, "/give-map logo").is_empty());
+    reloaded.tick();
+    assert_eq!(map_packets_of(reloaded.packets(ana)).len(), 1);
+
+    reloaded.console("clear Ana");
+    change_map_folder(vec![
+        plugin("maps_a", &empty_maps_a),
+        plugin("maps_b", maps_b()),
+    ]);
+    assert!(reloaded.reload_options().is_ok());
+    reloaded.tick();
+    assert!(reloaded.run(ana, "/give-map logo").is_empty());
+    assert!(reloaded.player(ana).unwrap().inventory().slot(0).is_none());
+    assert!(reloaded.run(ana, "/b-give-map logo").is_empty());
+    assert!(reloaded.player(ana).unwrap().inventory().slot(0).is_some());
+    let _ = MAP_SIDE;
+}
+
+const SIGN_PLUGIN: &str = r#"use xo::*;
+
+#[event]
+fn wrote_sign(player: Player, block: Block) {
+    let [x, y, z] = block.position();
+    player.message(format!("wrote:{}:{}:{x},{y},{z}", player.name(), block.name()));
+}
+"#;
+
+fn sign_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("sign_plugin", SIGN_PLUGIN), "sign_plugin"))
+}
+
+#[test]
+fn wrote_sign_fires_with_player_and_block() {
+    let mut server = server(GameMode::Survival, [plugin("signs", sign_plugin())]);
+    let ana = server.join("Ana");
+    server.console("fill 2 64 0 2 64 0 standing_sign");
+    server.tick();
+    server.messages(ana);
+
+    server.click_block(ana, [2, 64, 0]);
+    server.tick();
+    let side = |text: &str| {
+        NbtTag::Compound(BTreeMap::from([(
+            "Text".to_owned(),
+            NbtTag::String(text.to_owned()),
+        )]))
+    };
+    let data = NbtTag::Compound(BTreeMap::from([
+        ("FrontText".to_owned(), side("Hello Sign")),
+        ("BackText".to_owned(), side("Hello Sign")),
+    ]));
+    server.send(
+        ana,
+        GamePacket::BlockActorData(BlockActorData {
+            position: [2, 64, 0],
+            data,
+        }),
+    );
+    server.tick();
+    assert_eq!(server.messages(ana), ["wrote:Ana:standing_sign:2,64,0"]);
 }

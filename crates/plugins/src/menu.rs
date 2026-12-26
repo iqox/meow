@@ -64,6 +64,7 @@ pub(crate) fn show_chest(
         let Some(stack) = build_item(
             level,
             plugin,
+            &ledger.traces.maps,
             &mut ledger.unknowns,
             &entry.item,
             i32::from(MAX_STACK_COUNT),

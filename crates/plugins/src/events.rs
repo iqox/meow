@@ -1,4 +1,4 @@
-use xo_contract::{Event, MAX_BLOCK_POSITIONS, Verdict};
+use xo_contract::{BlockAt, Event, MAX_BLOCK_POSITIONS, Verdict};
 use xo_player::{
     BlockBreak, BlockPlacement, ChatLine, Control, Craftwork, Damage, Death, Decision, Impact,
     ItemStack, Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain,
@@ -284,6 +284,49 @@ impl RunningPlugin {
                 };
                 self.tell(level, "craft", event);
             }
+        }
+    }
+
+    pub(crate) fn told(&mut self, level: &mut Control<'_, Shelf>, world: &str, message: &str) {
+        if self.hears("told") {
+            let event = Event::Told {
+                world: world.to_owned(),
+                message: message.to_owned(),
+            };
+            self.tell(level, "told", event);
+        }
+    }
+
+    pub(crate) fn copy_failed(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        world: &str,
+        reason: &str,
+    ) {
+        if self.hears("copy_failed") {
+            let event = Event::CopyFailed {
+                world: world.to_owned(),
+                reason: reason.to_owned(),
+            };
+            self.tell(level, "copy_failed", event);
+        }
+    }
+
+    pub(crate) fn camera_returned(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
+        let owned = self.ledger.traces.scenes.remove(&player);
+        if owned && self.hears("scene_ended") {
+            self.tell(level, "scene_ended", Event::SceneEnded { player });
+        }
+    }
+
+    pub(crate) fn wrote_sign(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        block: BlockAt,
+    ) {
+        if self.hears("wrote_sign") {
+            self.tell(level, "wrote_sign", Event::WroteSign { player, block });
         }
     }
 

@@ -35,6 +35,7 @@ pub(crate) fn set_armour(
             let Some(stack) = build_item(
                 level,
                 plugin,
+                &ledger.traces.maps,
                 &mut ledger.unknowns,
                 &item,
                 i32::from(MAX_STACK_COUNT),

@@ -13,6 +13,7 @@ pub const PACK: &str = "xo1:pack";
 pub const WIRE: &str = "/xo";
 pub const MAX_MESSAGE_BYTES: usize = 65_536;
 pub const MAX_BLOCK_POSITIONS: usize = 64;
+pub const MAP_ITEM_PREFIX: &str = "\0map:";
 
 pub type PlayerNumber = u64;
 
@@ -389,6 +390,45 @@ pub struct FadeData {
     pub times: [u32; 3],
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub enum ViewAim {
+    Turned { pitch: f32, yaw: f32 },
+    LookingAt([f32; 3]),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct ViewData {
+    pub position: [f32; 3],
+    pub aim: ViewAim,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub enum SceneStep {
+    Cut(ViewData),
+    Glide(ViewData, u32),
+    Travel(Vec<ViewData>, u32),
+    Follow(PlayerNumber, [f32; 3]),
+    Watch(PlayerNumber),
+    Wait(u32),
+    Fade(FadeData),
+    Stay,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct SceneData {
+    pub steps: Vec<SceneStep>,
+    pub is_locked: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PictureData {
+    pub width: u8,
+    pub height: u8,
+    pub palette: Vec<[u8; 3]>,
+    #[serde(serialize_with = "at_once")]
+    pub pixels: Vec<u8>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum Event {
     Start,
@@ -513,6 +553,21 @@ pub enum Event {
     },
     MoveItems {
         player: PlayerNumber,
+    },
+    Told {
+        world: String,
+        message: String,
+    },
+    CopyFailed {
+        world: String,
+        reason: String,
+    },
+    SceneEnded {
+        player: PlayerNumber,
+    },
+    WroteSign {
+        player: PlayerNumber,
+        block: BlockAt,
     },
 }
 
@@ -680,6 +735,16 @@ pub enum Order {
     Protect(PlayerNumber, u32),
     SendToWorld(PlayerNumber, String),
     KeepLoaded([i32; 3], [i32; 3]),
+    CloseCopy(String),
+    TellWorld(String, String),
+    PlayScene(PlayerNumber, SceneData),
+    ReleaseCamera(PlayerNumber),
+    ForgetReplay(u64),
+    SetReplaySpeed(u64, f32),
+    JumpReplay(u64, u32),
+    StopReplay(u64),
+    DrawMap(String, PictureData),
+    EraseMap(String),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -704,6 +769,12 @@ pub enum Question {
     ShowDisplay(DisplayData),
     Time,
     IsLoaded([i32; 3]),
+    OpenCopy(String),
+    IsCopy,
+    StartRecording([i32; 3], [i32; 3], u32),
+    StopRecording(u64),
+    PlayReplay(u64),
+    ReplayTick(u64),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -724,6 +795,10 @@ pub enum Reply {
     Rotation([f32; 2]),
     Display(u64),
     Time(i64),
+    Recording(u64),
+    Replay(u64),
+    Playback(u64),
+    Tick(u32),
 }
 
 pub fn write<T: Serialize>(message: &T) -> Option<Vec<u8>> {

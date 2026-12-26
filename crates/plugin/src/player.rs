@@ -1,6 +1,7 @@
 use xo_contract::{Order, PlayerNumber, Question, Reply};
 
 use crate::bot::Steering;
+use crate::camera::Scene;
 use crate::chest_menu::{self, ChestMenu};
 use crate::combat::{Armour, Effect, Projectile};
 use crate::item::{Item, SlotItem};
@@ -415,5 +416,13 @@ impl Player {
 
     pub fn send_to_world(self, name: impl Into<String>) {
         order(Order::SendToWorld(self.0, name.into()));
+    }
+
+    pub fn play_scene(self, scene: Scene) {
+        order(Order::PlayScene(self.0, scene.wire()));
+    }
+
+    pub fn release_camera(self) {
+        order(Order::ReleaseCamera(self.0));
     }
 }

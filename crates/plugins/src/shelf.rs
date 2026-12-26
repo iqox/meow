@@ -5,14 +5,16 @@ use xo_command::{Call, Command};
 use xo_contract::DataAnswer;
 use xo_player::{
     BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
-    Death, Decision, Impact, ItemStack, Module, Modules, PlayerId, PlayerProfile, PlayerView,
+    Death, Decision, Impact, ItemStack, Module, Modules, Note, PlayerId, PlayerProfile, PlayerView,
     Reply, Setup, SetupError, StackRequest, Terrain, Zone,
 };
 
+use crate::blocks;
 use crate::check::NAMESPACE;
 use crate::plugin::{Plugin, PluginError};
 use crate::running::RunningPlugin;
 use crate::setup;
+use crate::worlds;
 
 #[derive(Clone, Default)]
 pub struct Plugins(Arc<[Plugin]>);
@@ -338,6 +340,44 @@ impl Module for Shelf {
         for plugin in &mut self.plugins {
             plugin.crafted(level, player, work);
         }
+    }
+
+    fn camera_returned(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
+        for plugin in &mut self.plugins {
+            plugin.camera_returned(level, player);
+        }
+    }
+
+    fn wrote_sign(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, position: [i32; 3]) {
+        if !self.plugins.iter().any(|plugin| plugin.hears("wrote_sign")) {
+            return;
+        }
+        let block = blocks::block_at(&level.terrain(), position, vec![position]);
+        for plugin in &mut self.plugins {
+            plugin.wrote_sign(level, player, block.clone());
+        }
+    }
+
+    fn copy_failed(&mut self, level: &mut Control<'_, Shelf>, copy: &str, reason: &str) {
+        if !self
+            .plugins
+            .iter()
+            .any(|plugin| plugin.hears("copy_failed"))
+        {
+            return;
+        }
+        for plugin in &mut self.plugins {
+            if plugin.take_asked_copy(copy) {
+                plugin.copy_failed(level, copy, reason);
+            }
+        }
+    }
+
+    fn heard(&mut self, level: &mut Control<'_, Shelf>, note: &Note) {
+        if !self.plugins.iter().any(|plugin| plugin.hears("told")) {
+            return;
+        }
+        worlds::hear(&mut self.plugins, level, note);
     }
 
     fn may_say(&mut self, player: &mut PlayerView<'_, ()>, line: &mut ChatLine) -> Decision {

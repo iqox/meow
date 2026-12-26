@@ -1,4 +1,4 @@
-use xo_contract::ItemData;
+use xo_contract::{ItemData, MAP_ITEM_PREFIX};
 
 const NAMESPACE: &str = "minecraft:";
 
@@ -15,6 +15,11 @@ impl Item {
             unbreakable: false,
             enchantments: Vec::new(),
         })
+    }
+
+    #[must_use]
+    pub fn map(name: impl Into<String>) -> Self {
+        Self::new(format!("{MAP_ITEM_PREFIX}{}", name.into()))
     }
 
     #[must_use]
@@ -43,6 +48,9 @@ impl Item {
 
     #[must_use]
     pub fn name(&self) -> &str {
+        if self.0.name.starts_with(MAP_ITEM_PREFIX) {
+            return "filled_map";
+        }
         let name = &self.0.name;
         name.strip_prefix(NAMESPACE).unwrap_or(name)
     }

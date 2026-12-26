@@ -1,6 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use xo_player::{BASE_WALK_SPEED, Control, PlayerId, Zone};
+use xo_player::{BASE_WALK_SPEED, Control, PlaybackId, PlayerId, RecordingId, Replay, Zone};
 
 use crate::shelf::Shelf;
 
@@ -14,6 +15,11 @@ pub(crate) struct Traces {
     pub(crate) hidden_hud: BTreeSet<PlayerId>,
     pub(crate) hidden_players: BTreeSet<(PlayerId, PlayerId)>,
     pub(crate) kept_zones: Vec<Zone>,
+    pub(crate) scenes: BTreeSet<PlayerId>,
+    pub(crate) recordings: BTreeMap<u64, RecordingId>,
+    pub(crate) replays: BTreeMap<u64, Arc<Replay>>,
+    pub(crate) playbacks: BTreeMap<u64, PlaybackId>,
+    pub(crate) maps: BTreeSet<String>,
 }
 
 impl Traces {
@@ -53,6 +59,20 @@ impl Traces {
         for zone in traces.kept_zones {
             level.release(zone);
         }
+        for id in traces.scenes {
+            if let Some(mut player) = level.player(id) {
+                player.release_camera();
+            }
+        }
+        for recording in traces.recordings.into_values() {
+            let _ = level.stop_recording(recording);
+        }
+        for playback in traces.playbacks.into_values() {
+            level.stop_replay(playback);
+        }
+        for map in traces.maps {
+            level.erase_map(&map);
+        }
     }
 
     pub(crate) fn take_from(&mut self, other: &mut Self) {
@@ -64,6 +84,11 @@ impl Traces {
         self.hidden_hud.append(&mut other.hidden_hud);
         self.hidden_players.append(&mut other.hidden_players);
         self.kept_zones.append(&mut other.kept_zones);
+        self.scenes.append(&mut other.scenes);
+        self.recordings.append(&mut other.recordings);
+        self.replays.append(&mut other.replays);
+        self.playbacks.append(&mut other.playbacks);
+        self.maps.append(&mut other.maps);
     }
 
     pub(crate) fn forget(&mut self, player: PlayerId) {
@@ -73,6 +98,7 @@ impl Traces {
             &mut self.slowed,
             &mut self.boss_bars,
             &mut self.hidden_hud,
+            &mut self.scenes,
         ] {
             players.remove(&player);
         }

@@ -23,6 +23,7 @@ use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 use crate::traces::Traces;
 use crate::world;
+use crate::worlds::{MAX_COPIES_PER_TICK, MAX_NOTES_PER_TICK};
 
 pub const MAX_FAILURES: u32 = 3;
 const MAX_LATER_ORDERS: usize = 1_024;
@@ -46,6 +47,7 @@ pub(crate) struct RunningPlugin {
     start: u64,
     world: String,
     is_main_world: bool,
+    is_copy: bool,
     time: i64,
     must_start: bool,
     is_draining_data: bool,
@@ -100,6 +102,7 @@ struct Acting<'a, 'b> {
 struct Judging<'a> {
     world: &'a str,
     is_main_world: bool,
+    is_copy: bool,
     time: i64,
     terrain: Option<&'a Terrain<'a>>,
     crowd: &'a BTreeMap<PlayerId, Seen>,
@@ -145,7 +148,13 @@ impl Server for Judging<'_> {
             Question::LookDirection(id) => {
                 seen(id).map(|seen| Told::Direction(seen.look_direction))
             }
-            Question::SpawnBot(_) | Question::ShowDisplay(_) => None,
+            Question::SpawnBot(_)
+            | Question::ShowDisplay(_)
+            | Question::OpenCopy(_)
+            | Question::StartRecording(..)
+            | Question::StopRecording(_)
+            | Question::PlayReplay(_)
+            | Question::ReplayTick(_) => None,
             Question::IsBot(id) => seen(id).map(|seen| Told::Bool(seen.is_bot)),
             Question::Rotation(id) => seen(id).map(|seen| Told::Rotation(seen.rotation)),
             Question::Time => Some(Told::Time(self.time)),
@@ -153,6 +162,7 @@ impl Server for Judging<'_> {
                 self.terrain
                     .is_some_and(|terrain| world::is_loaded(terrain, position)),
             )),
+            Question::IsCopy => Some(Told::Bool(self.is_copy)),
         };
         told.unwrap_or(Told::Nothing)
     }
@@ -166,6 +176,7 @@ impl RunningPlugin {
             start: 0,
             world: String::new(),
             is_main_world: false,
+            is_copy: false,
             time: 0,
             must_start: true,
             is_draining_data: false,
@@ -188,6 +199,7 @@ impl RunningPlugin {
     ) {
         self.world = level.name().to_string();
         self.is_main_world = level.name().is_main();
+        self.is_copy = level.name().is_copy();
         self.time = level.time();
         self.item_names = Arc::clone(item_names);
     }
@@ -198,6 +210,10 @@ impl RunningPlugin {
 
     pub(crate) fn hears(&self, event: &str) -> bool {
         self.sandbox.is_some() && self.code.compiled.events.contains(event)
+    }
+
+    pub(crate) fn take_asked_copy(&mut self, copy: &str) -> bool {
+        self.ledger.take_asked_copy(copy)
     }
 
     fn open(&mut self) {
@@ -292,6 +308,7 @@ impl RunningPlugin {
         self.must_start = false;
         self.world = level.name().to_string();
         self.is_main_world = level.name().is_main();
+        self.is_copy = level.name().is_copy();
         self.time = level.time();
         self.tell(level, "start", Event::Start);
     }
@@ -447,6 +464,7 @@ impl RunningPlugin {
         let mut judging = Judging {
             world: &world,
             is_main_world: self.is_main_world,
+            is_copy: self.is_copy,
             time: self.time,
             terrain,
             crowd: &crowd,
@@ -538,6 +556,8 @@ impl RunningPlugin {
         self.ledger.projectiles_left = MAX_THROWN_PROJECTILES;
         self.ledger.explosions_left = MAX_EXPLOSIONS;
         self.ledger.particles_left = MAX_PARTICLES;
+        self.ledger.copies_left = MAX_COPIES_PER_TICK;
+        self.ledger.notes_left = MAX_NOTES_PER_TICK;
         if let Some(Err(error)) = self.sandbox.as_mut().map(Sandbox::rest) {
             self.fail(&error);
             self.gone.erase(level);

@@ -16,7 +16,7 @@ use crate::shelf::Shelf;
 
 const MAX_HUD_ELEMENTS: usize = 13;
 const MAX_SHAKE_INTENSITY: f32 = 4.0;
-const MAX_FADE_TICKS: u32 = 200;
+pub(crate) const MAX_FADE_TICKS: u32 = 200;
 const MAX_MOVEMENT_SPEED: f32 = 10.0;
 const MAX_ADDRESS_BYTES: usize = 255;
 const MAX_TOOL_BLOWS: u32 = 10_000;
@@ -348,6 +348,7 @@ fn set_offhand(
             let Some(stack) = build_item(
                 level,
                 plugin,
+                &ledger.traces.maps,
                 &mut ledger.unknowns,
                 &item,
                 i32::from(MAX_STACK_COUNT),

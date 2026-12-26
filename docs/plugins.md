@@ -107,6 +107,10 @@ that you need.
 | `picked_up` | `player: Player`, `item: String`, `count: u32` | no |
 | `craft` | `player: Player`, `item: String`, `count: u32` | no |
 | `move_items` | `player: Player` | yes |
+| `told` | `world: String`, `message: String` | no |
+| `copy_failed` | `world: String`, `reason: String` | no |
+| `scene_ended` | `player: Player` | no |
+| `wrote_sign` | `player: Player`, `block: Block` | no |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
@@ -114,8 +118,9 @@ when they let go of a bow (`ticks` says how long it was held) and `consume` when
 they finish eating or drinking. `tick` runs once in each tick of the world for
 plugins that write it. `was_hurt` runs after the damage is done, while `hurt` is
 asked before. `land` reports falls over half a block, `broke_block` and
-`placed_block` run after the block changed, and `craft` runs once for each
-crafted result.
+`placed_block` run after the block changed, `craft` runs once for each
+crafted result, `wrote_sign` runs after a player writes on a sign, and
+`scene_ended` runs when a player's camera returns at the end of a scene.
 
 An event that can answer returns an `Answer`: `allow()` or `deny("the reason")`.
 `allow_if(is_right)` allows or refuses without a text. In `pick_up_item`, a
@@ -125,7 +130,9 @@ In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item` and `move_items`,
 `block_at` gives `None` and `is_loaded` gives `false`. Orders given inside these events, such as `player.message`, happen on the next
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,
-and `Bot::spawn` and `Display::show` give `None`.
+and `open_copy`, `Recording::start`, `recording.stop`, `replay.play`,
+`playback.tick`, `Bot::spawn` and `Display::show` give `None`, while
+`is_copy()` still answers normally.
 
 `click_block` runs once for each click on any block. `deny` stops everything that
 the click would do: open the block, use it, or place what is in the hand.
@@ -475,6 +482,137 @@ one.
 
 `reload` refuses changes to `prepare` or packs, and new plugins that have any,
 and says that the server must be opened again for that plugin.
+
+## Copies and worlds
+
+`open_copy("arena")` opens a temporary copy of a world and returns its name at
+once (`Option<String>`), `close_copy(name)` closes a copy (and does nothing for
+other worlds), and `is_copy()` tells whether the plugin is running inside a
+copy. `tell_world(name, message)` sends a message (up to 4,096 bytes) to the
+same plugin in another world, which receives `told(world, message)`. What you
+tell right after `open_copy` arrives in the copy before the players do. If a
+copy cannot open later, the plugin that asked gets `copy_failed(world, reason)`.
+A plugin can ask for up to 8 copies and send up to 64 messages per tick.
+
+```rust
+use xo::*;
+
+#[derive(Default)]
+struct ArenaKit(String);
+
+#[command("Plays a match in a copy")]
+fn play_duel(player: Player) {
+    if let Some(copy) = open_copy("arena") {
+        tell_world(&copy, "kit:knight");
+        player.send_to_world(&copy);
+    }
+}
+
+#[event]
+fn told(world: String, message: String, kit: &mut ArenaKit) {
+    if is_copy() {
+        kit.0 = message;
+    } else {
+        broadcast(format!("Result from {world}: {message}"));
+    }
+}
+
+#[command("Wins the match and goes back")]
+fn win(player: Player) {
+    if is_copy() {
+        tell_world("main", format!("{} won!", player.name()));
+        close_copy(world_name());
+    }
+}
+```
+
+## Scenes
+
+`Scene::new()` moves a player's camera through views and targets. Build views
+with `View::at(position).looking_at(target)` or `.turned(pitch, yaw)`, then
+chain `.cut(view)`, `.glide(view, ticks)`, `.travel(views, ticks)`,
+`.follow(player, [x, y, z])`, `.watch(player)`, `.wait(ticks)`, `.fade(fade)`,
+`.stay()`, and `.unlocked()`. `player.play_scene(scene)` starts it (at most 256
+steps and 64 views in one `travel`), `player.release_camera()` stops it early,
+and `scene_ended(player)` runs when the scene finishes or the player or target
+dies or leaves. If the plugin stops or restarts, it gives back every camera it
+took.
+
+```rust
+use xo::*;
+
+#[command("Shows the arena from above")]
+fn tour(player: Player) {
+    let centre = [0.5, 64.0, 0.5];
+    let scene = Scene::new()
+        .fade(Fade::black().times(10, 10, 10))
+        .cut(View::at([20.5, 80.0, 20.5]).looking_at(centre))
+        .glide(View::at([-20.5, 76.0, 20.5]).looking_at(centre), seconds(3))
+        .wait(seconds(1));
+    player.play_scene(scene);
+}
+
+#[event]
+fn scene_ended(player: Player) {
+    player.message("Welcome to the arena!");
+}
+```
+
+## Replays
+
+`Recording::start(from, to, ticks)` records movement and block changes inside a
+box (`Option<Recording>`). `recording.stop()` gives a `Replay`, `replay.play()`
+starts a `Playback`, and `replay.forget()` drops the replay. Control playback
+with `playback.set_speed(speed)`, `playback.jump(tick)`, `playback.stop()`, and
+`playback.tick() -> Option<u32>` (which returns `None` when it ends). Replays
+stay in memory only (at most 4 recordings, 4 replays, and 4 playbacks per
+plugin, up to 4 MiB each) and end when the plugin stops.
+
+```rust
+use xo::*;
+
+#[command("Records ten seconds and replays them")]
+fn highlight(player: Player) {
+    if let Some(recording) = Recording::start([-8, 63, -8], [8, 72, 8], seconds(10)) {
+        after(seconds(10), move || {
+            if let Some(replay) = recording.stop() {
+                if let Some(playback) = replay.play() {
+                    playback.set_speed(2.0);
+                    player.message("Replaying at 2x speed!");
+                }
+            }
+        });
+    }
+}
+```
+
+## Maps
+
+`Picture::new(width, height)` builds a map picture of 1 to 128 pixels on each
+side with `.fill([r, g, b])`, `.set(x, y, [r, g, b])`, and
+`.rectangle(x, y, width, height, [r, g, b])`. `draw_map("name", picture)` draws
+up to 32 maps for the plugin (using up to 256 colours and picking the nearest one
+past that), `erase_map("name")` removes one, and `Item::map("name")` creates the
+item (giving nothing if the map does not exist). Maps are isolated per plugin
+and erased when the plugin stops.
+
+```rust
+use xo::*;
+
+#[event]
+fn start() {
+    let picture = Picture::new(128, 128)
+        .fill([20, 40, 120])
+        .rectangle(16, 16, 96, 96, [255, 220, 0])
+        .set(64, 64, [200, 30, 30]);
+    draw_map("banner", picture);
+}
+
+#[event]
+fn join(player: Player) {
+    player.give(Item::map("banner"));
+}
+```
 
 ## Limits
 
