@@ -90,7 +90,7 @@ Answer with `Decision::Allow` or `Decision::refuse("why")`. The player reads the
 | Talking | `said`, `wrote_sign`, `heard` |
 | Blocks | `broke`, `placed`, `used`, `applied`, `opened`, `closed`, `clicked` |
 | Items | `held`, `dropped`, `picked_up`, `consumed`, `released`, `crafted`, `collected`, `laid` |
-| Others | `hurt`, `died`, `clicked_player`, `touched`, `projectile_hit`, `camera_returned`, `copy_failed` |
+| Others | `hurt`, `died`, `clicked_player`, `touched`, `projectile_hit`, `firework_burst`, `camera_returned`, `copy_failed` |
 
 `moved` runs up to 20 times a second for each player. To know who is inside a place, `level.every(seconds(1), ...)` with `Zone::contains_point` costs much less:
 
@@ -900,7 +900,7 @@ fn celebrate(level: &mut Control<'_, Arena>, place: [f32; 3]) {
 }
 ```
 
-A firework carries up to `MAX_FIREWORK_BURSTS` explosions, each with up to `MAX_BURST_COLOURS` colours and fades, and flies for 1 to `MAX_FIREWORK_FLIGHT` ticks. What does not fit is left out. The rocket bursts earlier when it touches a block, passes through players, and never calls `projectile_hit`; `remove_projectile` takes it away without a burst.
+A firework carries up to `MAX_FIREWORK_BURSTS` explosions, each with up to `MAX_BURST_COLOURS` colours and fades, and flies for 1 to `MAX_FIREWORK_FLIGHT` ticks. What does not fit is left out. The rocket bursts earlier when it touches a block, passes through players, and never calls `projectile_hit`; one that a player launched calls `firework_burst` when it ends. `remove_projectile` takes it away without a burst.
 
 `level.show_particle("minecraft:heart_particle", place)` shows a particle of the game to everyone nearby, and `player.show_particle` shows it to one player. `show_effect` on `Control` or `PlayerControl` takes a `Particle` when it needs variables (`Particle::named(...).number(...).vector(...).colour(...)`), a tinted dust/flame/potion/splash effect, `Particle::broken_block`, or the green sparks of `Particle::growth`.
 

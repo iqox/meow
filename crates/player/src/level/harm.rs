@@ -194,6 +194,7 @@ impl Level {
         weapon: Option<ItemStack>,
         out: &mut Events,
     ) {
+        self.projectiles.detach(id);
         let now = self.ticks;
         let rules = self.combat.unwrap_or_default();
         let Some(session) = self.player(id) else {

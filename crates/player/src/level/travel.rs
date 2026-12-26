@@ -125,6 +125,7 @@ impl Level {
             self.atlas.departures.push((id, destination));
             return;
         }
+        self.projectiles.detach(id);
         self.revive(id, out);
         let mut packets = Vec::new();
         let playing = self

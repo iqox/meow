@@ -936,6 +936,7 @@ impl PlaySession {
     #[must_use]
     pub fn pose(&self) -> Pose {
         Pose {
+            gliding: self.pose.gliding && self.wears_elytra(),
             using_item: self.using.is_some(),
             burning: self.burning || self.fire_ticks > 0,
             ..self.pose

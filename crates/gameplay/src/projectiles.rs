@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use xo_player::{
-    Cause, Click, Control, Death, Display, INVENTORY_SLOTS, Impact, Level, MAX_PROJECTILES, Module,
-    PROJECTILE_LIFE_TICKS, Particle, PlaySession, PlayerControl, PlayerId, Projectile, Sound,
-    Struck, seconds,
+    Cause, Click, Control, Death, Display, Firework, FireworkBurst, INVENTORY_SLOTS, Impact, Level,
+    MAX_PROJECTILES, Module, PROJECTILE_LIFE_TICKS, Particle, PlaySession, PlayerControl, PlayerId,
+    Projectile, Sound, Struck, seconds,
 };
 use xo_protocol::{Enchantment, GameMode, ItemStack};
 
@@ -56,6 +56,11 @@ const EYE_HEIGHT_RATIO: f32 = 0.9;
 const PLAYER_HALF_WIDTH: f32 = 0.3;
 const POWER_DAMAGE_BASE: f32 = 0.25;
 const FLAME_TICKS: u64 = seconds(5);
+const FIREWORK_DAMAGE_BASE: f32 = 5.0;
+const FIREWORK_DAMAGE_PER_BURST: f32 = 2.0;
+const FIREWORK_RADIUS: f32 = 5.0;
+const FIREWORK_FACE_OFFSET: f32 = 0.01;
+const FIREWORK_EXTRA_TICKS: u8 = 11;
 
 #[derive(Default)]
 pub struct Shooter {
@@ -83,6 +88,7 @@ enum ShotKind {
     LingeringPotion(u32),
     ExperienceBottle,
     WindCharge,
+    Firework,
     Ball(Particle),
 }
 
@@ -235,6 +241,7 @@ impl Module for Projectiles {
                 |held| ShotKind::Ball(Particle::broken_item(held)),
             ),
             "minecraft:crossbow" => self.fire_crossbow(level, id),
+            "minecraft:firework_rocket" => self.launch_firework(level, id, click),
             _ => {}
         }
     }
@@ -309,7 +316,47 @@ impl Module for Projectiles {
             ShotKind::LingeringPotion(metadata) => self.spawn_cloud(level, impact, metadata),
             ShotKind::ExperienceBottle => self.break_xp_bottle(level, impact),
             ShotKind::WindCharge => burst_wind_charge(level, impact),
+            ShotKind::Firework => {}
             ShotKind::Ball(particle) => burst(level, impact, &particle),
+        }
+    }
+
+    fn firework_burst(&mut self, level: &mut Control<'_, Self>, burst: &FireworkBurst) {
+        let Some(shot) = self.shots.remove(&burst.id) else {
+            return;
+        };
+        if !matches!(shot.kind, ShotKind::Firework) {
+            return;
+        }
+        let bursts = burst.firework.bursts().len();
+        if bursts == 0 {
+            return;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let max_damage = FIREWORK_DAMAGE_BASE + FIREWORK_DAMAGE_PER_BURST * bursts as f32;
+        let cause = Cause::Projectile(burst.thrower);
+        for id in level.players() {
+            let damage = {
+                let shared: &Level = level;
+                let Some(session) = shared.player(id) else {
+                    continue;
+                };
+                if !is_targetable(session) {
+                    continue;
+                }
+                let distance = point_distance(burst.position, session.position());
+                if distance >= FIREWORK_RADIUS {
+                    continue;
+                }
+                if shared.blast_exposure(burst.position, id) <= 0.0 {
+                    continue;
+                }
+                let raw = max_damage * ((FIREWORK_RADIUS - distance) / FIREWORK_RADIUS).sqrt();
+                session.resist(raw, cause)
+            };
+            if let Some(mut player) = level.player(id) {
+                player.hurt(damage, cause);
+            }
         }
     }
 }
@@ -425,6 +472,54 @@ impl Projectiles {
             player.cool_down(item, ticks);
         }
         self.record_shot(level, proj_id, kind(&held), token);
+    }
+
+    fn launch_firework(&mut self, level: &mut Control<'_, Self>, id: PlayerId, click: Click) {
+        let Some(token) = self.token(level, id) else {
+            return;
+        };
+        let (held, is_creative, is_gliding) = {
+            let shared: &Level = level;
+            let Some(session) = shared.player(id) else {
+                return;
+            };
+            if !session.is_alive() || session.game_mode() == GameMode::Spectator {
+                return;
+            }
+            let Some(held) = session.inventory().held().cloned() else {
+                return;
+            };
+            if level.item_name(&held) != Some("minecraft:firework_rocket") {
+                return;
+            }
+            (
+                held,
+                session.game_mode() == GameMode::Creative,
+                session.pose().gliding,
+            )
+        };
+        let position = click.block.and_then(|block| face_point(block, click.face));
+        if position.is_none() && (click.block.is_some() || !is_gliding) {
+            return;
+        }
+        let firework = Firework::from_item(&held);
+        let extra = points_between(0, FIREWORK_EXTRA_TICKS, level.roll());
+        let ticks = firework.flight() + extra;
+        let firework = firework.flying_for(ticks);
+        let Some(mut player) = level.player(id) else {
+            return;
+        };
+        let proj_id = match position {
+            Some(point) => player.launch_firework(firework, point),
+            None => player.attach_firework(firework),
+        };
+        let Some(proj_id) = proj_id else {
+            return;
+        };
+        if !is_creative {
+            take_held_one(&mut player);
+        }
+        self.record_shot(level, proj_id, ShotKind::Firework, token);
     }
 
     fn break_xp_bottle(&self, level: &mut Control<'_, Self>, impact: &Impact) {
@@ -1015,6 +1110,19 @@ fn offset_by_face(position: [f32; 3], face: u8, distance: f32) -> [f32; 3] {
         return position;
     };
     std::array::from_fn(|axis| position[axis] + f32::from(offset[axis]) * distance)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn face_point(block: [i32; 3], face: u8) -> Option<[f32; 3]> {
+    let offset = face_offset(face)?;
+    let reach = if face == 1 {
+        0.5
+    } else {
+        0.5 + FIREWORK_FACE_OFFSET
+    };
+    Some(std::array::from_fn(|axis| {
+        block[axis] as f32 + 0.5 + f32::from(offset[axis]) * reach
+    }))
 }
 
 fn burst_wind_charge(level: &mut Control<'_, Projectiles>, impact: &Impact) {

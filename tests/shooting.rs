@@ -1,18 +1,23 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use xo_gameplay::projectiles::Projectiles;
 use xo_gameplay::{combat, projectiles, with_features};
+use xo_nbt::NbtTag;
 use xo_player::{
-    Control, Damage, Decision, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, Feature, Impact,
-    InventoryItems, MAX_PROJECTILE_STAY_TICKS, MAX_PROJECTILES, Module, Modules, PlaySession,
+    Burst, BurstShape, Control, Damage, Decision, Dye, Effect, FIRST_DISPLAY_ID,
+    FIRST_PROJECTILE_ID, Feature, Firework, Impact, InventoryItems, MAX_BURST_COLOURS,
+    MAX_FIREWORK_BURSTS, MAX_PROJECTILE_STAY_TICKS, MAX_PROJECTILES, Module, Modules, PlaySession,
     PlayerId, PlayerView, Projectile,
 };
 use xo_protocol::{
-    ACTOR_FLAG_ON_FIRE, Enchantment, GameMode, GamePacket, INPUT_START_FLYING,
-    InventoryTransaction, ItemStack, METADATA_CLOUD_DURATION, METADATA_CLOUD_PARTICLE,
-    METADATA_CLOUD_RADIUS, METADATA_CLOUD_RADIUS_ON_PICKUP, METADATA_CLOUD_RADIUS_PER_TICK,
-    METADATA_EFFECT_COLOUR, METADATA_FLAGS, METADATA_VARIANT, MetadataValue, WORLD_EVENT_PARTICLE,
-    WORLD_EVENT_SPLASH, WORLD_EVENT_WIND_BURST,
+    ACTOR_EVENT_FIREWORK, ACTOR_FLAG_ON_FIRE, Enchantment, GameMode, GamePacket,
+    INPUT_START_FLYING, INPUT_START_GLIDING, INPUT_STOP_GLIDING, InventoryTransaction, ItemStack,
+    METADATA_CLOUD_DURATION, METADATA_CLOUD_PARTICLE, METADATA_CLOUD_RADIUS,
+    METADATA_CLOUD_RADIUS_ON_PICKUP, METADATA_CLOUD_RADIUS_PER_TICK, METADATA_CUSTOM_DISPLAY,
+    METADATA_EFFECT_COLOUR, METADATA_FIREWORK, METADATA_FLAGS, METADATA_VARIANT, MetadataValue,
+    WORLD_EVENT_PARTICLE, WORLD_EVENT_SPLASH, WORLD_EVENT_WIND_BURST,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -1303,4 +1308,347 @@ fn the_wind_only_forgives_the_fall_above_the_place_of_the_push() {
     }
     server.fall(ana, 7.0);
     assert!(health(&server, ana) < 20.0);
+}
+
+fn burst_nbt(shape: i8, colours: &[u8], fades: &[u8], flicker: i8, trail: i8) -> NbtTag {
+    NbtTag::Compound(BTreeMap::from([
+        ("FireworkType".to_owned(), NbtTag::Byte(shape)),
+        (
+            "FireworkColor".to_owned(),
+            NbtTag::ByteArray(colours.to_vec()),
+        ),
+        ("FireworkFade".to_owned(), NbtTag::ByteArray(fades.to_vec())),
+        ("FireworkFlicker".to_owned(), NbtTag::Byte(flicker)),
+        ("FireworkTrail".to_owned(), NbtTag::Byte(trail)),
+    ]))
+}
+
+fn rocket_item(server: &TestServer, count: u16, flight: i8, bursts: Vec<NbtTag>) -> ItemStack {
+    let mut stack = item(server, "firework_rocket", count);
+    let fireworks = NbtTag::Compound(BTreeMap::from([
+        ("Flight".to_owned(), NbtTag::Byte(flight)),
+        ("Explosions".to_owned(), NbtTag::List(bursts)),
+    ]));
+    stack.nbt = Some(Arc::new(NbtTag::Compound(BTreeMap::from([(
+        "Fireworks".to_owned(),
+        fireworks,
+    )]))));
+    stack
+}
+
+#[test]
+fn firework_from_item_reads_good_and_bad_nbt() {
+    let Ok(server) = TestServer::new(GameMode::Survival) else {
+        unreachable!();
+    };
+    let plain = item(&server, "firework_rocket", 1);
+    assert_eq!(Firework::from_item(&plain), Firework::new().flying_for(20));
+
+    let good = rocket_item(
+        &server,
+        1,
+        2,
+        vec![
+            burst_nbt(1, &[1, 11], &[4], 1, 1),
+            burst_nbt(2, &[5], &[], 0, 0),
+        ],
+    );
+    let expected = Firework::new()
+        .flying_for(30)
+        .burst(
+            Burst::new(BurstShape::LargeBall, &[Dye::Red, Dye::Yellow])
+                .fading_to(&[Dye::Blue])
+                .twinkling()
+                .with_trail(),
+        )
+        .burst(Burst::new(BurstShape::Star, &[Dye::Purple]));
+    assert_eq!(Firework::from_item(&good), expected);
+
+    let low_flight = rocket_item(&server, 1, -5, Vec::new());
+    assert_eq!(
+        Firework::from_item(&low_flight),
+        Firework::new().flying_for(10)
+    );
+    let high_flight = rocket_item(&server, 1, 99, Vec::new());
+    assert_eq!(
+        Firework::from_item(&high_flight),
+        Firework::new().flying_for(40)
+    );
+
+    let mut wrong_root = plain.clone();
+    wrong_root.nbt = Some(Arc::new(NbtTag::Compound(BTreeMap::from([(
+        "Fireworks".to_owned(),
+        NbtTag::Int(7),
+    )]))));
+    assert_eq!(
+        Firework::from_item(&wrong_root),
+        Firework::new().flying_for(20)
+    );
+
+    let mut mixed = plain;
+    let bad_burst = NbtTag::Compound(BTreeMap::from([
+        ("FireworkType".to_owned(), NbtTag::Byte(0)),
+        (
+            "FireworkColor".to_owned(),
+            NbtTag::ByteArray(vec![1, 200, 11, 2, 3, 4, 5, 6, 7, 8, 9]),
+        ),
+        ("FireworkFade".to_owned(), NbtTag::Int(4)),
+        (
+            "FireworkFlicker".to_owned(),
+            NbtTag::String("yes".to_owned()),
+        ),
+        ("FireworkTrail".to_owned(), NbtTag::Byte(1)),
+    ]));
+    let mut explosions = vec![
+        NbtTag::Int(42),
+        burst_nbt(99, &[1], &[], 0, 0),
+        NbtTag::Compound(BTreeMap::from([(
+            "FireworkType".to_owned(),
+            NbtTag::String("star".to_owned()),
+        )])),
+        bad_burst,
+    ];
+    for _ in 0..(MAX_FIREWORK_BURSTS + 3) {
+        explosions.push(burst_nbt(3, &[0], &[], 0, 0));
+    }
+    mixed.nbt = Some(Arc::new(NbtTag::Compound(BTreeMap::from([(
+        "Fireworks".to_owned(),
+        NbtTag::Compound(BTreeMap::from([
+            ("Flight".to_owned(), NbtTag::String("fast".to_owned())),
+            ("Explosions".to_owned(), NbtTag::List(explosions)),
+        ])),
+    )]))));
+    let parsed = Firework::from_item(&mixed);
+    assert_eq!(parsed.flight(), 20);
+    assert_eq!(parsed.bursts().len(), MAX_FIREWORK_BURSTS);
+    assert_eq!(
+        parsed.bursts()[0],
+        Burst::new(
+            BurstShape::SmallBall,
+            &[
+                Dye::Red,
+                Dye::Yellow,
+                Dye::Green,
+                Dye::Brown,
+                Dye::Blue,
+                Dye::Purple,
+                Dye::Cyan,
+                Dye::LightGray,
+            ],
+        )
+        .with_trail()
+    );
+    assert_eq!(MAX_BURST_COLOURS, 8);
+}
+
+#[test]
+fn firework_on_block_spends_one_and_creative_keeps() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    server.console("fill 2 64 0 2 64 0 chest");
+    assert!(server.hold(ana, "firework_rocket", 3));
+    server.tick();
+    server.packets(leo);
+
+    server.click_block(ana, [2, 64, 0]);
+    server.ticks(2);
+    assert_eq!(count_slot(&server, ana, 0), 3);
+    server.close_window(ana);
+    server.ticks(2);
+
+    server.packets(leo);
+    server.click_block(ana, [1, GROUND, 1]);
+    server.tick();
+    assert_eq!(count_slot(&server, ana, 0), 2);
+    let packets = server.packets(leo);
+    let spawned = packets.iter().find_map(|packet| match packet {
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket" => Some(actor),
+        _ => None,
+    });
+    assert!(spawned.is_some_and(|actor| {
+        !actor.metadata.0.contains_key(&METADATA_CUSTOM_DISPLAY)
+            && actor.metadata.0.contains_key(&METADATA_FIREWORK)
+            && (actor.position[0] - 1.5).abs() < 0.05
+            && (actor.position[1] - 64.0).abs() < 0.05
+            && (actor.position[2] - 1.5).abs() < 0.05
+    }));
+    server.ticks(3);
+    assert!(server.packets(leo).iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::MoveActorAbsolute(moved)
+                if moved.runtime_id >= FIRST_PROJECTILE_ID && moved.position[1] > 64.2
+        )
+    }));
+
+    let (mut creative, c_ana, _) = server_with(projectiles::module(), GameMode::Creative);
+    creative.console("fill 1 64 1 1 64 1 stone");
+    assert!(creative.hold(c_ana, "firework_rocket", 2));
+    creative.tick();
+    creative.packets(c_ana);
+    creative.click_face(c_ana, [1, 64, 1], 5);
+    creative.tick();
+    assert_eq!(count_slot(&creative, c_ana, 0), 2);
+    assert!(creative.packets(c_ana).iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::AddActor(actor)
+                if actor.kind == "minecraft:fireworks_rocket"
+                    && (actor.position[0] - 2.01).abs() < 0.02
+        )
+    }));
+}
+
+#[test]
+fn firework_in_air_needs_gliding_and_attaches_with_metadata() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(rocket_item(
+        &server,
+        3,
+        1,
+        vec![burst_nbt(0, &[1], &[], 0, 0)],
+    ));
+    items.armour[1] = Some(item(&server, "elytra", 1));
+    dress(&mut server, ana, items);
+
+    server.select(ana, 0);
+    server.tick();
+    server.packets(leo);
+    server.click_air(ana);
+    server.ticks(2);
+    assert_eq!(count_slot(&server, ana, 0), 3);
+    assert!(!server.packets(leo).iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket"
+        )
+    }));
+
+    server.press(ana, INPUT_START_GLIDING);
+    server.tick();
+    server.packets(leo);
+    server.click_air(ana);
+    server.tick();
+    assert_eq!(count_slot(&server, ana, 0), 2);
+    let packets = server.packets(leo);
+    let rocket_id = packets.iter().find_map(|packet| match packet {
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket" => {
+            assert_eq!(
+                actor.metadata.0.get(&METADATA_CUSTOM_DISPLAY),
+                Some(&MetadataValue::Long(i64::try_from(ana).unwrap()))
+            );
+            Some(actor.runtime_id)
+        }
+        _ => None,
+    });
+    let rocket_id = rocket_id.unwrap();
+
+    let [x, y, z] = SPAWN;
+    for step in 1..=3_u8 {
+        let next = [x, y + f32::from(step) * 3.0, z - f32::from(step) * 2.5];
+        server.walk_to(ana, next);
+        server.tick();
+        assert!(!server.player(ana).unwrap().is_resyncing());
+        assert!((server.player(ana).unwrap().position()[1] - next[1]).abs() < 0.01);
+        let moved = server
+            .packets(leo)
+            .into_iter()
+            .find_map(|packet| match packet {
+                GamePacket::MoveActorAbsolute(moved) if moved.runtime_id == rocket_id => {
+                    Some(moved.position)
+                }
+                _ => None,
+            });
+        assert!(
+            moved.is_some_and(|pos| {
+                (pos[0] - next[0]).abs() < 0.01
+                    && (pos[1] - next[1]).abs() < 0.01
+                    && (pos[2] - next[2]).abs() < 0.01
+            }),
+            "{moved:?}"
+        );
+    }
+
+    server.press(ana, INPUT_STOP_GLIDING);
+    server.tick();
+    assert!(server.packets(leo).iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::RemoveActor(gone) if gone.unique_id.unsigned_abs() == rocket_id
+        )
+    }));
+    server.ticks(35);
+    assert_eq!(health(&server, ana), 20.0);
+    assert_eq!(health(&server, leo), 20.0);
+}
+
+#[test]
+fn firework_damage_near_wall_and_without_bursts() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    let eva = server.join("Eva");
+    let [x, y, z] = SPAWN;
+    server.walk_to(leo, [x, y, z + 3.0]);
+    server.walk_to(eva, [x, y, z + 6.0]);
+    server.ticks(3);
+
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(&server, "firework_rocket", 2));
+    items.slots[1] = Some(rocket_item(
+        &server,
+        4,
+        0,
+        vec![burst_nbt(0, &[1], &[], 0, 0), burst_nbt(1, &[4], &[], 0, 0)],
+    ));
+    items.armour[1] = Some(item(&server, "elytra", 1));
+    dress(&mut server, ana, items);
+
+    server.press(ana, INPUT_START_GLIDING);
+    server.select(ana, 0);
+    server.tick();
+    server.click_air(ana);
+    server.ticks(35);
+    assert_eq!(health(&server, ana), 20.0);
+    assert_eq!(health(&server, leo), 20.0);
+
+    server.select(ana, 1);
+    server.tick();
+    server.packets(ana);
+    server.click_air(ana);
+    for _ in 0..25 {
+        server.tick();
+        if server.packets(ana).iter().any(|packet| {
+            matches!(
+                packet,
+                GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_FIREWORK
+            )
+        }) {
+            break;
+        }
+    }
+    let expected_leo = 20.0 - 9.0 * (2.0_f32 / 5.0).sqrt();
+    assert!((health(&server, ana) - 11.0).abs() < 0.01);
+    assert!((health(&server, leo) - expected_leo).abs() < 0.01);
+    assert_eq!(health(&server, eva), 20.0);
+
+    let mut wall_items = InventoryItems::default();
+    wall_items.slots[0] = Some(rocket_item(
+        &server,
+        2,
+        0,
+        vec![burst_nbt(0, &[1], &[], 0, 0), burst_nbt(1, &[4], &[], 0, 0)],
+    ));
+    wall_items.armour[1] = Some(item(&server, "elytra", 1));
+    let (mut walled, w_ana, w_leo) = server_with(projectiles::module(), GameMode::Survival);
+    walled.walk_to(w_leo, [x, y, z + 3.0]);
+    walled.console("fill -2 64 2 2 68 2 stone");
+    walled.ticks(3);
+    dress(&mut walled, w_ana, wall_items);
+
+    walled.press(w_ana, INPUT_START_GLIDING);
+    walled.select(w_ana, 0);
+    walled.tick();
+    walled.click_air(w_ana);
+    walled.ticks(25);
+    assert!((health(&walled, w_ana) - 11.0).abs() < 0.01);
+    assert_eq!(health(&walled, w_leo), 20.0);
 }

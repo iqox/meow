@@ -1106,6 +1106,34 @@ impl PlayerControl<'_> {
         projectiles.launch(projectile, Some(self.id), eyes, velocity)
     }
 
+    pub fn launch_firework(&mut self, firework: Firework, position: [f32; 3]) -> Option<u64> {
+        let rocket = Projectile::rocket(firework);
+        let id = self
+            .level
+            .projectiles
+            .launch(rocket, Some(self.id), position, ROCKET_START)?;
+        let sound = Sound::new(ROCKET_SOUND);
+        self.level
+            .show_around(position, sound.at(position), self.out);
+        Some(id)
+    }
+
+    pub fn attach_firework(&mut self, firework: Firework) -> Option<u64> {
+        let position = self
+            .session()
+            .filter(|session| session.is_alive())?
+            .position();
+        let rocket = Projectile::attached_rocket(firework, self.id);
+        let id = self
+            .level
+            .projectiles
+            .launch(rocket, Some(self.id), position, [0.0; 3])?;
+        let sound = Sound::new(ROCKET_SOUND);
+        self.level
+            .show_around(position, sound.at(position), self.out);
+        Some(id)
+    }
+
     pub fn cool_down(&mut self, name: &str, ticks: u32) -> bool {
         let Some(item) = self.level.item(name, 1) else {
             return false;

@@ -16,7 +16,7 @@ use crate::fact::{Click, Fact, News};
 use crate::form::FormHandler;
 use crate::level::{Caller, Control, Level, LevelEvent, PlayerId, PlayerProfile};
 use crate::note::Note;
-use crate::projectile::Impact;
+use crate::projectile::{FireworkBurst, Impact};
 use crate::reply::Reply;
 use crate::schedule::Awaited;
 use crate::session::PlaySession;
@@ -311,6 +311,8 @@ pub trait Module: Send + Sized + 'static {
 
     fn projectile_hit(&mut self, _level: &mut Control<'_, Self>, _impact: &Impact) {}
 
+    fn firework_burst(&mut self, _level: &mut Control<'_, Self>, _burst: &FireworkBurst) {}
+
     fn heard(&mut self, _level: &mut Control<'_, Self>, _note: &Note) {}
 }
 
@@ -323,6 +325,7 @@ enum Moment<'a> {
     Ticked,
     Stopping,
     Told(&'a News),
+    Burst(&'a FireworkBurst),
     Settled(&'a [[i32; 3]]),
     Due([i32; 3]),
 }
@@ -627,6 +630,11 @@ impl<M: Module> Installed for Installation<M> {
                     module.projectile_hit(control, impact);
                 });
             }
+            Moment::Burst(burst) => {
+                self.run(level, out, |module, control| {
+                    module.firework_burst(control, burst);
+                });
+            }
             Moment::Told(News::Heard(note)) => {
                 self.run(level, out, |module, control| module.heard(control, note));
             }
@@ -811,6 +819,15 @@ impl InstalledModules {
 
     pub(crate) fn tell(&mut self, level: &mut Level, out: &mut Events, news: &News) {
         self.live(level, out, Moment::Told(news));
+    }
+
+    pub(crate) fn tell_burst(
+        &mut self,
+        level: &mut Level,
+        out: &mut Events,
+        burst: &FireworkBurst,
+    ) {
+        self.live(level, out, Moment::Burst(burst));
     }
 
     pub(crate) fn tell_settled(

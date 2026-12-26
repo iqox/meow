@@ -40,7 +40,7 @@ use crate::mining::without_damage;
 use crate::module::{Author, Decision, InstalledModules, Module};
 use crate::options::ModuleOptions;
 use crate::painting::Paintings;
-use crate::projectile::{Projectiles, Target};
+use crate::projectile::{FireworkBurst, Projectiles, Target};
 use crate::puppet::Strings;
 use crate::recipe::RecipeBook;
 use crate::record::{AccountKey, PlayerRecord};
@@ -1109,6 +1109,7 @@ impl Level {
         out: &mut Vec<(PlayerId, LevelEvent)>,
     ) -> Option<PlayerRecord> {
         let mut member = self.members.remove(&id)?;
+        self.projectiles.detach(id);
         self.puppets.remove(&id);
         self.leave_container(id, &member);
         self.scores.forget(id);
@@ -1645,7 +1646,7 @@ impl Level {
         self.tick_cameras(&mut views, out);
         self.show_players(&mut relocated, &mut views);
         let refused = self.tick_items(&relocated, &mut views);
-        self.tick_projectiles(&mut views);
+        let bursts = self.tick_projectiles(&mut views);
         self.tick_falling(&mut views);
         self.show_displays(&relocated, &mut views);
         if self.paintings.has_changed() || !relocated.is_empty() {
@@ -1665,6 +1666,13 @@ impl Level {
         self.pass_time(&mut views);
         for (id, packets) in views {
             push_packets(id, packets, out);
+        }
+        if !bursts.is_empty() && !self.modules.is_empty() {
+            self.with_modules(out, |modules, level, out| {
+                for burst in &bursts {
+                    modules.tell_burst(level, out, burst);
+                }
+            });
         }
         for (id, reason) in refused {
             self.tell_refusal(id, Some(reason), out);
@@ -1861,10 +1869,18 @@ impl Level {
         targets.collect()
     }
 
-    fn tick_projectiles(&mut self, views: &mut BTreeMap<PlayerId, Vec<GamePacket>>) {
+    fn tick_projectiles(
+        &mut self,
+        views: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
+    ) -> Vec<FireworkBurst> {
         if self.projectiles.is_empty() {
-            return;
+            return Vec::new();
         }
+        let members = &self.members;
+        self.projectiles.sync_attached(|player| {
+            let session = members.get(&player)?.session()?;
+            (session.is_alive() && session.pose().gliding).then(|| session.position())
+        });
         let targets = self.bodies();
         let terrain = SolidTerrain {
             world: &self.world,
@@ -1876,14 +1892,19 @@ impl Level {
         let impacts = self.projectiles.tick(terrain, &targets, hidden_from);
         self.facts.extend(impacts.into_iter().map(News::Landed));
         let gone = self.projectiles.take_gone();
+        let mut events = Vec::new();
         for (rocket, flying) in self.projectiles.take_bursts() {
             for (&id, member) in &self.members {
                 if member.visible_things.contains(&rocket) {
                     views.entry(id).or_default().extend(flying.burst(rocket));
                 }
             }
+            if let Some(event) = flying.burst_event(rocket) {
+                events.push(event);
+            }
         }
         show_moving(&mut self.members, &gone, self.projectiles.all(), views);
+        events
     }
 
     fn pass_time(&mut self, views: &mut BTreeMap<PlayerId, Vec<GamePacket>>) {

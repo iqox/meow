@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use xo_nbt::NbtTag;
+use xo_protocol::ItemStack;
 
 pub const MAX_FIREWORK_BURSTS: usize = 7;
 pub const MAX_BURST_COLOURS: usize = 8;
@@ -8,6 +9,8 @@ pub const MAX_FIREWORK_FLIGHT: u32 = 100;
 
 const USUAL_FLIGHT: u32 = 30;
 const TICKS_PER_POWDER: u32 = 10;
+const BASE_FLIGHT_POWDER: i8 = 1;
+const MAX_FLIGHT_POWDER: i8 = 3;
 const BLAST: &str = "firework.blast";
 const LARGE_BLAST: &str = "firework.large_blast";
 const TWINKLE: &str = "firework.twinkle";
@@ -86,6 +89,29 @@ impl Burst {
         }
     }
 
+    fn from_nbt(tag: &NbtTag) -> Option<Self> {
+        let shape = tag
+            .get("FireworkType")
+            .and_then(NbtTag::as_i8)
+            .and_then(burst_shape)?;
+        let read_dyes = |key| {
+            tag.get(key)
+                .and_then(NbtTag::as_byte_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|byte| dye(*byte))
+                .take(MAX_BURST_COLOURS)
+                .collect()
+        };
+        Some(Self {
+            shape,
+            colours: read_dyes("FireworkColor"),
+            fades: read_dyes("FireworkFade"),
+            twinkles: flag(tag, "FireworkFlicker"),
+            has_trail: flag(tag, "FireworkTrail"),
+        })
+    }
+
     fn to_nbt(&self) -> NbtTag {
         let dyes = |dyes: &[Dye]| NbtTag::ByteArray(dyes.iter().map(|dye| *dye as u8).collect());
         let colours: &[Dye] = if self.colours.is_empty() {
@@ -125,6 +151,26 @@ impl Firework {
     }
 
     #[must_use]
+    pub fn from_item(item: &ItemStack) -> Self {
+        let fireworks = item.nbt.as_deref().and_then(|nbt| nbt.get("Fireworks"));
+        let powder = fireworks
+            .and_then(|tag| tag.get("Flight"))
+            .and_then(NbtTag::as_i8)
+            .unwrap_or(BASE_FLIGHT_POWDER)
+            .clamp(0, MAX_FLIGHT_POWDER);
+        let flight = u32::from(powder.cast_unsigned() + 1) * TICKS_PER_POWDER;
+        let bursts = fireworks
+            .and_then(|tag| tag.get("Explosions"))
+            .and_then(NbtTag::as_list)
+            .into_iter()
+            .flatten()
+            .filter_map(Burst::from_nbt)
+            .take(MAX_FIREWORK_BURSTS)
+            .collect();
+        Self { bursts, flight }
+    }
+
+    #[must_use]
     pub fn burst(mut self, burst: Burst) -> Self {
         if self.bursts.len() < MAX_FIREWORK_BURSTS {
             self.bursts.push(burst);
@@ -140,8 +186,14 @@ impl Firework {
         }
     }
 
-    pub(crate) fn flight(&self) -> u32 {
+    #[must_use]
+    pub fn flight(&self) -> u32 {
         self.flight
+    }
+
+    #[must_use]
+    pub fn bursts(&self) -> &[Burst] {
+        &self.bursts
     }
 
     pub(crate) fn to_nbt(&self) -> NbtTag {
@@ -164,6 +216,43 @@ impl Firework {
         let blast = (!self.bursts.is_empty()).then_some(blast);
         blast.into_iter().chain(twinkles.then_some(TWINKLE))
     }
+}
+
+const fn burst_shape(byte: i8) -> Option<BurstShape> {
+    match byte {
+        0 => Some(BurstShape::SmallBall),
+        1 => Some(BurstShape::LargeBall),
+        2 => Some(BurstShape::Star),
+        3 => Some(BurstShape::Creeper),
+        4 => Some(BurstShape::Spray),
+        _ => None,
+    }
+}
+
+const fn dye(byte: u8) -> Option<Dye> {
+    match byte {
+        0 => Some(Dye::Black),
+        1 => Some(Dye::Red),
+        2 => Some(Dye::Green),
+        3 => Some(Dye::Brown),
+        4 => Some(Dye::Blue),
+        5 => Some(Dye::Purple),
+        6 => Some(Dye::Cyan),
+        7 => Some(Dye::LightGray),
+        8 => Some(Dye::Gray),
+        9 => Some(Dye::Pink),
+        10 => Some(Dye::Lime),
+        11 => Some(Dye::Yellow),
+        12 => Some(Dye::LightBlue),
+        13 => Some(Dye::Magenta),
+        14 => Some(Dye::Orange),
+        15 => Some(Dye::White),
+        _ => None,
+    }
+}
+
+fn flag(tag: &NbtTag, key: &str) -> bool {
+    tag.get(key).and_then(NbtTag::as_i8).is_some_and(|v| v != 0)
 }
 
 fn bounded(dyes: &[Dye]) -> Vec<Dye> {

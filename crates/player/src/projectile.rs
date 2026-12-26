@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use xo_protocol::{
     ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ActorEvent,
-    ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_FIREWORK, METADATA_HEIGHT,
-    METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
+    ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY, METADATA_FIREWORK,
+    METADATA_HEIGHT, METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue,
+    MoveActorAbsolute,
 };
 
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
@@ -34,6 +35,7 @@ pub struct Projectile {
     gravity: f32,
     drag: f32,
     firework: Option<Firework>,
+    attached_to: Option<PlayerId>,
     item: Option<ItemStack>,
     stays: u32,
     variant: Option<i32>,
@@ -52,6 +54,7 @@ impl Projectile {
             gravity: DEFAULT_GRAVITY,
             drag: DEFAULT_DRAG,
             firework: None,
+            attached_to: None,
             item: None,
             stays: 0,
             variant: None,
@@ -114,6 +117,16 @@ impl Projectile {
         }
     }
 
+    pub(crate) fn attached_rocket(firework: Firework, player: PlayerId) -> Self {
+        Self {
+            gravity: 0.0,
+            drag: 0.0,
+            firework: Some(firework),
+            attached_to: Some(player),
+            ..Self::new("fireworks_rocket")
+        }
+    }
+
     #[must_use]
     pub fn with_gravity(mut self, gravity: f32) -> Self {
         if gravity.is_finite() {
@@ -171,6 +184,14 @@ pub struct Impact {
     pub position: [f32; 3],
     pub velocity: [f32; 3],
     pub item: Option<ItemStack>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FireworkBurst {
+    pub id: u64,
+    pub thrower: Option<PlayerId>,
+    pub position: [f32; 3],
+    pub firework: Firework,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -278,6 +299,40 @@ impl Projectiles {
         true
     }
 
+    pub(crate) fn detach(&mut self, player: PlayerId) {
+        let gone = &mut self.gone;
+        self.flying.retain(|id, flying| {
+            let matches = flying.projectile.attached_to == Some(player);
+            if matches {
+                gone.push(*id);
+            }
+            !matches
+        });
+    }
+
+    pub(crate) fn sync_attached(
+        &mut self,
+        mut position_of: impl FnMut(PlayerId) -> Option<[f32; 3]>,
+    ) {
+        let gone = &mut self.gone;
+        self.flying.retain(|id, flying| {
+            let Some(player) = flying.projectile.attached_to else {
+                return true;
+            };
+            match position_of(player) {
+                Some(position) => {
+                    flying.position = position.map(f64::from);
+                    flying.velocity = [0.0; 3];
+                    true
+                }
+                None => {
+                    gone.push(*id);
+                    false
+                }
+            }
+        });
+    }
+
     pub(crate) fn release_at(&mut self, block: [i32; 3]) {
         if self.stuck_by_block.is_empty() {
             return;
@@ -377,6 +432,17 @@ impl Flying {
         });
         [burst].into_iter().chain(sounds).collect()
     }
+
+    pub(crate) fn burst_event(&self, id: u64) -> Option<FireworkBurst> {
+        let firework = self.projectile.firework.clone()?;
+        self.thrower?;
+        Some(FireworkBurst {
+            id,
+            thrower: self.thrower,
+            position: self.position(),
+            firework,
+        })
+    }
 }
 
 impl Moving for Flying {
@@ -394,6 +460,12 @@ impl Moving for Flying {
             if self.stuck.is_none() && self.projectile.gravity != 0.0 {
                 metadata.set_flag(ACTOR_FLAG_HAS_GRAVITY);
             }
+        }
+        if let Some(player) = self.projectile.attached_to {
+            let unique_id = i64::try_from(player).unwrap_or(i64::MAX);
+            metadata
+                .0
+                .insert(METADATA_CUSTOM_DISPLAY, MetadataValue::Long(unique_id));
         }
         if let Some(variant) = self.projectile.variant {
             metadata
@@ -473,6 +545,9 @@ impl Flying {
         let firework = self.projectile.firework.as_ref();
         if self.age > firework.map_or(PROJECTILE_LIFE_TICKS, Firework::flight) {
             return Flight::Lost;
+        }
+        if self.projectile.attached_to.is_some() {
+            return Flight::Going;
         }
         let kept = 1.0 - f64::from(self.projectile.drag);
         self.velocity = self.velocity.map(|axis| axis * kept);
