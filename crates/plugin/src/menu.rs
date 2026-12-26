@@ -7,7 +7,8 @@ use crate::player::Player;
 use crate::state::with_state;
 use crate::wire::order;
 
-type Work = Box<dyn FnOnce(Player)>;
+pub(crate) type Work = Box<dyn FnOnce(Player)>;
+pub(crate) type ChestWork = Box<dyn FnMut(Player)>;
 
 pub trait Action<Kind>: 'static {
     fn run(self, player: Player);
@@ -25,9 +26,14 @@ impl<S: Default + 'static, F: FnOnce(Player, &mut S) + 'static> Action<(S,)> for
     }
 }
 
+pub(crate) enum OpenKind {
+    Form(Vec<Work>),
+    Chest(BTreeMap<u8, ChestWork>),
+}
+
 struct OpenMenu {
     id: u32,
-    buttons: Vec<Work>,
+    kind: OpenKind,
 }
 
 #[derive(Default)]
@@ -90,14 +96,18 @@ impl Menu {
     }
 }
 
-pub(crate) fn show(player: Player, menu: Menu) {
-    let (buttons, works): (Vec<MenuButton>, Vec<Work>) = menu.buttons.into_iter().unzip();
-    let id = MENUS.with_borrow_mut(|menus| {
+pub(crate) fn open(player: Player, kind: OpenKind) -> u32 {
+    MENUS.with_borrow_mut(|menus| {
         menus.last = menus.last.wrapping_add(1);
         let id = menus.last;
-        menus.open.insert(player.0, OpenMenu { id, buttons: works });
+        menus.open.insert(player.0, OpenMenu { id, kind });
         id
-    });
+    })
+}
+
+pub(crate) fn show(player: Player, menu: Menu) {
+    let (buttons, works): (Vec<MenuButton>, Vec<Work>) = menu.buttons.into_iter().unzip();
+    let id = open(player, OpenKind::Form(works));
     order(Order::Menu(
         player.0,
         MenuData {
@@ -109,18 +119,48 @@ pub(crate) fn show(player: Player, menu: Menu) {
     ));
 }
 
+enum Taken {
+    Once(Work),
+    Slot(u8, ChestWork),
+}
+
 pub(crate) fn answer(menu: u32, player: PlayerNumber, button: Option<u32>) {
-    let work = MENUS.with_borrow_mut(|menus| {
-        let matches = menus.open.get(&player).is_some_and(|open| open.id == menu);
-        if !matches {
-            return None;
+    let taken = MENUS.with_borrow_mut(|menus| {
+        let open = menus.open.get_mut(&player).filter(|open| open.id == menu)?;
+        match &mut open.kind {
+            OpenKind::Form(_) => {
+                let OpenKind::Form(buttons) = menus.open.remove(&player)?.kind else {
+                    return None;
+                };
+                let index = usize::try_from(button?).ok()?;
+                buttons.into_iter().nth(index).map(Taken::Once)
+            }
+            OpenKind::Chest(slots) => match button {
+                Some(slot) => {
+                    let slot = u8::try_from(slot).ok()?;
+                    slots.remove(&slot).map(|work| Taken::Slot(slot, work))
+                }
+                None => {
+                    menus.open.remove(&player);
+                    None
+                }
+            },
         }
-        let open = menus.open.remove(&player)?;
-        let index = usize::try_from(button?).ok()?;
-        open.buttons.into_iter().nth(index)
     });
-    if let Some(work) = work {
-        work(Player(player));
+    match taken {
+        Some(Taken::Once(work)) => work(Player(player)),
+        Some(Taken::Slot(slot, mut work)) => {
+            work(Player(player));
+            MENUS.with_borrow_mut(|menus| {
+                if let Some(open) = menus.open.get_mut(&player)
+                    && open.id == menu
+                    && let OpenKind::Chest(slots) = &mut open.kind
+                {
+                    slots.entry(slot).or_insert(work);
+                }
+            });
+        }
+        None => {}
     }
 }
 

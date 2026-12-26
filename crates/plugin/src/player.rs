@@ -1,6 +1,7 @@
 use xo_contract::{Order, PlayerNumber, Question, Reply};
 
 use crate::bot::Steering;
+use crate::chest_menu::{self, ChestMenu};
 use crate::combat::{Armour, Effect, Projectile};
 use crate::item::{Item, SlotItem};
 use crate::menu::{self, Menu};
@@ -56,6 +57,14 @@ impl Player {
 
     pub fn show_menu(self, menu: Menu) {
         menu::show(self, menu);
+    }
+
+    pub fn show_chest(self, menu: ChestMenu) {
+        chest_menu::show(self, menu);
+    }
+
+    pub fn close_chest(self) {
+        order(Order::CloseChest(self.0));
     }
 
     pub fn sound(self, name: impl Into<String>) {
@@ -398,5 +407,13 @@ impl Player {
 
     pub fn damage_held(self, amount: u32) {
         order(Order::DamageHeld(self.0, amount));
+    }
+
+    pub fn protect(self, ticks: u32) {
+        order(Order::Protect(self.0, ticks));
+    }
+
+    pub fn send_to_world(self, name: impl Into<String>) {
+        order(Order::SendToWorld(self.0, name.into()));
     }
 }

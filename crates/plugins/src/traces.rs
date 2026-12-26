@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use xo_player::{BASE_WALK_SPEED, Control, PlayerId};
+use xo_player::{BASE_WALK_SPEED, Control, PlayerId, Zone};
 
 use crate::shelf::Shelf;
 
@@ -13,6 +13,7 @@ pub(crate) struct Traces {
     pub(crate) boss_bars: BTreeSet<PlayerId>,
     pub(crate) hidden_hud: BTreeSet<PlayerId>,
     pub(crate) hidden_players: BTreeSet<(PlayerId, PlayerId)>,
+    pub(crate) kept_zones: Vec<Zone>,
 }
 
 impl Traces {
@@ -49,6 +50,9 @@ impl Traces {
                 player.show_player(target);
             }
         }
+        for zone in traces.kept_zones {
+            level.release(zone);
+        }
     }
 
     pub(crate) fn take_from(&mut self, other: &mut Self) {
@@ -59,6 +63,7 @@ impl Traces {
         self.boss_bars.append(&mut other.boss_bars);
         self.hidden_hud.append(&mut other.hidden_hud);
         self.hidden_players.append(&mut other.hidden_players);
+        self.kept_zones.append(&mut other.kept_zones);
     }
 
     pub(crate) fn forget(&mut self, player: PlayerId) {

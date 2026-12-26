@@ -8,6 +8,7 @@ use xo_player::{
 
 use crate::bots::CachedSkin;
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::menu::MenuKind;
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 use crate::traces::Traces;
@@ -35,7 +36,7 @@ pub(crate) struct Ledger {
     pub(crate) projectiles_left: u32,
     pub(crate) explosions_left: u32,
     pub(crate) particles_left: u32,
-    pub(crate) open_menus: BTreeMap<PlayerId, u32>,
+    pub(crate) open_menus: BTreeMap<PlayerId, (u32, MenuKind)>,
     pub(crate) closed_menus: Vec<(PlayerId, u32)>,
     pub(crate) pending_fills: BTreeMap<([i32; 3], [i32; 3]), Vec<u32>>,
     pub(crate) departing: Option<(PlayerId, Owner)>,

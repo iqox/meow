@@ -50,6 +50,18 @@ impl Known<Self> for u32 {
     }
 }
 
+impl Known<Self> for u8 {
+    fn know(self) -> Self {
+        self
+    }
+}
+
+impl Known<Self> for bool {
+    fn know(self) -> Self {
+        self
+    }
+}
+
 impl Known<Self> for [f32; 3] {
     fn know(self) -> Self {
         self

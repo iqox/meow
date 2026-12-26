@@ -4,6 +4,7 @@ use xo_contract::{AllowChanges, BlockAt, Order, Question, Reply, Verdict};
 
 use crate::combat::Combat;
 use crate::custom::BlockValue;
+use crate::item::SlotItem;
 use crate::wire::{ask, order};
 
 const NAMESPACE: &str = "minecraft:";
@@ -271,4 +272,21 @@ pub fn show_scores_in_list(title: impl Into<String>) {
 
 pub fn set_combat(combat: impl Into<Option<Combat>>) {
     order(Order::SetCombat(combat.into().map(Combat::wire)));
+}
+
+pub fn write_sign(position: [i32; 3], text: impl Into<String>) {
+    order(Order::WriteSign(position, text.into()));
+}
+
+pub fn set_chest_item(position: [i32; 3], slot: u8, item: impl SlotItem) {
+    order(Order::SetChestItem(position, slot, item.into_slot()));
+}
+
+pub fn keep_loaded(from: [i32; 3], to: [i32; 3]) {
+    order(Order::KeepLoaded(from, to));
+}
+
+#[must_use]
+pub fn is_loaded(position: [i32; 3]) -> bool {
+    matches!(ask(Question::IsLoaded(position)), Reply::Bool(true))
 }

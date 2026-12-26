@@ -161,6 +161,20 @@ pub struct MenuData {
     pub buttons: Vec<MenuButton>,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChestSlot {
+    pub slot: u8,
+    pub item: ItemData,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ChestMenuData {
+    pub menu: u32,
+    pub title: String,
+    pub rows: u8,
+    pub slots: Vec<ChestSlot>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum DataOwner {
     Player(PlayerNumber),
@@ -460,6 +474,46 @@ pub enum Event {
         player: PlayerNumber,
         killer: Option<PlayerNumber>,
     },
+    Jump {
+        player: PlayerNumber,
+    },
+    Land {
+        player: PlayerNumber,
+        blocks: f32,
+    },
+    Sneak {
+        player: PlayerNumber,
+        is_sneaking: bool,
+    },
+    HoldSlot {
+        player: PlayerNumber,
+        slot: u8,
+    },
+    BrokeBlock {
+        player: PlayerNumber,
+        block: BlockAt,
+    },
+    PlacedBlock {
+        player: PlayerNumber,
+        block: BlockAt,
+    },
+    PickUpItem {
+        player: PlayerNumber,
+        item: String,
+    },
+    PickedUp {
+        player: PlayerNumber,
+        item: String,
+        count: u32,
+    },
+    Craft {
+        player: PlayerNumber,
+        item: String,
+        count: u32,
+    },
+    MoveItems {
+        player: PlayerNumber,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -618,6 +672,14 @@ pub enum Order {
     RemoveEffect(PlayerNumber, String),
     SetOffhand(PlayerNumber, Option<ItemData>),
     DamageHeld(PlayerNumber, u32),
+    ShowChest(PlayerNumber, ChestMenuData),
+    CloseChest(PlayerNumber),
+    WriteSign([i32; 3], String),
+    SetChestItem([i32; 3], u8, Option<ItemData>),
+    PlaySound(String, [f32; 3]),
+    Protect(PlayerNumber, u32),
+    SendToWorld(PlayerNumber, String),
+    KeepLoaded([i32; 3], [i32; 3]),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -641,6 +703,7 @@ pub enum Question {
     Rotation(PlayerNumber),
     ShowDisplay(DisplayData),
     Time,
+    IsLoaded([i32; 3]),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

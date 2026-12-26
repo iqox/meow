@@ -43,6 +43,11 @@ pub fn show_particle(name: impl Into<String>, position: impl Into<Position>) {
     order(Order::ShowParticle(name.into(), [x, y, z]));
 }
 
+pub fn play_sound(name: impl Into<String>, position: impl Into<Position>) {
+    let Position { x, y, z } = position.into();
+    order(Order::PlaySound(name.into(), [x, y, z]));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Explosion {
     power: f32,

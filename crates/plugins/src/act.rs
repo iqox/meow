@@ -17,6 +17,7 @@ use crate::players;
 use crate::saved;
 use crate::scene;
 use crate::shelf::Shelf;
+use crate::world;
 
 const MAX_TIMERS: usize = 1_024;
 
@@ -268,6 +269,18 @@ pub(crate) fn obey(
             scene::show_particle(level, ledger, plugin, name, position);
         }
         Order::Explosion(data) => combat::explosion(level, ledger, plugin, data),
+        Order::ShowChest(id, data) => {
+            menu::show_chest(level, ledger, plugin, start, id, data);
+        }
+        Order::CloseChest(id) => menu::close_chest(level, ledger, id),
+        Order::WriteSign(position, text) => world::write_sign(level, position, text),
+        Order::SetChestItem(position, slot, item) => {
+            world::set_chest_item(level, ledger, plugin, position, slot, item);
+        }
+        Order::PlaySound(name, position) => {
+            world::play_sound(level, ledger, plugin, name, position);
+        }
+        Order::KeepLoaded(from, to) => world::keep_loaded(level, ledger, plugin, from, to),
         other => players::obey(level, ledger, plugin, other),
     }
 }
@@ -349,6 +362,9 @@ pub(crate) fn answer(
             displays::show(level, ledger, plugin, data).map(Reply::Display)
         }
         Question::Time => Some(Reply::Time(shared.time())),
+        Question::IsLoaded(position) => {
+            Some(Reply::Bool(world::is_loaded(&shared.terrain(), position)))
+        }
     };
     told.unwrap_or(Reply::Nothing)
 }

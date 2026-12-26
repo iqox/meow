@@ -1,7 +1,7 @@
 use xo_contract::{Event, MAX_BLOCK_POSITIONS, Verdict};
 use xo_player::{
-    BlockBreak, BlockPlacement, ChatLine, Control, Damage, Death, Decision, Impact, ItemStack,
-    Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain,
+    BlockBreak, BlockPlacement, ChatLine, Control, Craftwork, Damage, Death, Decision, Impact,
+    ItemStack, Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain,
 };
 
 use crate::blocks;
@@ -184,6 +184,109 @@ impl RunningPlugin {
         self.tell(level, "projectile_hit", event);
     }
 
+    pub(crate) fn jumped(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
+        if self.hears("jump") {
+            self.tell(level, "jump", Event::Jump { player });
+        }
+    }
+
+    pub(crate) fn landed(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, blocks: f32) {
+        if self.hears("land") {
+            self.tell(level, "land", Event::Land { player, blocks });
+        }
+    }
+
+    pub(crate) fn sneaked(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        is_sneaking: bool,
+    ) {
+        if self.hears("sneak") {
+            self.tell(
+                level,
+                "sneak",
+                Event::Sneak {
+                    player,
+                    is_sneaking,
+                },
+            );
+        }
+    }
+
+    pub(crate) fn held(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, slot: u8) {
+        if self.hears("hold_slot") {
+            self.tell(level, "hold_slot", Event::HoldSlot { player, slot });
+        }
+    }
+
+    pub(crate) fn broke(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        broken: &BlockBreak,
+    ) {
+        if !self.hears("broke_block") {
+            return;
+        }
+        let positions = capped_positions(broken.position, &broken.positions);
+        let block = blocks::block_of(&level.terrain(), broken.position, broken.block, positions);
+        self.tell(level, "broke_block", Event::BrokeBlock { player, block });
+    }
+
+    pub(crate) fn placed(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        placed: &BlockPlacement,
+    ) {
+        if !self.hears("placed_block") {
+            return;
+        }
+        let positions = capped_positions(placed.position, &placed.positions);
+        let block = blocks::block_of(&level.terrain(), placed.position, placed.block, positions);
+        self.tell(level, "placed_block", Event::PlacedBlock { player, block });
+    }
+
+    pub(crate) fn picked_up(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        stack: &ItemStack,
+    ) {
+        if self.hears("picked_up")
+            && let Some(item) = name_of(level, stack)
+        {
+            let event = Event::PickedUp {
+                player,
+                item,
+                count: u32::from(stack.count),
+            };
+            self.tell(level, "picked_up", event);
+        }
+    }
+
+    pub(crate) fn crafted(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        work: &Craftwork,
+    ) {
+        if !self.hears("craft") {
+            return;
+        }
+        for stack in &work.results {
+            if let Some(item) = name_of(level, stack) {
+                let event = Event::Craft {
+                    player,
+                    item,
+                    count: u32::from(stack.count),
+                };
+                self.tell(level, "craft", event);
+            }
+        }
+    }
+
     pub(crate) fn may_say(&mut self, player: &PlayerView<'_, ()>, line: &ChatLine) -> Decision {
         if !self.hears("chat") {
             return Decision::Allow;
@@ -273,6 +376,28 @@ impl RunningPlugin {
         decision(self.judge(player, None, None, "drop_item", event))
     }
 
+    pub(crate) fn may_pick_up(&mut self, player: &PlayerView<'_, ()>, item: &str) -> Decision {
+        if !self.hears("pick_up_item") {
+            return Decision::Allow;
+        }
+        let event = Event::PickUpItem {
+            player: player.id,
+            item: item.to_owned(),
+        };
+        match self.judge(player, None, None, "pick_up_item", event) {
+            Verdict::Deny(_) => Decision::refuse(""),
+            _ => Decision::Allow,
+        }
+    }
+
+    pub(crate) fn may_move_items(&mut self, player: &PlayerView<'_, ()>) -> Decision {
+        if !self.hears("move_items") {
+            return Decision::Allow;
+        }
+        let event = Event::MoveItems { player: player.id };
+        decision(self.judge(player, None, None, "move_items", event))
+    }
+
     pub(crate) fn may_hurt(
         &mut self,
         victim: &PlayerView<'_, ()>,
@@ -357,6 +482,20 @@ fn unique_positions(clicked: [i32; 3], raw: &[[i32; 3]]) -> Option<Vec<[i32; 3]>
         }
     }
     Some(positions)
+}
+
+fn capped_positions(clicked: [i32; 3], raw: &[[i32; 3]]) -> Vec<[i32; 3]> {
+    let mut positions = Vec::with_capacity(raw.len().min(MAX_BLOCK_POSITIONS));
+    positions.push(clicked);
+    for &position in raw {
+        if positions.len() >= MAX_BLOCK_POSITIONS {
+            break;
+        }
+        if !positions.contains(&position) {
+            positions.push(position);
+        }
+    }
+    positions
 }
 
 #[allow(clippy::cast_possible_truncation)]

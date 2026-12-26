@@ -16,15 +16,17 @@ use crate::act;
 use crate::blocks;
 use crate::check::{Ledger, contract_mode, item_data};
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::menu::MenuKind;
 use crate::plugin::{Compiled, Loaded, PluginError};
 use crate::sandbox::{Sandbox, Server};
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 use crate::traces::Traces;
+use crate::world;
 
 pub const MAX_FAILURES: u32 = 3;
 const MAX_LATER_ORDERS: usize = 1_024;
-const JUDGED: [&str; 7] = [
+const JUDGED: [&str; 9] = [
     "chat",
     "break_block",
     "place_block",
@@ -32,6 +34,8 @@ const JUDGED: [&str; 7] = [
     "drop_item",
     "hurt",
     "dying",
+    "pick_up_item",
+    "move_items",
 ];
 const TURNED_OFF: &str = "A plugin of this server stopped working";
 static NEXT_START: AtomicU64 = AtomicU64::new(1);
@@ -145,6 +149,10 @@ impl Server for Judging<'_> {
             Question::IsBot(id) => seen(id).map(|seen| Told::Bool(seen.is_bot)),
             Question::Rotation(id) => seen(id).map(|seen| Told::Rotation(seen.rotation)),
             Question::Time => Some(Told::Time(self.time)),
+            Question::IsLoaded(position) => Some(Told::Bool(
+                self.terrain
+                    .is_some_and(|terrain| world::is_loaded(terrain, position)),
+            )),
         };
         told.unwrap_or(Told::Nothing)
     }
@@ -293,7 +301,7 @@ impl RunningPlugin {
     }
 
     pub(crate) fn close_open_menu(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
-        if let Some(menu) = self.ledger.open_menus.remove(&player) {
+        if let Some((menu, _)) = self.ledger.open_menus.remove(&player) {
             self.deliver_menu(level, player, menu, None);
         }
     }
@@ -305,10 +313,15 @@ impl RunningPlugin {
         menu: u32,
         button: Option<u32>,
     ) {
-        if self.ledger.open_menus.get(&player) != Some(&menu) {
+        let Some(&(open, kind)) = self.ledger.open_menus.get(&player) else {
+            return;
+        };
+        if open != menu {
             return;
         }
-        self.ledger.open_menus.remove(&player);
+        if kind == MenuKind::Form || button.is_none() {
+            self.ledger.open_menus.remove(&player);
+        }
         self.deliver_menu(level, player, menu, button);
     }
 

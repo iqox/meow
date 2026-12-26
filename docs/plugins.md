@@ -97,18 +97,32 @@ that you need.
 | `swing` | `player: Player` | no |
 | `was_hurt` | `player: Player`, `attacker: Option<Player>`, `amount: f32` | no |
 | `dying` | `player: Player`, `killer: Option<Player>` | yes |
+| `jump` | `player: Player` | no |
+| `land` | `player: Player`, `blocks: f32` | no |
+| `sneak` | `player: Player`, `is_sneaking: bool` | no |
+| `hold_slot` | `player: Player`, `slot: u8` | no |
+| `broke_block` | `player: Player`, `block: Block` | no |
+| `placed_block` | `player: Player`, `block: Block` | no |
+| `pick_up_item` | `player: Player`, `item: String` | yes |
+| `picked_up` | `player: Player`, `item: String`, `count: u32` | no |
+| `craft` | `player: Player`, `item: String`, `count: u32` | no |
+| `move_items` | `player: Player` | yes |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
 when they let go of a bow (`ticks` says how long it was held) and `consume` when
 they finish eating or drinking. `tick` runs once in each tick of the world for
 plugins that write it. `was_hurt` runs after the damage is done, while `hurt` is
-asked before.
+asked before. `land` reports falls over half a block, `broke_block` and
+`placed_block` run after the block changed, and `craft` runs once for each
+crafted result.
 
 An event that can answer returns an `Answer`: `allow()` or `deny("the reason")`.
-`allow_if(is_right)` allows or refuses without a text. In `break_block`, `allow().without_drops()` breaks the block without dropping
+`allow_if(is_right)` allows or refuses without a text. In `pick_up_item`, a
+refusal shows no message in chat. In `break_block`, `allow().without_drops()` breaks the block without dropping
 items. In `hurt`, `allow().with_damage(0.5)` sets the damage and `allow().without_critical()` removes the critical hit (both can be used together). In `dying`, `allow().keep_items()` keeps the player's items and `allow().respawn_at([x, y, z])` brings the player back at once at that place. In other events these act like `allow()`. Without an answer it is allowed.
-In `chat`, `drop_item`, `hurt` and `dying`, `block_at` gives `None`. Orders given inside these events, such as `player.message`, happen on the next
+In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item` and `move_items`,
+`block_at` gives `None` and `is_loaded` gives `false`. Orders given inside these events, such as `player.message`, happen on the next
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,
 and `Bot::spawn` and `Display::show` give `None`.
@@ -155,8 +169,9 @@ operator)]` keeps the command for operators.
 - `player.show_boss_bar(&BossBar::new("Storm").progress(0.5).colour(BarColour::Red).style(BarStyle::TenParts))`
   shows a boss bar, and `player.hide_boss_bar()` removes it.
 - `player.sound("random.click")` plays a sound to the player,
-  `player.stop_sound("random.click")` stops one, and `player.stop_all_sounds()`
-  stops all sounds.
+  `play_sound("random.orb", position)` plays a sound for everyone near that
+  position, `player.stop_sound("random.click")` stops one, and
+  `player.stop_all_sounds()` stops all sounds.
 - `player.hide_hud(&[HudElement::Health, HudElement::Food])` hides HUD parts,
   and `player.show_hud()` brings them back.
 - `player.fade(Fade::black().times(10, 20, 10))` fades the screen, and
@@ -177,6 +192,18 @@ operator)]` keeps the command for operators.
   `button_with_image("Play", "textures/items/diamond_shovel", enter)` adds a
   picture. In a closure write the type: `|player: Player| player.message("Hi")`.
   A new menu replaces the one that is open.
+- `player.show_chest(menu)` shows a chest menu with `rows(3)` or `rows(6)` where
+  items cannot be taken out, and `player.close_chest()` closes it:
+
+  ```rust
+  let menu = ChestMenu::new("Vault")
+      .rows(3)
+      .slot(13, Item::new("emerald").named("Claim Relic"), |player: Player, game: &mut Vault| {
+          game.claims += 1;
+          player.give("emerald");
+      });
+  player.show_chest(menu);
+  ```
 
 ## Game mode, state and items
 
@@ -211,6 +238,8 @@ operator)]` keeps the command for operators.
   `player.set_walk_speed(0.2)` / `player.set_fly_speed(0.1)` change movement
   speeds.
 - `player.set_respawn(position)` sets the respawn point,
+  `player.protect(ticks)` protects the player from damage for that many ticks,
+  `player.send_to_world("lobby")` moves the player to another open world,
   `player.transfer("example.com", 19132)` sends the player to another server,
   and `player.kick("reason")` disconnects them.
 - `player.set_name_tag("text")` / `player.clear_name_tag()`,
@@ -232,6 +261,20 @@ operator)]` keeps the command for operators.
   for the edit and releasing them after. Errors such as positions outside the
   world height or too many kept columns are written once in the server log with
   the name of the plugin.
+- `write_sign([x, y, z], "Arena\nOpen")` writes on the front of a loaded sign,
+  and `set_chest_item([x, y, z], slot, Item::new("gold_nugget").count(5))` puts
+  an item into (or clears with `None`) a slot of a loaded chest, barrel or
+  shulker box.
+- `keep_loaded(from, to)` keeps a zone loaded (with the same bounds and volume
+  limits as `fill`, up to 16 zones per plugin, released when the plugin stops
+  or restarts), and `is_loaded(position)` tells whether a position is loaded:
+
+  ```rust
+  keep_loaded([200, 64, 200], [215, 70, 215]);
+  if is_loaded([205, 65, 205]) {
+      write_sign([205, 65, 205], "Ready");
+  }
+  ```
 - `explode(position, power)` breaks blocks and hurts nearby players with power
   between 0 and 10 (up to 8 explosions per tick).
   `Explosion::new(power).at(position).by(player).without_blocks().without_damage().explode()`

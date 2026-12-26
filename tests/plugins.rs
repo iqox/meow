@@ -4,18 +4,20 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use xo_gameplay::with_features;
 use xo_player::{
-    Control, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature,
-    MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId, Setup, SetupError,
+    Control, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature, Ingredient,
+    MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId, PlayerView, Product, Recipe,
+    Setup, SetupError, Station, UNLOAD_INTERVAL_TICKS,
 };
 use xo_plugins::{Plugin, PluginError, Plugins};
 use xo_protocol::{
     ABILITY_MAY_FLY, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE, ANIMATE_CRITICAL_HIT,
     ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT, BLOCK_ACTION_PREDICT_DESTROY,
-    BlockAction, BossChange, CameraShake, EffectChange, Enchantment, GameMode, GamePacket,
-    HudElement as ProtocolHudElement, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS, METADATA_NAME,
-    METADATA_SCALE, METADATA_VARIANT, MetadataValue, PLAYER_LIST_SLOT, PlayerList, ScoreChange,
-    SetTitle, ShakeKind as ProtocolShakeKind, Skin, StopSound, Text, ToastRequest, Transfer,
-    WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
+    BlockAction, BlockActorData, BossChange, CameraShake, EffectChange, Enchantment, GameMode,
+    GamePacket, HudElement as ProtocolHudElement, INPUT_START_JUMPING, INPUT_START_SNEAKING,
+    INPUT_STOP_SNEAKING, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS, METADATA_NAME, METADATA_SCALE,
+    METADATA_VARIANT, MetadataValue, PLAYER_LIST_SLOT, PlaySound, PlayerList, ScoreChange,
+    SetTitle, ShakeKind as ProtocolShakeKind, Skin, StackAction, StopSound, Text, ToastRequest,
+    Transfer, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
     WORLD_EVENT_STOP_THUNDER,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
@@ -5286,4 +5288,900 @@ fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
         packet,
         GamePacket::SetHud(hud) if hud.is_shown
     )));
+}
+
+const EXTRA_EVENTS: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct Watch {
+    moves_locked: bool,
+    refuse_pickups: bool,
+}
+
+#[command("Toggles move_items lock")]
+fn lock_moves(locked: bool, watch: &mut Watch) {
+    watch.moves_locked = locked;
+}
+
+#[command("Toggles pick_up_item refusal")]
+fn lock_pickups(locked: bool, watch: &mut Watch) {
+    watch.refuse_pickups = locked;
+}
+
+#[event]
+fn jump(player: Player) {
+    player.message("jumped");
+}
+
+#[event]
+fn land(player: Player, blocks: f32) {
+    player.message(format!("landed:{}", blocks > 0.5));
+}
+
+#[event]
+fn sneak(player: Player, is_sneaking: bool) {
+    player.message(format!("sneak:{is_sneaking}"));
+}
+
+#[event]
+fn hold_slot(player: Player, slot: u8) {
+    player.message(format!("hold:{slot}"));
+}
+
+#[event]
+fn broke_block(player: Player, block: Block) {
+    let after = block_at(block.position())
+        .map(|current| current.name().to_owned())
+        .unwrap_or_default();
+    player.message(format!("broke_after:{}:{after}", block.name()));
+}
+
+#[event]
+fn placed_block(player: Player, block: Block) {
+    let after = block_at(block.position())
+        .map(|current| current.name().to_owned())
+        .unwrap_or_default();
+    player.message(format!("placed_after:{}:{after}", block.name()));
+}
+
+#[event]
+fn pick_up_item(player: Player, item: String, watch: &mut Watch) -> Answer {
+    if watch.refuse_pickups && item == "diamond" {
+        return deny("keep away");
+    }
+    if item == "emerald" {
+        let seen_block = block_at([0, 63, 0]).is_some();
+        let seen_loaded = is_loaded([0, 63, 0]);
+        player.message(format!("allow_pickup:{}:{seen_block}:{seen_loaded}", player.name()));
+        return deny("deferred_only_if_denied");
+    }
+    allow()
+}
+
+#[event]
+fn picked_up(player: Player, item: String, count: u32) {
+    player.message(format!("picked:{item}:{count}"));
+}
+
+#[event]
+fn craft(player: Player, item: String, count: u32) {
+    player.message(format!("crafted:{item}:{count}"));
+}
+
+#[event]
+fn move_items(player: Player, watch: &mut Watch) -> Answer {
+    if watch.moves_locked {
+        let seen_block = block_at([0, 63, 0]).is_some();
+        let seen_loaded = is_loaded([0, 63, 0]);
+        player.message(format!("move_deferred:{}:{seen_block}:{seen_loaded}", player.name()));
+        return deny("locked");
+    }
+    allow()
+}
+"#;
+
+fn extra_events() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("extra_events", EXTRA_EVENTS), "extra_events"))
+}
+
+#[test]
+fn jump_land_sneak_hold_broke_placed_pickup_craft_and_move_events_work() {
+    let mut server = server(GameMode::Survival, [plugin("extra", extra_events())]);
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+    server.messages(ana);
+
+    server.press(ana, INPUT_START_JUMPING);
+    server.tick();
+    assert_eq!(server.messages(ana), ["jumped"]);
+
+    server.fall(ana, 4.0);
+    server.tick();
+    assert_eq!(server.messages(ana), ["landed:true"]);
+
+    server.press(ana, INPUT_START_SNEAKING);
+    server.tick();
+    assert_eq!(server.messages(ana), ["sneak:true"]);
+    server.press(ana, INPUT_STOP_SNEAKING);
+    server.tick();
+    assert_eq!(server.messages(ana), ["sneak:false"]);
+
+    server.select(ana, 3);
+    server.tick();
+    assert_eq!(server.messages(ana), ["hold:3"]);
+
+    assert!(server.hold(ana, "stone", 1));
+    server.tick();
+    server.messages(ana);
+    server.click_block(ana, [2, 63, 0]);
+    server.tick();
+    assert_eq!(server.block_at([2, 64, 0]), Some("minecraft:stone"));
+    assert_eq!(server.messages(ana), ["placed_after:stone:stone"]);
+
+    dig(&mut server, ana, [2, 64, 0], 160);
+    assert_eq!(server.block_at([2, 64, 0]), Some("minecraft:air"));
+    assert!(
+        server
+            .messages(ana)
+            .contains(&"broke_after:stone:air".to_owned())
+    );
+
+    server.ticks(60);
+    assert!(server.run(ana, "/lock-pickups true").is_empty());
+    assert!(server.hold(ana, "diamond", 1));
+    server.drop_held(ana);
+    server.ticks(45);
+    let diamond_pos = server
+        .level()
+        .dropped_items()
+        .iter()
+        .next()
+        .unwrap()
+        .1
+        .position();
+    server.walk_to(ana, diamond_pos);
+    server.ticks(105);
+    assert!(server.messages(ana).is_empty());
+    assert_eq!(server.level().dropped_items().iter().count(), 1);
+    assert_eq!(
+        server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .count_item(server.level().item("diamond", 1).unwrap().network_id),
+        0
+    );
+
+    assert!(server.hold(ana, "apple", 1));
+    server.drop_held(ana);
+    server.ticks(45);
+    let apple_id = server.level().item("apple", 1).unwrap().network_id;
+    let apple_pos = server
+        .level()
+        .dropped_items()
+        .iter()
+        .find(|(_, item)| item.stack().network_id == apple_id)
+        .unwrap()
+        .1
+        .position();
+    server.walk_to(ana, apple_pos);
+    server.tick();
+    assert_eq!(server.messages(ana), ["picked:apple:1"]);
+
+    server.ticks(60);
+    assert!(server.hold(ana, "oak_log", 1));
+    server.tick();
+    server.messages(ana);
+    server.open_inventory(ana);
+    assert!(server.lay(ana, 0, "oak_log", 1));
+    let planks = server.level().item("oak_planks", 1).unwrap();
+    let (recipe_id, _) = server
+        .level()
+        .recipes()
+        .iter()
+        .find(|(_, recipe)| {
+            recipe.results.len() == 1
+                && recipe.results[0].network_id == planks.network_id
+                && recipe.ingredients.len() == 1
+        })
+        .unwrap();
+    assert!(server.move_items(
+        ana,
+        vec![
+            StackAction::CraftRecipe {
+                recipe_id,
+                times: 1,
+            },
+            StackAction::Consume {
+                count: 1,
+                source: server.grid_slot(ana, 0),
+            },
+            StackAction::Take {
+                count: 4,
+                source: TestServer::created_slot(),
+                destination: server.inventory_slot(ana, 5),
+            },
+        ],
+    ));
+    server.tick();
+    assert_eq!(server.messages(ana), ["crafted:oak_planks:4"]);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/lock-moves true").is_empty());
+    server.messages(ana);
+    let moved = server.move_items(
+        ana,
+        vec![StackAction::Take {
+            count: 1,
+            source: server.inventory_slot(ana, 5),
+            destination: server.inventory_slot(ana, 6),
+        }],
+    );
+    assert!(!moved);
+    assert_eq!(server.messages(ana), ["locked"]);
+    server.tick();
+    assert_eq!(server.messages(ana), ["move_deferred:Ana:false:false"]);
+}
+
+#[test]
+fn craft_fires_for_each_result_and_unheard_events_cost_nothing() {
+    struct PairCrafter(Vec<xo_player::ItemStack>);
+
+    impl Module for PairCrafter {
+        type Player = ();
+
+        fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+            setup.recipes(vec![Recipe::Shapeless {
+                name: "pair".to_owned(),
+                ingredients: vec![Ingredient::Item {
+                    name: "minecraft:dirt".to_owned(),
+                    data: None,
+                }],
+                results: vec![
+                    Product::new("minecraft:apple", 1),
+                    Product::new("minecraft:stick", 2),
+                ],
+                priority: 0,
+            }]);
+            Ok(())
+        }
+
+        fn started(&mut self, level: &mut Control<'_, Self>) {
+            level.open_stations(&[Station::Inventory]);
+            if let (Some(apple), Some(stick)) = (level.item("apple", 1), level.item("stick", 2)) {
+                self.0 = vec![apple, stick];
+            }
+        }
+
+        fn may_craft(
+            &mut self,
+            _player: &mut PlayerView<'_, ()>,
+            _station: Station,
+            craft: &xo_player::Craft,
+            inputs: &[xo_player::ItemStack],
+        ) -> Option<xo_player::Crafted> {
+            let xo_player::Craft::Recipe { times: 1, .. } = *craft else {
+                return None;
+            };
+            let cell = inputs.iter().position(|stack| stack.count > 0)?;
+            Some(xo_player::Crafted {
+                consumed: vec![(cell, 1)],
+                results: self.0.clone(),
+                levels: 0,
+            })
+        }
+    }
+
+    let modules = Plugins::from_iter([plugin("extra", extra_events())])
+        .add_to(Modules::default().with(|| PairCrafter(Vec::new())));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    assert!(server.hold(ana, "dirt", 1));
+    server.tick();
+    server.messages(ana);
+    server.open_inventory(ana);
+    assert!(server.lay(ana, 0, "dirt", 1));
+    let (recipe_id, _) = server.level().recipes().iter().next().unwrap();
+    assert!(server.move_items(
+        ana,
+        vec![
+            StackAction::CraftRecipe {
+                recipe_id,
+                times: 1,
+            },
+            StackAction::Consume {
+                count: 1,
+                source: server.grid_slot(ana, 0),
+            },
+            StackAction::Create { results_slot: 0 },
+            StackAction::Take {
+                count: 1,
+                source: TestServer::created_slot(),
+                destination: server.inventory_slot(ana, 5),
+            },
+            StackAction::Create { results_slot: 1 },
+            StackAction::Take {
+                count: 2,
+                source: TestServer::created_slot(),
+                destination: server.inventory_slot(ana, 6),
+            },
+        ],
+    ));
+    server.tick();
+    assert_eq!(server.messages(ana), ["crafted:apple:1", "crafted:stick:2"]);
+
+    let quiet = handmade(
+        r#"(data (i32.const 64) "\02\01\02ok")
+        (func (export "xo1:event:chat") (call $send (i32.const 64) (i32.const 5)))
+        (func (export "xo1:event:tick"))"#,
+    );
+    let mut plain = TestServer::with_modules(
+        GameMode::Survival,
+        &complete(
+            Plugins::from_iter([plugin("quiet", &quiet)]).add_to(Modules::default()),
+            |_| true,
+        ),
+    )
+    .unwrap();
+    plain.start();
+    let ben = plain.join("Ben");
+    plain.press(ben, INPUT_START_JUMPING);
+    plain.press(ben, INPUT_START_SNEAKING);
+    plain.select(ben, 2);
+    assert!(plain.hold(ben, "apple", 1));
+    plain.drop_held(ben);
+    plain.ticks(45);
+    let pos = plain
+        .level()
+        .dropped_items()
+        .iter()
+        .next()
+        .unwrap()
+        .1
+        .position();
+    plain.walk_to(ben, pos);
+    plain.ticks(5);
+    assert_eq!(plain.level().dropped_items().iter().count(), 0);
+    plain.messages(ben);
+    plain.say(ben, "hi");
+    assert_eq!(plain.messages(ben), ["ok"]);
+}
+
+const SHOP_PLUGIN: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct Shop {
+    buys: u32,
+}
+
+fn buy_gem(player: Player, shop: &mut Shop) {
+    shop.buys += 1;
+    player.give("diamond");
+    player.message(format!("bought:{}", shop.buys));
+}
+
+#[command("Opens the shop chest")]
+fn shop(player: Player, shop: &mut Shop) {
+    let menu = ChestMenu::new("Shop")
+        .rows(3)
+        .slot(13, Item::new("diamond").named("Buy"), buy_gem)
+        .slot(0, "emerald", |who: Player, shop: &mut Shop| {
+            shop.buys += 10;
+            who.message(format!("bonus:{}", shop.buys));
+        });
+    player.show_chest(menu);
+}
+
+#[command("Opens a big chest")]
+fn big_shop(player: Player) {
+    let menu = ChestMenu::new("Big")
+        .rows(6)
+        .slot(50, Item::new("gold_ingot").count(2), |who: Player| {
+            who.give("gold_ingot");
+            who.message("big_ok");
+        });
+    player.show_chest(menu);
+}
+
+#[command("Closes the chest")]
+fn shut_shop(player: Player) {
+    player.close_chest();
+}
+
+#[command("Shows a form menu")]
+fn form_menu(player: Player) {
+    player.show_menu(Menu::new("Form").button("Ok", |who: Player| who.message("form_ok")));
+}
+
+#[command("Reports shop buys")]
+fn shop_stats(shop: &mut Shop) -> String {
+    shop.buys.to_string()
+}
+
+#[command("Tries bad chests")]
+fn bad_chests(player: Player, kind: String) {
+    let menu = match kind.as_str() {
+        "rows" => ChestMenu::new("Bad").rows(5).slot(0, "diamond", |_| {}),
+        "slot" => ChestMenu::new("Bad").rows(3).slot(27, "diamond", |_| {}),
+        "big_slot" => ChestMenu::new("Bad").rows(6).slot(54, "diamond", |_| {}),
+        "title" => ChestMenu::new("a".repeat(257)).slot(0, "diamond", |_| {}),
+        "item" => ChestMenu::new("Bad").slot(0, "unicorn", |_| {}),
+        "zero" => ChestMenu::new("Bad").slot(0, Item::new("diamond").count(0), |_| {}),
+        "many" => ChestMenu::new("Bad").slot(0, Item::new("diamond").count(65), |_| {}),
+        _ => ChestMenu::new("Ok"),
+    };
+    player.show_chest(menu);
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "judge_chest" {
+        let menu = ChestMenu::new("Deferred")
+            .rows(3)
+            .slot(4, "apple", |who: Player| who.message("deferred_click"));
+        player.show_chest(menu);
+        return deny("chest_later");
+    }
+    if message == "judge_close" {
+        player.close_chest();
+        return deny("close_later");
+    }
+    allow()
+}
+"#;
+
+const OTHER_SHOP: &str = r#"use xo::*;
+
+#[command("Tries closing someone else's chest")]
+fn meddle_chest(player: Player) {
+    player.close_chest();
+}
+"#;
+
+fn shop_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("shop_plugin", SHOP_PLUGIN), "shop_plugin"))
+}
+
+fn other_shop() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("other_shop", OTHER_SHOP), "other_shop"))
+}
+
+static CHEST_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_chest_folder(plugins: Vec<Plugin>) {
+    *CHEST_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct ChestFolder;
+
+impl Module for ChestFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = CHEST_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn chest_menus_run_slots_keep_items_close_and_isolate_plugins() {
+    let mut server = server(
+        GameMode::Survival,
+        [plugin("shop", shop_plugin()), plugin("other", other_shop())],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    server.messages(ana);
+
+    assert!(server.run(ana, "/shop").is_empty());
+    let (title, items) = server.player(ana).unwrap().chest_menu().unwrap();
+    assert_eq!(title, "Shop");
+    assert_eq!(items.len(), 27);
+    let bought_item = server.chest_item(ana, 13).unwrap();
+    assert_eq!(
+        server.level().item_name(bought_item),
+        Some("minecraft:diamond")
+    );
+    assert_eq!(bought_item.custom_name(), Some("Buy"));
+
+    server.ticks(10);
+    assert!(server.run(ana, "/meddle-chest").is_empty());
+    assert!(server.player(ana).unwrap().chest_menu().is_some());
+
+    server.click_chest(ana, 13);
+    server.tick();
+    server.click_chest(ana, 13);
+    server.tick();
+    server.click_chest(ana, 0);
+    server.tick();
+    assert_eq!(server.messages(ana), ["bought:1", "bought:2", "bonus:12"]);
+    assert!(server.chest_item(ana, 13).is_some());
+    assert_eq!(
+        server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .count_item(server.level().item("diamond", 1).unwrap().network_id),
+        2
+    );
+
+    assert!(server.run(ana, "/shut-shop").is_empty());
+    server.tick();
+    assert!(server.player(ana).unwrap().chest_menu().is_none());
+
+    server.ticks(60);
+    assert!(server.run(ana, "/big-shop").is_empty());
+    let (title, items) = server.player(ana).unwrap().chest_menu().unwrap();
+    assert_eq!(title, "Big");
+    assert_eq!(items.len(), 54);
+    server.ticks(10);
+    server.click_chest(ana, 50);
+    server.tick();
+    assert_eq!(server.messages(ana), ["big_ok"]);
+
+    assert!(server.run(ana, "/form-menu").is_empty());
+    server.tick();
+    assert!(server.player(ana).unwrap().chest_menu().is_none());
+    assert_eq!(server.form(ana).unwrap()["title"], "Form");
+    assert!(server.press_button(ana, "Ok"));
+    assert_eq!(server.messages(ana), ["form_ok"]);
+
+    server.ticks(60);
+    for kind in ["rows", "slot", "big_slot", "title", "item", "zero", "many"] {
+        assert!(server.run(ben, &format!("/bad-chests {kind}")).is_empty());
+        assert!(server.player(ben).unwrap().chest_menu().is_none(), "{kind}");
+    }
+
+    let wire_bad = handmade(
+        r#"(data (i32.const 64) "\00\55\01\01\02hi\04\00")
+        (func (export "xo1:event:join") (call $send (i32.const 64) (i32.const 9)))"#,
+    );
+    let mut wired = server_from_plugins([plugin("wire_bad", &wire_bad)]);
+    let cleo = wired.join("Cleo");
+    wired.tick();
+    assert!(wired.player(cleo).unwrap().chest_menu().is_none());
+
+    server.messages(ben);
+    server.say(ben, "judge_chest");
+    assert_eq!(server.messages(ben), ["chest_later"]);
+    assert!(server.player(ben).unwrap().chest_menu().is_none());
+    server.tick();
+    assert_eq!(
+        server.player(ben).unwrap().chest_menu().unwrap().0,
+        "Deferred"
+    );
+    server.ticks(60);
+    server.say(ben, "judge_close");
+    assert_eq!(server.messages(ben), ["close_later"]);
+    assert!(server.player(ben).unwrap().chest_menu().is_some());
+    server.tick();
+    assert!(server.player(ben).unwrap().chest_menu().is_none());
+}
+
+#[test]
+fn reload_with_a_chest_open_ignores_previous_plugin_answers() {
+    change_chest_folder(vec![plugin("shop", shop_plugin())]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| ChestFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+
+    assert!(server.run(ana, "/shop").is_empty());
+    server.ticks(10);
+
+    assert!(server.reload_options().is_ok());
+    server.click_chest(ana, 13);
+    server.tick();
+    assert_eq!(server.run(ana, "/shop-stats"), ["1"]);
+
+    let mut replaced = shop_plugin().to_vec();
+    replaced.extend_from_slice(&[0, 3, 2, b'v', b'2']);
+    change_chest_folder(vec![plugin("shop", &replaced)]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+
+    server.messages(ana);
+    server.click_chest(ana, 13);
+    server.tick();
+    assert!(server.messages(ana).is_empty());
+    assert_eq!(server.run(ana, "/shop-stats"), ["0"]);
+
+    assert!(server.run(ana, "/shop").is_empty());
+    server.ticks(10);
+    server.click_chest(ana, 13);
+    server.tick();
+    assert_eq!(server.messages(ana), ["bought:1"]);
+    assert_eq!(server.run(ana, "/shop-stats"), ["1"]);
+}
+
+const WORLD_PLUGIN: &str = r#"use xo::*;
+
+#[command("Writes a sign")]
+fn sign_at(x: i32, y: i32, z: i32, text: String) {
+    write_sign([x, y, z], text.replace('|', "\n"));
+}
+
+#[command("Puts an emerald in a chest")]
+fn chest_put(x: i32, y: i32, z: i32, slot: u8, count: u16) {
+    if count == 0 {
+        set_chest_item([x, y, z], slot, None);
+    } else {
+        set_chest_item([x, y, z], slot, Item::new("emerald").count(count));
+    }
+}
+
+#[command("Plays a sound in the world")]
+fn sound_at(name: String, x: f32, y: f32, z: f32) {
+    play_sound(name, [x, y, z]);
+}
+
+#[command("Protects a player")]
+fn shield_player(player: Player, ticks: u32) {
+    player.protect(ticks);
+}
+
+#[command("Sends a player to a world")]
+fn move_world(player: Player, world: String) {
+    player.send_to_world(world);
+}
+
+#[command("Keeps a zone loaded")]
+fn keep_zone(x: i32, z: i32) {
+    keep_loaded([x, 64, z], [x, 64, z]);
+}
+
+#[command("Checks whether a position is loaded")]
+fn loaded_at(x: i32, y: i32, z: i32) -> String {
+    is_loaded([x, y, z]).to_string()
+}
+
+#[command("Tries bad world calls")]
+fn bad_world(player: Player) {
+    write_sign([0, 64, 0], "a".repeat(300));
+    write_sign([40_000_000, 64, 0], "far");
+    set_chest_item([0, 64, 0], 54, "emerald");
+    set_chest_item([0, 64, 0], 0, "unicorn");
+    set_chest_item([0, 64, 0], 0, Item::new("emerald").count(0));
+    set_chest_item([0, 64, 0], 0, Item::new("emerald").count(65));
+    set_chest_item([40_000_000, 64, 0], 0, "emerald");
+    play_sound("bad sound", [0.0, 64.0, 0.0]);
+    play_sound("random.orb", [f32::NAN, 64.0, 0.0]);
+    play_sound("random.orb", [0.0, 5000.0, 0.0]);
+    player.send_to_world("");
+    player.send_to_world("missing");
+    player.send_to_world("a".repeat(200));
+    keep_loaded([0, 400, 0], [0, 400, 0]);
+    keep_loaded([0, -100, 0], [0, -100, 0]);
+    keep_loaded([0, 64, 0], [100, 164, 100]);
+    keep_loaded([40_000_000, 64, 0], [40_000_000, 64, 0]);
+}
+
+#[command("Keeps 18 separate zones")]
+fn flood_zones() {
+    for index in 0..18_i32 {
+        let x = 2000 + index * 32;
+        keep_loaded([x, 64, 2000], [x, 64, 2000]);
+    }
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "judge_world" {
+        write_sign([4, 64, 0], "Judged");
+        set_chest_item([5, 64, 0], 0, "diamond");
+        play_sound("random.orb", [0.5, 64.0, 0.5]);
+        player.protect(40);
+        keep_loaded([960, 64, 960], [960, 64, 960]);
+        return deny(format!("loaded:{}", is_loaded([0, 63, 0])));
+    }
+    allow()
+}
+"#;
+
+const SHARED_KEEPER: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    keep_loaded([400, 64, 400], [400, 64, 400]);
+}
+"#;
+
+const EXTRA_KEEPER: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    keep_loaded([400, 64, 400], [400, 64, 400]);
+    keep_loaded([800, 64, 800], [800, 64, 800]);
+}
+
+#[command("Checks loaded state")]
+fn check_loaded(x: i32, z: i32) -> String {
+    is_loaded([x, 64, z]).to_string()
+}
+"#;
+
+fn world_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("world_plugin", WORLD_PLUGIN), "world_plugin"))
+}
+
+fn shared_keeper() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("shared_keeper", SHARED_KEEPER), "shared_keeper"))
+}
+
+fn extra_keeper() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("extra_keeper", EXTRA_KEEPER), "extra_keeper"))
+}
+
+static KEEP_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_keep_folder(plugins: Vec<Plugin>) {
+    *KEEP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct KeepFolder;
+
+impl Module for KeepFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = KEEP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn sign_chest_sound_protect_world_and_keep_loaded_work_with_limits() {
+    let mut server = server(GameMode::Survival, [plugin("world", world_plugin())]);
+    server.add_world("arena", GameMode::Survival).unwrap();
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.console("fill 4 64 0 4 64 0 standing_sign");
+    server.console("fill 5 64 0 5 64 0 chest");
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+
+    assert!(server.run(ana, "/sign-at 4 64 0 Red|Go").is_empty());
+    assert_eq!(
+        server.level().sign_text([4, 64, 0]),
+        Some("Red\nGo".to_owned())
+    );
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::BlockActorData(BlockActorData { position, .. }) if *position == [4, 64, 0])
+    }));
+
+    assert!(server.run(ana, "/chest-put 5 64 0 0 3").is_empty());
+    let items = server.level().chest_items([5, 64, 0]).unwrap();
+    let stack = items[0].as_ref().unwrap();
+    assert_eq!(server.level().item_name(stack), Some("minecraft:emerald"));
+    assert_eq!(stack.count, 3);
+    assert!(server.run(ana, "/chest-put 5 64 0 0 0").is_empty());
+    assert!(server.level().chest_items([5, 64, 0]).unwrap()[0].is_none());
+
+    server.packets(ana);
+    server.packets(ben);
+    assert!(
+        server
+            .run(ana, "/sound-at random.orb 0.5 64.0 0.5")
+            .is_empty()
+    );
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(PlaySound { name, position, .. })
+            if name == "random.orb" && *position == [0.5, 64.0, 0.5]
+    )));
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(PlaySound { name, .. }) if name == "random.orb"
+    )));
+
+    assert!(server.run(ana, "/shield-player 40").is_empty());
+    server.attack(ben, ana);
+    server.tick();
+    assert_eq!(server.player(ana).unwrap().health(), 20.0);
+    server.ticks(45);
+    server.attack(ben, ana);
+    server.tick();
+    assert!(server.player(ana).unwrap().health() < 20.0);
+
+    server.ticks(60);
+    assert_eq!(server.run(ana, "/loaded-at 400 64 400"), ["false"]);
+    assert!(server.run(ana, "/keep-zone 400 400").is_empty());
+    server.tick();
+    assert_eq!(server.run(ana, "/loaded-at 400 64 400"), ["true"]);
+    server.ticks(u32::try_from(UNLOAD_INTERVAL_TICKS).unwrap() + 5);
+    assert_eq!(server.run(ana, "/loaded-at 400 64 400"), ["true"]);
+
+    server.packets(ana);
+    server.packets(ben);
+    assert!(server.run(ana, "/bad-world").is_empty());
+    server.tick();
+    assert_eq!(
+        server.level().sign_text([4, 64, 0]),
+        Some("Red\nGo".to_owned())
+    );
+    assert!(server.level().chest_items([5, 64, 0]).unwrap()[0].is_none());
+    assert!(server.packets(ana).is_empty());
+    assert_eq!(server.run(ana, "/loaded-at 0 400 0"), ["true"]);
+    assert_eq!(server.run(ana, "/loaded-at 50 64 50"), ["false"]);
+
+    server.messages(ben);
+    server.packets(ben);
+    server.say(ben, "judge_world");
+    assert_eq!(server.messages(ben), ["loaded:false"]);
+    assert_eq!(
+        server.level().sign_text([4, 64, 0]),
+        Some("Red\nGo".to_owned())
+    );
+    assert!(server.level().chest_items([5, 64, 0]).unwrap()[0].is_none());
+    assert_eq!(server.run(ana, "/loaded-at 960 64 960"), ["false"]);
+    server.tick();
+    assert_eq!(
+        server.level().sign_text([4, 64, 0]),
+        Some("Judged".to_owned())
+    );
+    assert_eq!(
+        server.level().item_name(
+            server.level().chest_items([5, 64, 0]).unwrap()[0]
+                .as_ref()
+                .unwrap()
+        ),
+        Some("minecraft:diamond")
+    );
+    assert_eq!(server.run(ana, "/loaded-at 960 64 960"), ["true"]);
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(PlaySound { name, .. }) if name == "random.orb"
+    )));
+    let ben_health = server.player(ben).unwrap().health();
+    server.attack(ana, ben);
+    server.tick();
+    assert_eq!(server.player(ben).unwrap().health(), ben_health);
+
+    assert!(server.run(ben, "/move-world arena").is_empty());
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ben), Some("arena"));
+
+    server.ticks(60);
+    assert!(server.run(ana, "/flood-zones").is_empty());
+    server.tick();
+    assert_eq!(server.run(ana, "/loaded-at 2416 64 2000"), ["true"]);
+    assert_eq!(server.run(ana, "/loaded-at 2448 64 2000"), ["false"]);
+    assert_eq!(server.run(ana, "/loaded-at 2512 64 2000"), ["false"]);
+}
+
+#[test]
+fn reload_releases_only_the_removed_plugins_kept_zones() {
+    change_keep_folder(vec![
+        plugin("shared", shared_keeper()),
+        plugin("extra", extra_keeper()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| KeepFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    server.tick();
+    let ana = server.join("Ana");
+    assert_eq!(server.run(ana, "/check-loaded 400 400"), ["true"]);
+    assert_eq!(server.run(ana, "/check-loaded 800 800"), ["true"]);
+
+    change_keep_folder(vec![plugin("shared", shared_keeper())]);
+    assert!(server.reload_options().is_ok());
+    server.ticks(u32::try_from(UNLOAD_INTERVAL_TICKS).unwrap() + 5);
+    assert!(server.level().world().is_loaded([400 >> 4, 400 >> 4]));
+    assert!(!server.level().world().is_loaded([800 >> 4, 800 >> 4]));
 }

@@ -271,6 +271,19 @@ pub(crate) fn obey(
                 player.damage_held(amount);
             }
         }
+        Order::Protect(id, ticks) => {
+            if let Some(mut player) = level.player(id) {
+                player.protect(u64::from(ticks));
+            }
+        }
+        Order::SendToWorld(id, name) => {
+            if !name.is_empty()
+                && name.len() <= MAX_NAME_BYTES
+                && let Some(mut player) = level.player(id)
+            {
+                player.send_to(&name);
+            }
+        }
         _ => {}
     }
 }

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use xo_command::{Call, Command};
 use xo_contract::DataAnswer;
 use xo_player::{
-    BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Damage, DataError, Death,
-    Decision, Impact, ItemStack, Module, Modules, PlayerId, PlayerProfile, PlayerView, Reply,
-    Setup, SetupError, Terrain, Zone,
+    BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
+    Death, Decision, Impact, ItemStack, Module, Modules, PlayerId, PlayerProfile, PlayerView,
+    Reply, Setup, SetupError, StackRequest, Terrain, Zone,
 };
 
 use crate::check::NAMESPACE;
@@ -135,6 +135,12 @@ impl Shelf {
             removed.erase_traces(level);
         }
     }
+}
+
+fn short_item_name<'a>(names: &'a BTreeMap<i32, String>, stack: &ItemStack) -> &'a str {
+    names
+        .get(&stack.network_id)
+        .map_or("", |name| name.strip_prefix(NAMESPACE).unwrap_or(name))
 }
 
 fn first_refusal(
@@ -286,6 +292,54 @@ impl Module for Shelf {
         }
     }
 
+    fn jumped(&mut self, level: &mut Control<'_, Self>, player: PlayerId) {
+        for plugin in &mut self.plugins {
+            plugin.jumped(level, player);
+        }
+    }
+
+    fn landed(&mut self, level: &mut Control<'_, Self>, player: PlayerId, blocks: f32) {
+        for plugin in &mut self.plugins {
+            plugin.landed(level, player, blocks);
+        }
+    }
+
+    fn sneaked(&mut self, level: &mut Control<'_, Self>, player: PlayerId, is_sneaking: bool) {
+        for plugin in &mut self.plugins {
+            plugin.sneaked(level, player, is_sneaking);
+        }
+    }
+
+    fn held(&mut self, level: &mut Control<'_, Self>, player: PlayerId, slot: u8) {
+        for plugin in &mut self.plugins {
+            plugin.held(level, player, slot);
+        }
+    }
+
+    fn broke(&mut self, level: &mut Control<'_, Self>, player: PlayerId, broken: &BlockBreak) {
+        for plugin in &mut self.plugins {
+            plugin.broke(level, player, broken);
+        }
+    }
+
+    fn placed(&mut self, level: &mut Control<'_, Self>, player: PlayerId, placed: &BlockPlacement) {
+        for plugin in &mut self.plugins {
+            plugin.placed(level, player, placed);
+        }
+    }
+
+    fn picked_up(&mut self, level: &mut Control<'_, Self>, player: PlayerId, stack: &ItemStack) {
+        for plugin in &mut self.plugins {
+            plugin.picked_up(level, player, stack);
+        }
+    }
+
+    fn crafted(&mut self, level: &mut Control<'_, Self>, player: PlayerId, work: &Craftwork) {
+        for plugin in &mut self.plugins {
+            plugin.crafted(level, player, work);
+        }
+    }
+
     fn may_say(&mut self, player: &mut PlayerView<'_, ()>, line: &mut ChatLine) -> Decision {
         first_refusal(&mut self.plugins, |plugin| plugin.may_say(player, line))
     }
@@ -324,11 +378,24 @@ impl Module for Shelf {
     }
 
     fn may_drop(&mut self, player: &mut PlayerView<'_, ()>, stack: &ItemStack) -> Decision {
-        let item = self
-            .item_names
-            .get(&stack.network_id)
-            .map_or("", |name| name.strip_prefix(NAMESPACE).unwrap_or(name));
+        let item = short_item_name(&self.item_names, stack);
         first_refusal(&mut self.plugins, |plugin| plugin.may_drop(player, item))
+    }
+
+    fn may_pick_up(&mut self, player: &mut PlayerView<'_, ()>, stack: &ItemStack) -> Decision {
+        if !self
+            .plugins
+            .iter()
+            .any(|plugin| plugin.hears("pick_up_item"))
+        {
+            return Decision::Allow;
+        }
+        let item = short_item_name(&self.item_names, stack);
+        first_refusal(&mut self.plugins, |plugin| plugin.may_pick_up(player, item))
+    }
+
+    fn may_move_items(&mut self, player: &mut PlayerView<'_, ()>, _: &StackRequest) -> Decision {
+        first_refusal(&mut self.plugins, |plugin| plugin.may_move_items(player))
     }
 
     fn may_hurt(
