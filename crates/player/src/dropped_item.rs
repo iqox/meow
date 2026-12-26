@@ -385,6 +385,36 @@ impl DroppedItems {
         true
     }
 
+    pub(crate) fn drop_at(
+        &mut self,
+        world: &World,
+        position: [f32; 3],
+        velocity: [f32; 3],
+        stack: ItemStack,
+    ) -> bool {
+        if stack.network_id == 0
+            || stack.count == 0
+            || !position
+                .iter()
+                .chain(&velocity)
+                .all(|axis| axis.is_finite())
+        {
+            return false;
+        }
+        let position = position.map(f64::from);
+        if self.room(world, chunk_of(position)) == 0 {
+            return false;
+        }
+        let velocity = velocity.map(|axis| f64::from(axis).clamp(-MAX_SPEED, MAX_SPEED));
+        self.add(DroppedItem::thrown(
+            stack,
+            position,
+            velocity,
+            SCATTERED_PICKUP_DELAY,
+        ));
+        true
+    }
+
     pub(crate) fn contents_to_scatter(
         &self,
         world: &World,
@@ -862,6 +892,22 @@ impl Terrain<'_> {
 
     pub(crate) fn submerges(&self, position: [f32; 3]) -> bool {
         self.water_at(position.map(f64::from)).is_some()
+    }
+
+    pub(crate) fn water_surface(&self, position: [f64; 3]) -> Option<f64> {
+        let mut block = block_at(position);
+        let mut depth = self.water_depth(block)?;
+        for _ in 0..32 {
+            let above = [block[0], block[1].checked_add(1)?, block[2]];
+            let Some(next) = self.water_depth(above) else {
+                break;
+            };
+            block = above;
+            depth = next;
+        }
+        let height = if depth < 8 { 8 - depth } else { 8 };
+        let surface = f64::from(block[1]) + f64::from(height) / WATER_LEVELS;
+        (position[1] <= surface + CONTACT).then_some(surface)
     }
 
     fn water_at(&self, position: [f64; 3]) -> Option<Option<f64>> {

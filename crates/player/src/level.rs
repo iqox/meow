@@ -1904,6 +1904,7 @@ impl Level {
             }
         }
         show_moving(&mut self.members, &gone, self.projectiles.all(), views);
+        self.projectiles.clear_moved();
         events
     }
 

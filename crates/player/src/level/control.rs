@@ -8,8 +8,8 @@ use thiserror::Error;
 use xo_command::Target;
 use xo_nbt::NbtTag;
 use xo_protocol::{
-    FormRequest, GameMode, GamePacket, HudElement, ItemStack, MOVE_MODE_RESET, MOVE_MODE_TELEPORT,
-    SetTitle, StopSound, Text, ToastRequest, Transfer,
+    ActorEvent, FormRequest, GameMode, GamePacket, HudElement, ItemStack, MOVE_MODE_RESET,
+    MOVE_MODE_TELEPORT, SetTitle, StopSound, Text, ToastRequest, Transfer,
 };
 use xo_world::{BlockSet, MAX_Y, MIN_Y, WorldError, column_position};
 
@@ -22,7 +22,7 @@ use super::{
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement};
 use crate::blast::{Blast, MAX_BLAST_POWER, blocks_reached, players_reached};
 use crate::chest_menu::{ChestContent, ChestHandler, ChestMenu};
-use crate::combat::{Cause, Combat, Harm};
+use crate::combat::{Cause, Combat, Damage, Harm};
 use crate::connection::connected_block;
 use crate::container::{new_block_data, partner, separate_chest};
 use crate::data::{
@@ -355,6 +355,15 @@ impl<M: Module> Control<'_, M> {
         self.level.drop_item(position, stack)
     }
 
+    pub fn drop_item_at(
+        &mut self,
+        position: [f32; 3],
+        velocity: [f32; 3],
+        stack: ItemStack,
+    ) -> bool {
+        self.level.drop_item_at(position, velocity, stack)
+    }
+
     pub fn remove_dropped_item(&mut self, id: u64) -> bool {
         self.level.dropped.discard(id)
     }
@@ -426,6 +435,42 @@ impl<M: Module> Control<'_, M> {
 
     pub fn remove_projectile(&mut self, id: u64) -> bool {
         self.level.projectiles.remove(id)
+    }
+
+    #[must_use]
+    pub fn projectile_position(&self, id: u64) -> Option<[f32; 3]> {
+        self.level.projectiles.position(id)
+    }
+
+    pub fn move_projectile(&mut self, id: u64, position: [f32; 3]) -> bool {
+        self.level.projectiles.move_to(id, position)
+    }
+
+    pub fn actor_event(&mut self, position: [f32; 3], runtime_id: u64, event: u8, data: i32) {
+        if position.iter().all(|axis| axis.is_finite()) {
+            let packet = GamePacket::ActorEvent(ActorEvent {
+                runtime_id,
+                event,
+                data,
+            });
+            self.level.show_around(position, packet, self.out);
+        }
+    }
+
+    #[must_use]
+    pub fn water_surface(&self, position: [f32; 3]) -> Option<f32> {
+        if !position.iter().all(|axis| axis.is_finite()) {
+            return None;
+        }
+        let terrain = Terrain {
+            world: &self.level.world,
+            blocks: &self.level.catalog.blocks,
+            collision: &self.level.catalog.collision,
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        terrain
+            .water_surface(position.map(f64::from))
+            .map(|surface| surface as f32)
     }
 
     pub fn show_text(&mut self, position: [f32; 3], text: impl Into<String>) -> Option<u64> {
@@ -1221,6 +1266,30 @@ impl PlayerControl<'_> {
         self.level.ask(self.id, Attempt::Break(&mut broken)) == Decision::Allow
     }
 
+    #[must_use]
+    pub fn may_hurt(&mut self, victim: PlayerId) -> bool {
+        if self.session().is_none() {
+            return false;
+        }
+        let Some(target) = self.level.player(victim) else {
+            return false;
+        };
+        if !target.is_alive()
+            || matches!(target.game_mode(), GameMode::Creative | GameMode::Spectator)
+        {
+            return false;
+        }
+        let mut damage = Damage {
+            amount: 0.0,
+            cause: Cause::Projectile(Some(self.id)),
+            weapon: None,
+            is_critical: false,
+            push: None,
+            immunity: 0,
+        };
+        self.level.judge(victim, &mut damage) == Decision::Allow
+    }
+
     fn change(&mut self, change: impl FnOnce(&mut PlaySession, &mut Vec<GamePacket>)) -> &mut Self {
         self.show(change);
         if let Some(member) = self.level.members.get_mut(&self.id) {
@@ -1600,6 +1669,14 @@ impl Level {
             self.dropped.scatter(position, piles.collect());
         }
         is_dropped
+    }
+
+    fn drop_item_at(&mut self, position: [f32; 3], velocity: [f32; 3], stack: ItemStack) -> bool {
+        let largest = u16::from(self.catalog.stack_sizes.max(stack.network_id)).max(1);
+        if stack.count == 0 || stack.count > largest {
+            return false;
+        }
+        self.dropped.drop_at(&self.world, position, velocity, stack)
     }
 
     pub(super) fn change_weather(

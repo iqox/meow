@@ -8,6 +8,7 @@ pub mod combat;
 pub mod crafting;
 pub mod enchanting;
 pub mod experience;
+pub mod fishing;
 pub mod frames;
 pub mod furnaces;
 pub mod gravity;
@@ -50,7 +51,13 @@ pub fn with_features(
                 } else {
                     projectiles::without_experience
                 };
-                unless_brought(after, &modules, create)
+                let after = unless_brought(after, &modules, create);
+                let fishing = if has_experience {
+                    fishing::module
+                } else {
+                    fishing::without_experience
+                };
+                unless_brought(after, &modules, fishing)
             }
             Feature::Hunger => unless_brought(after, &modules, hunger::module),
             Feature::Hazards => unless_brought(after, &modules, hazards::module),

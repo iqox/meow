@@ -11,6 +11,7 @@ use crate::player::write_vec3;
 pub const METADATA_FLAGS: u32 = 0;
 pub const METADATA_VARIANT: u32 = 2;
 pub const METADATA_NAME: u32 = 4;
+pub const METADATA_OWNER: u32 = 5;
 pub const METADATA_AIR_SUPPLY: u32 = 7;
 pub const METADATA_EFFECT_COLOUR: u32 = 8;
 pub const METADATA_FIREWORK: u32 = 16;
@@ -74,6 +75,7 @@ pub const BASE_WALK_SPEED: f32 = 0.1;
 
 pub const ACTOR_EVENT_HURT: u8 = 2;
 pub const ACTOR_EVENT_DEATH: u8 = 3;
+pub const ACTOR_EVENT_FISH_HOOK_BITE: u8 = 13;
 pub const ACTOR_EVENT_FIREWORK: u8 = 25;
 pub const ACTOR_EVENT_STACK_SIZE: u8 = 69;
 

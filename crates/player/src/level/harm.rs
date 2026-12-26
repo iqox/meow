@@ -164,7 +164,7 @@ impl Level {
         Some(damage)
     }
 
-    fn judge(&mut self, id: PlayerId, damage: &mut Damage) -> Decision {
+    pub(super) fn judge(&mut self, id: PlayerId, damage: &mut Damage) -> Decision {
         let mut modules = std::mem::take(&mut self.modules);
         let author = |id: &PlayerId| {
             let member = self.members.get(id)?;

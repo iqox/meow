@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use xo_protocol::{
     ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ActorEvent,
     ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY, METADATA_FIREWORK,
-    METADATA_HEIGHT, METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue,
-    MoveActorAbsolute,
+    METADATA_HEIGHT, METADATA_OWNER, METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND,
+    MetadataValue, MoveActorAbsolute,
 };
 
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
@@ -39,6 +39,7 @@ pub struct Projectile {
     item: Option<ItemStack>,
     stays: u32,
     variant: Option<i32>,
+    parks: bool,
 }
 
 impl Projectile {
@@ -58,6 +59,7 @@ impl Projectile {
             item: None,
             stays: 0,
             variant: None,
+            parks: false,
         }
     }
 
@@ -164,6 +166,12 @@ impl Projectile {
     }
 
     #[must_use]
+    pub fn parks(mut self) -> Self {
+        self.parks = true;
+        self
+    }
+
+    #[must_use]
     pub fn kind(&self) -> &str {
         &self.kind
     }
@@ -223,6 +231,8 @@ pub(crate) struct Flying {
     velocity: [f64; 3],
     age: u32,
     stuck: Option<Stuck>,
+    parked: bool,
+    moved: bool,
 }
 
 #[derive(Debug)]
@@ -283,9 +293,38 @@ impl Projectiles {
                 velocity: velocity.map(|axis| f64::from(axis * slowed)),
                 age: 0,
                 stuck: None,
+                parked: false,
+                moved: false,
             },
         );
         Some(id)
+    }
+
+    pub(crate) fn position(&self, id: u64) -> Option<[f32; 3]> {
+        self.flying.get(&id).map(Moving::position)
+    }
+
+    pub(crate) fn move_to(&mut self, id: u64, position: [f32; 3]) -> bool {
+        if !position.iter().all(|axis| axis.is_finite()) {
+            return false;
+        }
+        let Some(flying) = self.flying.get_mut(&id) else {
+            return false;
+        };
+        if let Some(stuck) = flying.stuck.take() {
+            untrack_stuck(&mut self.stuck_by_block, stuck.block, id);
+        }
+        flying.position = position.map(f64::from);
+        flying.velocity = [0.0; 3];
+        flying.parked = true;
+        flying.moved = true;
+        true
+    }
+
+    pub(crate) fn clear_moved(&mut self) {
+        for flying in self.flying.values_mut() {
+            flying.moved = false;
+        }
     }
 
     pub(crate) fn remove(&mut self, id: u64) -> bool {
@@ -390,9 +429,13 @@ impl Projectiles {
                     velocity: to_wire(flying.velocity),
                     item: flying.projectile.item.take(),
                 });
+                if flying.parked {
+                    flying.velocity = [0.0; 3];
+                }
             }
             let keeps_going = matches!(flight, Flight::Going)
-                || (flying.stuck.is_some() && matches!(flight, Flight::Struck(_)));
+                || ((flying.stuck.is_some() || flying.parked)
+                    && matches!(flight, Flight::Struck(_)));
             if keeps_going {
                 if was_stuck.is_none()
                     && let Some(stuck) = flying.stuck
@@ -457,7 +500,7 @@ impl Moving for Flying {
             metadata.0.insert(METADATA_FIREWORK, content);
         } else {
             metadata.set_flag(ACTOR_FLAG_HAS_COLLISION);
-            if self.stuck.is_none() && self.projectile.gravity != 0.0 {
+            if !self.parked && self.stuck.is_none() && self.projectile.gravity != 0.0 {
                 metadata.set_flag(ACTOR_FLAG_HAS_GRAVITY);
             }
         }
@@ -472,11 +515,15 @@ impl Moving for Flying {
                 .0
                 .insert(METADATA_VARIANT, MetadataValue::Int(variant));
         }
+        if let Some(owner) = self.thrower.filter(|_| self.projectile.parks) {
+            let owner = MetadataValue::Long(owner.cast_signed());
+            metadata.0.insert(METADATA_OWNER, owner);
+        }
         let sides = [METADATA_WIDTH, METADATA_HEIGHT];
         metadata
             .0
             .extend(sides.map(|side| (side, MetadataValue::Float(SIZE))));
-        let velocity = if self.stuck.is_some() {
+        let velocity = if self.parked || self.stuck.is_some() {
             [0.0; 3]
         } else {
             to_wire(self.velocity)
@@ -496,11 +543,11 @@ impl Moving for Flying {
     }
 
     fn is_new(&self) -> bool {
-        self.age <= 1 && self.stuck.is_none_or(|stuck| stuck.just_landed)
+        self.age <= 1 && !self.parked && self.stuck.is_none_or(|stuck| stuck.just_landed)
     }
 
     fn movement(&self, id: u64) -> Option<GamePacket> {
-        if self.stuck.is_some_and(|stuck| !stuck.just_landed) {
+        if (self.parked && !self.moved) || self.stuck.is_some_and(|stuck| !stuck.just_landed) {
             return None;
         }
         Some(GamePacket::MoveActorAbsolute(MoveActorAbsolute {
@@ -529,6 +576,13 @@ impl Flying {
         targets: &[Target],
         is_seen: &impl Fn(&Target) -> bool,
     ) -> Flight {
+        if self.parked {
+            return if terrain.world.block(block_at(self.position)).is_none() {
+                Flight::Lost
+            } else {
+                Flight::Going
+            };
+        }
         if let Some(stuck) = &mut self.stuck {
             stuck.just_landed = false;
             if terrain.world.block(stuck.block).is_none() {
@@ -567,7 +621,13 @@ impl Flying {
         while part < parts {
             part += 1.0;
             match self.advance(step, terrain, targets, is_seen) {
+                Flight::Going if self.parked => return Flight::Going,
                 Flight::Going => {}
+                Flight::Struck(struck) if self.projectile.parks => {
+                    self.parked = true;
+                    self.moved = true;
+                    return Flight::Struck(struck);
+                }
                 Flight::Struck(Struck::Block { position, face })
                     if self.projectile.stays > 0 && self.projectile.firework.is_none() =>
                 {
@@ -597,7 +657,9 @@ impl Flying {
             return Flight::Lost;
         }
         let is_near_thrower = self.age <= TICKS_PAST_THROWER;
-        let thrower = self.thrower.filter(|_| is_near_thrower);
+        let thrower = self
+            .thrower
+            .filter(|_| is_near_thrower || self.projectile.parks);
         let players = targets
             .iter()
             .filter(|_| self.projectile.firework.is_none())
@@ -609,6 +671,16 @@ impl Flying {
         let first = players
             .chain(first_solid(terrain, start, step))
             .min_by(|(left, _), (right, _)| left.total_cmp(right));
+        let limit = first.map_or(1.0, |(part, _)| part);
+        if self.projectile.parks
+            && let Some(surface_hit) = water_hit(terrain, start, step, limit)
+        {
+            self.position = surface_hit;
+            self.velocity = [0.0; 3];
+            self.parked = true;
+            self.moved = true;
+            return Flight::Going;
+        }
         let Some((part, struck)) = first else {
             self.position = end;
             return Flight::Going;
@@ -616,6 +688,33 @@ impl Flying {
         self.position = std::array::from_fn(|axis| start[axis] + step[axis] * part);
         Flight::Struck(struck)
     }
+}
+
+fn water_hit(
+    terrain: Terrain<'_>,
+    start: [f64; 3],
+    step: [f64; 3],
+    limit: f64,
+) -> Option<[f64; 3]> {
+    if let Some(surface) = terrain.water_surface(start) {
+        return Some([start[0], surface, start[2]]);
+    }
+    for sample in [0.5 * limit, limit] {
+        let point = std::array::from_fn(|axis| start[axis] + step[axis] * sample);
+        if let Some(surface) = terrain.water_surface(point) {
+            let ratio = if start[1] > surface && (start[1] - point[1]).abs() > 1e-9 {
+                ((start[1] - surface) / (start[1] - point[1])).clamp(0.0, 1.0) * sample
+            } else {
+                sample
+            };
+            return Some([
+                start[0] + step[0] * ratio,
+                surface,
+                start[2] + step[2] * ratio,
+            ]);
+        }
+    }
+    None
 }
 
 #[allow(clippy::cast_possible_truncation)]
