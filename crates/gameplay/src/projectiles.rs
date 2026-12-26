@@ -696,6 +696,7 @@ impl Projectiles {
         {
             ammo.take_one(&mut player);
         }
+        player.damage_held(1);
         player.play_sound(&Sound::new("random.bow"));
         let kind = ShotKind::Arrow(ArrowShot {
             power,
@@ -800,6 +801,7 @@ impl Projectiles {
             return;
         };
         player.set_item(slot, Some(held.uncharged()));
+        player.damage_held(if multishot { 3 } else { 1 });
         player.play_sound(&Sound::new("crossbow.shoot"));
         let kind = ShotKind::Arrow(ArrowShot {
             power: 0,

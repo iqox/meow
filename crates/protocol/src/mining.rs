@@ -13,6 +13,7 @@ pub enum ToolKind {
     Shears,
     Sword,
     Weapon,
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

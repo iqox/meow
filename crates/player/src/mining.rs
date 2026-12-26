@@ -60,6 +60,7 @@ pub fn progress_per_tick(
 pub(crate) const fn blows_of_mining(tool: &Tool) -> u32 {
     match tool.kind {
         ToolKind::Sword | ToolKind::Weapon => 2,
+        ToolKind::Other => 0,
         _ => 1,
     }
 }
@@ -68,7 +69,7 @@ pub(crate) const fn blows_of_fighting(tool: &Tool) -> u32 {
     match tool.kind {
         ToolKind::Sword | ToolKind::Weapon | ToolKind::Hoe => 1,
         ToolKind::Axe | ToolKind::Pickaxe | ToolKind::Shovel => 2,
-        ToolKind::Shears => 0,
+        ToolKind::Shears | ToolKind::Other => 0,
     }
 }
 

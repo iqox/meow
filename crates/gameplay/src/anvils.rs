@@ -23,17 +23,6 @@ const NEXT_STATES: [(&str, Option<&str>); 3] = [
     ("minecraft:damaged_anvil", None),
 ];
 
-const OTHER_DURABILITY: [(&str, u16); 9] = [
-    ("bow", 384),
-    ("crossbow", 464),
-    ("shield", 336),
-    ("elytra", 432),
-    ("fishing_rod", 384),
-    ("flint_and_steel", 64),
-    ("brush", 64),
-    ("carrot_on_a_stick", 25),
-    ("warped_fungus_on_a_stick", 100),
-];
 const MATERIALS: [(&str, &str); 13] = [
     ("wooden_", "#planks"),
     ("stone_", "#stone_tool_materials"),
@@ -74,10 +63,7 @@ impl Module for Anvils {
     fn started(&mut self, level: &mut Control<'_, Self>) {
         for (full_name, network_id) in level.items() {
             let name = full_name.strip_prefix("minecraft:").unwrap_or(full_name);
-            let other = OTHER_DURABILITY.iter().find(|(known, _)| *known == name);
-            let durability = level
-                .durability(network_id)
-                .or(other.map(|(_, uses)| *uses));
+            let durability = level.durability(network_id);
             let mut known = Enchantment::ALL.into_iter();
             if durability.is_none() && !known.any(|known| enchantment_fits(known, name)) {
                 continue;

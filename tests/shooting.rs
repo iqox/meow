@@ -1652,3 +1652,31 @@ fn firework_damage_near_wall_and_without_bursts() {
     assert!((health(&walled, w_ana) - 11.0).abs() < 0.01);
     assert_eq!(health(&walled, w_leo), 20.0);
 }
+
+#[test]
+fn bows_and_crossbows_wear_out_and_break() {
+    let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
+    let bow = item(&server, "bow", 1);
+    let uses = i32::from(server.level().durability(bow.network_id).unwrap());
+    assert_eq!(uses, 384);
+    let mut crossbow = item(&server, "crossbow", 1).enchanted(Enchantment::Multishot, 1);
+    crossbow = crossbow.charged_with("minecraft:arrow", 0);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(bow.with_damage(uses - 2));
+    items.slots[1] = Some(item(&server, "arrow", 64));
+    items.slots[2] = Some(crossbow);
+    dress(&mut server, ana, items);
+    let held = |server: &TestServer| {
+        let session = server.player(ana).unwrap();
+        session.inventory().held().map(ItemStack::damage)
+    };
+    draw_and_release(&mut server, ana, 0, 20);
+    assert_eq!(held(&server), Some(uses - 1));
+    draw_and_release(&mut server, ana, 0, 20);
+    assert_eq!(held(&server), None);
+    server.select(ana, 2);
+    server.tick();
+    server.click_air(ana);
+    server.tick();
+    assert_eq!(held(&server), Some(3));
+}

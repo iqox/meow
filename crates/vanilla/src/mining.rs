@@ -281,6 +281,7 @@ fn tool_kind(name: &str) -> Result<ToolKind, VanillaError> {
         "shears" => ToolKind::Shears,
         "sword" => ToolKind::Sword,
         "weapon" => ToolKind::Weapon,
+        "other" => ToolKind::Other,
         _ => return Err(VanillaError::OutOfRange(TOOL)),
     })
 }
