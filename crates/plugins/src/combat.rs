@@ -1,4 +1,4 @@
-use xo_contract::{CombatRules, ItemData, ProjectileData};
+use xo_contract::{CombatRules, ExplosionData, ItemData, ProjectileData};
 use xo_player::{
     ARMOUR_SLOTS, Cause, Combat, Control, Effect, MAX_BLAST_POWER, MAX_PROJECTILE_SPEED, PlayerId,
     Projectile,
@@ -138,10 +138,30 @@ pub(crate) fn explode(
     position: [f32; 3],
     power: f32,
 ) {
-    if !is_valid_world_pos(position)
-        || !power.is_finite()
-        || power <= 0.0
-        || power > MAX_BLAST_POWER
+    explosion(
+        level,
+        ledger,
+        plugin,
+        ExplosionData {
+            position,
+            power,
+            by: None,
+            breaks_blocks: true,
+            deals_damage: true,
+        },
+    );
+}
+
+pub(crate) fn explosion(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    plugin: &str,
+    data: ExplosionData,
+) {
+    if !is_valid_world_pos(data.position)
+        || !data.power.is_finite()
+        || data.power <= 0.0
+        || data.power > MAX_BLAST_POWER
     {
         return;
     }
@@ -152,10 +172,15 @@ pub(crate) fn explode(
         return;
     };
     ledger.explosions_left = left;
-    let Some(blast) = level.explode(position, power, |_, _| true) else {
+    let breaks = data.breaks_blocks;
+    let Some(blast) = level.explode(data.position, data.power, |_, _| breaks) else {
         return;
     };
-    let cause = Cause::Explosion(None);
+    if !data.deals_damage {
+        return;
+    }
+    let by = data.by.filter(|id| level.player(*id).is_some());
+    let cause = Cause::Explosion(by);
     for hit in blast.reached {
         if let Some(mut player) = level.player(hit.id) {
             let damage = player

@@ -6,6 +6,7 @@ mod blocks;
 mod bots;
 mod check;
 mod combat;
+mod displays;
 mod events;
 mod menu;
 mod options;
@@ -13,6 +14,7 @@ mod plugin;
 mod running;
 mod sandbox;
 mod saved;
+mod scene;
 mod setup;
 mod shelf;
 

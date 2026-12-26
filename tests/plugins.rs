@@ -4,14 +4,16 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use xo_gameplay::with_features;
 use xo_player::{
-    Control, Effect, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature, MAX_PENDING_FORMS, MAX_PUPPETS,
-    Menu, Module, Modules, PlayerId, Setup, SetupError,
+    Control, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature,
+    MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId, Setup, SetupError,
 };
 use xo_plugins::{Plugin, PluginError, Plugins};
 use xo_protocol::{
     ACTOR_EVENT_HURT, ANIMATE_CRITICAL_HIT, ANIMATE_SWING_ARM, BELOW_NAME_SLOT,
-    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, GamePacket, PLAYER_LIST_SLOT,
-    ScoreChange, SetTitle, Skin,
+    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, GamePacket,
+    METADATA_ALWAYS_SHOW_NAME, METADATA_NAME, METADATA_SCALE, METADATA_VARIANT, MetadataValue,
+    PLAYER_LIST_SLOT, ScoreChange, SetTitle, Skin, WORLD_EVENT_START_RAIN,
+    WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN, WORLD_EVENT_STOP_THUNDER,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -4006,4 +4008,574 @@ fn endless_tick_and_untrusted_bot_wire_messages_are_handled_safely() {
         *wired.level().profile(FIRST_PUPPET_ID).unwrap().skin,
         Skin::default()
     );
+}
+
+const SCENE_PLUGIN: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SceneState {
+    shown: Option<Shown>,
+}
+
+#[command("Shows text, item, block and private displays")]
+fn show_displays(player: Player, state: &mut SceneState) -> String {
+    let text = Display::text("Hello").at([2.5, 65.0, 2.5]).show();
+    let item = Display::item("diamond").at([3.5, 65.0, 2.5]).show();
+    let block = Display::block("stone")
+        .at([4.5, 65.0, 2.5])
+        .scale(2.0)
+        .show();
+    let secret = Display::text("Secret")
+        .at([2.5, 65.0, 3.5])
+        .only_for(player)
+        .show();
+    state.shown = text;
+    format!(
+        "{}:{}:{}:{}",
+        text.is_some(),
+        item.is_some(),
+        block.is_some(),
+        secret.is_some()
+    )
+}
+
+#[command("Updates and moves the shown display")]
+fn edit_display(state: &mut SceneState) {
+    if let Some(shown) = state.shown {
+        shown.set_text("Updated");
+        shown.move_to([6.5, 66.0, 2.5]);
+    }
+}
+
+#[command("Removes the shown display")]
+fn drop_display(state: &mut SceneState) {
+    if let Some(shown) = state.shown.take() {
+        shown.remove();
+    }
+}
+
+#[command("Spawns displays with bad inputs")]
+fn bad_displays() -> String {
+    let cases = [
+        Display::text("Zero").at([1.5, 65.0, 1.5]).scale(0.0).show(),
+        Display::text("Neg").at([1.5, 65.0, 1.5]).scale(-1.0).show(),
+        Display::text("Nan").at([1.5, 65.0, 1.5]).scale(f32::NAN).show(),
+        Display::text("Inf")
+            .at([1.5, 65.0, 1.5])
+            .scale(f32::INFINITY)
+            .show(),
+        Display::text("Huge").at([1.5, 65.0, 1.5]).scale(100.0).show(),
+        Display::text("NanPos")
+            .at([f32::NAN, 65.0, 1.5])
+            .show(),
+        Display::text("HighPos").at([0.0, 5000.0, 0.0]).show(),
+        Display::item("unicorn").at([1.5, 65.0, 1.5]).show(),
+        Display::block("unicorn").at([1.5, 65.0, 1.5]).show(),
+    ];
+    cases.into_iter().flatten().count().to_string()
+}
+
+#[command("Ignores bad updates on an existing display")]
+fn bad_display_edit(state: &mut SceneState) {
+    if let Some(shown) = state.shown {
+        shown.set_text("x".repeat(5_000));
+        shown.move_to([f32::NAN, 65.0, 1.5]);
+        shown.move_to([0.0, 5000.0, 0.0]);
+    }
+}
+
+#[command("Fills displays until the limit")]
+fn fill_displays() -> String {
+    let mut shown = 0;
+    for i in 0..260 {
+        if Display::text(format!("D{i}"))
+            .at([1.5, 65.0, 1.5])
+            .show()
+            .is_some()
+        {
+            shown += 1;
+        }
+    }
+    shown.to_string()
+}
+
+#[command("Spawns one private display")]
+fn secret_display(player: Player) -> String {
+    Display::text("Private")
+        .at([1.5, 65.0, 1.5])
+        .only_for(player)
+        .show()
+        .is_some()
+        .to_string()
+}
+
+#[command("Sets weather, time and particle")]
+fn set_scene() -> String {
+    set_weather(Weather::Rain);
+    set_time(18_000);
+    show_particle("minecraft:heart_particle", [1.5, 65.0, 1.5]);
+    time().to_string()
+}
+
+#[command("Sets weather by name")]
+fn weather_kind(kind: String) {
+    let weather = match kind.as_str() {
+        "rain" => Weather::Rain,
+        "thunder" => Weather::Thunder,
+        _ => Weather::Clear,
+    };
+    set_weather(weather);
+}
+
+#[command("Sends bad particle and explosion numbers")]
+fn bad_scene() {
+    show_particle("", [1.5, 65.0, 1.5]);
+    show_particle("bad name", [1.5, 65.0, 1.5]);
+    show_particle("minecraft:heart_particle", [f32::NAN, 64.0, 0.0]);
+    show_particle("minecraft:heart_particle", [0.0, 5000.0, 0.0]);
+    Explosion::new(f32::NAN).at([0.5, 64.0, 0.5]).explode();
+    Explosion::new(-1.0).at([0.5, 64.0, 0.5]).explode();
+    Explosion::new(100.0).at([0.5, 64.0, 0.5]).explode();
+    Explosion::new(2.0).at([f32::INFINITY, 64.0, 0.5]).explode();
+}
+
+#[command("Triggers configured explosions")]
+fn boom(player: Player, kind: String, x: f32, y: f32, z: f32) {
+    let blast = Explosion::new(2.0).at([x, y, z]).by(player);
+    match kind.as_str() {
+        "no_blocks" => blast.without_blocks().explode(),
+        "no_damage" => blast.without_damage().explode(),
+        "cosmetic" => Explosion::new(2.0)
+            .at([x, y, z])
+            .without_blocks()
+            .without_damage()
+            .explode(),
+        _ => blast.explode(),
+    }
+}
+
+#[event]
+fn was_hurt(player: Player, attacker: Option<Player>, amount: f32) {
+    let who = attacker.map_or_else(|| "none".to_owned(), |who| who.name());
+    broadcast(format!("was_hurt:{}:{who}:{}", player.name(), amount > 0.0));
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    if message == "judge_scene" {
+        let shown = Display::text("Judge").at([1.5, 65.0, 1.5]).show().is_some();
+        let now = time();
+        set_time(20_000);
+        set_weather(Weather::Thunder);
+        show_particle("minecraft:heart_particle", [1.5, 65.0, 1.5]);
+        return deny(format!("judge:{shown}:{now}"));
+    }
+    allow()
+}
+"#;
+
+const DISPLAY_OWNER: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    Display::text("Owned").at([2.5, 65.0, 2.5]).show();
+}
+
+#[command("Tries to crash the plugin")]
+fn crash_owner() {
+    core::arch::wasm32::unreachable();
+}
+"#;
+
+const DISPLAY_KEEPER: &str = r#"use xo::*;
+
+#[event]
+fn start() {
+    Display::text("Keeper").at([3.5, 65.0, 3.5]).show();
+}
+"#;
+
+fn scene_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("scene_plugin", SCENE_PLUGIN), "scene_plugin"))
+}
+
+fn display_owner() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("display_owner", DISPLAY_OWNER), "display_owner"))
+}
+
+fn display_keeper() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("display_keeper", DISPLAY_KEEPER), "display_keeper"))
+}
+
+#[test]
+fn plugin_displays_weather_time_particles_and_explosions_are_seen_in_packets() {
+    let mut server = server(GameMode::Survival, [plugin("scene", scene_plugin())]);
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.walk_to(ben, [0.5, 64.0, 6.0]);
+    server.ticks(3);
+    server.packets(ana);
+    server.packets(ben);
+
+    assert_eq!(server.run(ana, "/show-displays"), ["true:true:true:true"]);
+    server.tick();
+
+    let ana_packets = server.packets(ana);
+    let ben_packets = server.packets(ben);
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.kind == "minecraft:falling_block"
+                && actor.metadata.0.get(&METADATA_NAME)
+                    == Some(&MetadataValue::String("Hello".to_owned()))
+                && actor.metadata.0.get(&METADATA_ALWAYS_SHOW_NAME)
+                    == Some(&MetadataValue::Byte(1))
+    )));
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddItemActor(item)
+            if server.level().item_name(&item.item.stack) == Some("minecraft:diamond")
+    )));
+    let stone = server.level().block("stone").unwrap().cast_signed();
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.metadata.0.get(&METADATA_SCALE) == Some(&MetadataValue::Float(2.0))
+                && actor.metadata.0.get(&METADATA_VARIANT) == Some(&MetadataValue::Int(stone))
+    )));
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.metadata.0.get(&METADATA_NAME)
+                == Some(&MetadataValue::String("Secret".to_owned()))
+    )));
+    assert!(!ben_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.metadata.0.get(&METADATA_NAME)
+                == Some(&MetadataValue::String("Secret".to_owned()))
+    )));
+
+    assert!(server.run(ana, "/edit-display").is_empty());
+    server.tick();
+    let edit_packets = server.packets(ana);
+    assert!(edit_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data)
+            if data.runtime_id == FIRST_DISPLAY_ID
+                && data.metadata.0.get(&METADATA_NAME)
+                    == Some(&MetadataValue::String("Updated".to_owned()))
+    )));
+    assert!(edit_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::MoveActorAbsolute(moved)
+            if moved.runtime_id == FIRST_DISPLAY_ID && moved.position == [6.5, 66.0, 2.5]
+    )));
+
+    assert!(server.run(ana, "/bad-display-edit").is_empty());
+    server.tick();
+    assert!(server.packets(ana).is_empty());
+
+    assert!(server.run(ana, "/drop-display").is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == FIRST_DISPLAY_ID.cast_signed()
+    )));
+
+    assert_eq!(server.run(ana, "/bad-displays"), ["0"]);
+    assert_eq!(server.run(ana, "/set-scene"), ["18000"]);
+    let scene_packets = server.packets(ana);
+    assert!(scene_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event)
+            if event.event == WORLD_EVENT_START_RAIN
+    )));
+    assert!(scene_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event)
+            if event.event == WORLD_EVENT_STOP_THUNDER
+    )));
+    assert!(
+        scene_packets
+            .iter()
+            .any(|packet| *packet == GamePacket::SetTime(18_000))
+    );
+    assert!(scene_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SpawnParticle(particle)
+            if particle.name == "minecraft:heart_particle"
+                && particle.position == [1.5, 65.0, 1.5]
+    )));
+
+    assert!(server.run(ana, "/weather-kind thunder").is_empty());
+    let thunder_packets = server.packets(ana);
+    assert!(thunder_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event) if event.event == WORLD_EVENT_START_THUNDER
+    )));
+    assert!(server.run(ana, "/weather-kind clear").is_empty());
+    let clear_packets = server.packets(ana);
+    assert!(clear_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event) if event.event == WORLD_EVENT_STOP_RAIN
+    )));
+
+    server.packets(ana);
+    assert!(server.run(ana, "/bad-scene").is_empty());
+    server.tick();
+    assert!(server.packets(ana).is_empty());
+
+    server.messages(ana);
+    server.say(ana, "judge_scene");
+    assert_eq!(server.messages(ana), ["judge:false:18000"]);
+    assert!(
+        !server
+            .packets(ana)
+            .iter()
+            .any(|packet| *packet == GamePacket::SetTime(20_000))
+    );
+    server.tick();
+    let deferred_packets = server.packets(ana);
+    assert!(
+        deferred_packets
+            .iter()
+            .any(|packet| *packet == GamePacket::SetTime(20_000))
+    );
+    assert!(deferred_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event) if event.event == WORLD_EVENT_START_THUNDER
+    )));
+    assert!(deferred_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SpawnParticle(particle)
+            if particle.name == "minecraft:heart_particle"
+    )));
+
+    server.console("fill 0 64 6 0 64 6 white_wool");
+    server.tick();
+    server.messages(ana);
+    server.packets(ben);
+    assert!(server.run(ana, "/boom no_blocks 1.5 64.5 6.5").is_empty());
+    server.tick();
+    assert_eq!(server.block_at([0, 64, 6]), Some("minecraft:white_wool"));
+    assert!(server.player(ben).unwrap().health() < 20.0);
+    assert!(
+        server
+            .messages(ana)
+            .contains(&"was_hurt:Ben:Ana:true".to_owned())
+    );
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(sound) if sound.name == "random.explode"
+    )));
+
+    server.ticks(15);
+    let before_no_damage = server.player(ben).unwrap().health();
+    server.messages(ana);
+    server.packets(ben);
+    assert!(server.run(ana, "/boom no_damage 1.5 64.5 6.5").is_empty());
+    server.tick();
+    assert_eq!(server.block_at([0, 64, 6]), Some("minecraft:air"));
+    assert_eq!(server.player(ben).unwrap().health(), before_no_damage);
+    assert!(server.messages(ana).is_empty());
+    let no_damage_packets = server.packets(ben);
+    assert!(no_damage_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(sound) if sound.name == "random.explode"
+    )));
+    assert!(
+        !no_damage_packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::ActorEvent(_)))
+    );
+    assert!(
+        !no_damage_packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::SetActorMotion(_)))
+    );
+
+    server.console("fill 0 64 6 0 64 6 white_wool");
+    server.tick();
+    server.packets(ben);
+    assert!(server.run(ana, "/boom cosmetic 1.5 64.5 6.5").is_empty());
+    server.tick();
+    assert_eq!(server.block_at([0, 64, 6]), Some("minecraft:white_wool"));
+    assert_eq!(server.player(ben).unwrap().health(), before_no_damage);
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SpawnParticle(particle)
+            if particle.name == "minecraft:huge_explosion_emitter"
+    )));
+}
+
+#[test]
+fn plugin_displays_limit_at_256_and_isolate_between_plugins() {
+    let meddler = handmade(
+        r#"(data (i32.const 64) "\00\2c\80\80\80\80\80\80\01")
+        (data (i32.const 96) "\00\2a\80\80\80\80\80\80\01\04hack")
+        (data (i32.const 128) "\00\2b\80\80\80\80\80\80\01\00\00\00\00\00\00\00\00\00\00\00\00")
+        (data (i32.const 160) "\00\2f\08bad name\00\00\00\00\00\00\80\42\00\00\00\00")
+        (data (i32.const 192) "\00\30\00\00\00\00\00\00\80\42\00\00\00\00\00\00\c0\7f\00\01\01")
+        (func (export "xo1:event:chat")
+            (call $send (i32.const 64) (i32.const 9))
+            (call $send (i32.const 96) (i32.const 14))
+            (call $send (i32.const 128) (i32.const 21))
+            (call $send (i32.const 160) (i32.const 23))
+            (call $send (i32.const 192) (i32.const 21)))"#,
+    );
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("owner", display_owner()),
+            plugin("meddler", &meddler),
+        ],
+    );
+    let ana = server.join("Ana");
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID
+    )));
+
+    server.say(ana, "try meddle");
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(
+        !packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::RemoveActor(_)))
+    );
+    assert!(
+        !packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::SetActorData(_)))
+    );
+    assert!(
+        !packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::MoveActorAbsolute(_)))
+    );
+    assert!(
+        !packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::SpawnParticle(_)))
+    );
+
+    let mut crowded = server_with_scene();
+    let ana = crowded.join("Ana");
+    let ben = crowded.join("Ben");
+    assert_eq!(crowded.run(ben, "/secret-display"), ["true"]);
+    crowded.leave(ben);
+    crowded.tick();
+    assert_eq!(crowded.run(ana, "/fill-displays"), ["256"]);
+}
+
+fn server_with_scene() -> TestServer {
+    server(GameMode::Survival, [plugin("scene", scene_plugin())])
+}
+
+static DISPLAY_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_display_folder(plugins: Vec<Plugin>) {
+    *DISPLAY_FOLDER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct DisplayFolder;
+
+impl Module for DisplayFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = DISPLAY_FOLDER
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn reload_and_failure_remove_a_plugins_displays() {
+    change_display_folder(vec![
+        plugin("owner", display_owner()),
+        plugin("keeper", display_keeper()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| DisplayFolder));
+    let mut server = match TestServer::with_modules(GameMode::Survival, &modules) {
+        Ok(server) => server,
+        Err(err) => unreachable!("{err}"),
+    };
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID + 1
+    )));
+
+    change_display_folder(vec![plugin("keeper", display_keeper())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == FIRST_DISPLAY_ID.cast_signed()
+    )));
+    assert!(!packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == (FIRST_DISPLAY_ID + 1).cast_signed()
+    )));
+
+    let mut replaced_keeper = display_keeper().to_vec();
+    replaced_keeper.extend_from_slice(&[0, 3, 2, b'v', b'2']);
+    change_display_folder(vec![plugin("keeper", &replaced_keeper)]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == (FIRST_DISPLAY_ID + 1).cast_signed()
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID + 2
+    )));
+
+    let mut server = TestServer::with_modules(
+        GameMode::Survival,
+        &Plugins::from_iter([plugin("owner", display_owner())]).add_to(Modules::default()),
+    )
+    .unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+    server.packets(ana);
+    assert_eq!(server.run(ana, "/crash-owner").len(), 1);
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == FIRST_DISPLAY_ID.cast_signed()
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID + 1
+    )));
 }

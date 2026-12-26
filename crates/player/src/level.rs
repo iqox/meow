@@ -1842,6 +1842,11 @@ impl Level {
     }
 
     #[must_use]
+    pub fn has_display(&self, id: u64) -> bool {
+        self.displays.get(id).is_some()
+    }
+
+    #[must_use]
     pub fn blast_exposure(&self, center: [f32; 3], id: PlayerId) -> f32 {
         if !center.iter().all(|axis| axis.is_finite()) {
             return 0.0;

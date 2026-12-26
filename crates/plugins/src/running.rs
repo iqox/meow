@@ -18,6 +18,7 @@ use crate::check::{Ledger, contract_mode, item_data};
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
 use crate::plugin::{Compiled, Loaded, PluginError};
 use crate::sandbox::{Sandbox, Server};
+use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 
 pub const MAX_FAILURES: u32 = 3;
@@ -40,12 +41,14 @@ pub(crate) struct RunningPlugin {
     start: u64,
     world: String,
     is_main_world: bool,
+    time: i64,
     must_start: bool,
     is_draining_data: bool,
     failures: u32,
     later: Vec<Order>,
     pub(crate) ledger: Ledger,
     gone_bots: Vec<PlayerId>,
+    gone_displays: Vec<u64>,
     crowd: BTreeMap<PlayerId, Seen>,
     item_names: Arc<BTreeMap<i32, String>>,
     pub(crate) last_block: BTreeMap<PlayerId, [i32; 3]>,
@@ -93,6 +96,7 @@ struct Acting<'a, 'b> {
 struct Judging<'a> {
     world: &'a str,
     is_main_world: bool,
+    time: i64,
     terrain: Option<&'a Terrain<'a>>,
     crowd: &'a BTreeMap<PlayerId, Seen>,
     later: &'a mut Vec<Order>,
@@ -137,9 +141,10 @@ impl Server for Judging<'_> {
             Question::LookDirection(id) => {
                 seen(id).map(|seen| Told::Direction(seen.look_direction))
             }
-            Question::SpawnBot(_) => None,
+            Question::SpawnBot(_) | Question::ShowDisplay(_) => None,
             Question::IsBot(id) => seen(id).map(|seen| Told::Bool(seen.is_bot)),
             Question::Rotation(id) => seen(id).map(|seen| Told::Rotation(seen.rotation)),
+            Question::Time => Some(Told::Time(self.time)),
         };
         told.unwrap_or(Told::Nothing)
     }
@@ -153,12 +158,14 @@ impl RunningPlugin {
             start: 0,
             world: String::new(),
             is_main_world: false,
+            time: 0,
             must_start: true,
             is_draining_data: false,
             failures: 0,
             later: Vec::new(),
             ledger: Ledger::new(),
             gone_bots: Vec::new(),
+            gone_displays: Vec::new(),
             crowd: BTreeMap::new(),
             item_names: Arc::default(),
             last_block: BTreeMap::new(),
@@ -174,6 +181,7 @@ impl RunningPlugin {
     ) {
         self.world = level.name().to_string();
         self.is_main_world = level.name().is_main();
+        self.time = level.time();
         self.item_names = Arc::clone(item_names);
     }
 
@@ -225,11 +233,26 @@ impl RunningPlugin {
         }
     }
 
+    fn remove_gone_displays(&mut self, level: &mut Control<'_, Shelf>) {
+        for id in std::mem::take(&mut self.gone_displays) {
+            level.remove_display(id);
+        }
+    }
+
+    pub(crate) fn remove_displays(&mut self, level: &mut Control<'_, Shelf>) {
+        self.remove_gone_displays(level);
+        for id in std::mem::take(&mut self.ledger.displays) {
+            level.remove_display(id);
+        }
+    }
+
     fn fail(&mut self, error: &PluginError) {
         self.failures += 1;
         self.sandbox = None;
         self.later.clear();
         self.gone_bots.extend(std::mem::take(&mut self.ledger.bots));
+        self.gone_displays
+            .extend(std::mem::take(&mut self.ledger.displays));
         self.ledger.clear_state();
         self.last_block.clear();
         self.must_start = true;
@@ -250,6 +273,7 @@ impl RunningPlugin {
         happening: &Happening,
     ) -> Verdict {
         self.remove_gone_bots(level);
+        self.remove_gone_displays(level);
         self.start_if_needed(level);
         let mut ledger = std::mem::replace(&mut self.ledger, Ledger::new());
         let code = Arc::clone(&self.code);
@@ -266,10 +290,15 @@ impl RunningPlugin {
             for id in std::mem::take(&mut ledger.bots) {
                 level.remove_puppet(id);
             }
+            for id in std::mem::take(&mut ledger.displays) {
+                level.remove_display(id);
+            }
             ledger.clear_state();
         }
         self.ledger = ledger;
         self.remove_gone_bots(level);
+        self.remove_gone_displays(level);
+        self.time = level.time();
         if self.failures == failures && !matches!(happening, Happening::Menu { button: None, .. }) {
             self.drain_closed_menus(level);
         }
@@ -286,6 +315,7 @@ impl RunningPlugin {
         self.must_start = false;
         self.world = level.name().to_string();
         self.is_main_world = level.name().is_main();
+        self.time = level.time();
         self.tell(level, "start", Event::Start);
     }
 
@@ -435,6 +465,7 @@ impl RunningPlugin {
         let mut judging = Judging {
             world: &world,
             is_main_world: self.is_main_world,
+            time: self.time,
             terrain,
             crowd: &crowd,
             later: &mut later,
@@ -520,12 +551,15 @@ impl RunningPlugin {
 
     pub(crate) fn ticked(&mut self, level: &mut Control<'_, Shelf>) {
         self.remove_gone_bots(level);
+        self.remove_gone_displays(level);
         self.ledger.blocks_left = MAX_FILLED_BLOCKS;
         self.ledger.projectiles_left = MAX_THROWN_PROJECTILES;
         self.ledger.explosions_left = MAX_EXPLOSIONS;
+        self.ledger.particles_left = MAX_PARTICLES;
         if let Some(Err(error)) = self.sandbox.as_mut().map(Sandbox::rest) {
             self.fail(&error);
             self.remove_gone_bots(level);
+            self.remove_gone_displays(level);
         }
         self.start_if_needed(level);
         for order in std::mem::take(&mut self.later) {
@@ -549,6 +583,7 @@ impl RunningPlugin {
             }
         }
         self.tell(level, "tick", Event::Tick);
+        self.time = level.time();
         self.crowd.clear();
         if self.sandbox.is_none()
             || !JUDGED

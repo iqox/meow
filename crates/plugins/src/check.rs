@@ -8,6 +8,7 @@ use xo_player::{
 
 use crate::bots::CachedSkin;
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
 
 pub(crate) const MAX_TEXT_BYTES: usize = 4_096;
@@ -32,6 +33,7 @@ pub(crate) struct Ledger {
     pub(crate) blocks_left: u64,
     pub(crate) projectiles_left: u32,
     pub(crate) explosions_left: u32,
+    pub(crate) particles_left: u32,
     pub(crate) open_menus: BTreeMap<PlayerId, u32>,
     pub(crate) closed_menus: Vec<(PlayerId, u32)>,
     pub(crate) pending_fills: BTreeMap<([i32; 3], [i32; 3]), Vec<u32>>,
@@ -39,6 +41,7 @@ pub(crate) struct Ledger {
     pub(crate) waiting_data: usize,
     pub(crate) failed_data: Vec<u32>,
     pub(crate) bots: BTreeSet<PlayerId>,
+    pub(crate) displays: BTreeSet<u64>,
     pub(crate) last_skin: Option<CachedSkin>,
 }
 
@@ -50,6 +53,7 @@ impl Ledger {
             blocks_left: MAX_FILLED_BLOCKS,
             projectiles_left: MAX_THROWN_PROJECTILES,
             explosions_left: MAX_EXPLOSIONS,
+            particles_left: MAX_PARTICLES,
             open_menus: BTreeMap::new(),
             closed_menus: Vec::new(),
             pending_fills: BTreeMap::new(),
@@ -57,6 +61,7 @@ impl Ledger {
             waiting_data: 0,
             failed_data: Vec::new(),
             bots: BTreeSet::new(),
+            displays: BTreeSet::new(),
             last_skin: None,
         }
     }

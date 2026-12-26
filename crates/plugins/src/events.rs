@@ -26,6 +26,7 @@ impl RunningPlugin {
         self.forget(player);
         self.close_open_menu(level, player);
         self.ledger.bots.remove(&player);
+        self.ledger.displays.retain(|id| level.has_display(*id));
         if self.hears("leave") {
             let name = profile.name.clone();
             let owner = (!Level::is_puppet(player)).then(|| Owner::Player(profile.account()));

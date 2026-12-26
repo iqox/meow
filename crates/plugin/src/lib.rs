@@ -4,12 +4,14 @@
 mod bot;
 mod combat;
 mod custom;
+mod display;
 pub mod inner;
 mod item;
 mod menu;
 mod options;
 mod player;
 mod saved;
+mod scene;
 mod show;
 mod state;
 mod timer;
@@ -21,10 +23,12 @@ pub use combat::{Armour, Combat, Effect, Projectile};
 pub use custom::{
     BlockValue, CustomBlock, CustomItem, Feature, Look, add_block, add_item, turn_off,
 };
+pub use display::{Display, Shown};
 pub use item::Item;
 pub use menu::Menu;
 pub use player::{Player, players};
 pub use saved::{Pending, Place, SERVER, Saved, Server, ranked, saved};
+pub use scene::{Explosion, Weather, set_time, set_weather, show_particle, time};
 pub use show::{GameMode, Title};
 pub use timer::{Timer, after, every, minutes, seconds};
 pub use world::{

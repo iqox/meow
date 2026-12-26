@@ -282,6 +282,40 @@ pub struct AllowChanges {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub enum DisplayKind {
+    Text(String),
+    Item(ItemData),
+    Block {
+        name: String,
+        properties: BTreeMap<String, BlockValue>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DisplayData {
+    pub kind: DisplayKind,
+    pub position: [f32; 3],
+    pub scale: f32,
+    pub only_for: Option<PlayerNumber>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum WeatherKind {
+    Clear,
+    Rain,
+    Thunder,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct ExplosionData {
+    pub position: [f32; 3],
+    pub power: f32,
+    pub by: Option<PlayerNumber>,
+    pub breaks_blocks: bool,
+    pub deals_damage: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum Event {
     Start,
     Join {
@@ -479,6 +513,13 @@ pub enum Order {
     Swing(PlayerNumber),
     RemoveBot(PlayerNumber),
     PauseHunger(PlayerNumber, bool),
+    SetDisplayText(u64, String),
+    MoveDisplay(u64, [f32; 3]),
+    RemoveDisplay(u64),
+    SetWeather(WeatherKind),
+    SetTime(i64),
+    ShowParticle(String, [f32; 3]),
+    Explosion(ExplosionData),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -500,6 +541,8 @@ pub enum Question {
     SpawnBot(BotData),
     IsBot(PlayerNumber),
     Rotation(PlayerNumber),
+    ShowDisplay(DisplayData),
+    Time,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -518,6 +561,8 @@ pub enum Reply {
     Block(BlockAt),
     Player(PlayerNumber),
     Rotation([f32; 2]),
+    Display(u64),
+    Time(i64),
 }
 
 pub fn write<T: Serialize>(message: &T) -> Option<Vec<u8>> {

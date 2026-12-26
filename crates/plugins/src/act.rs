@@ -11,8 +11,10 @@ use crate::check::{
     game_mode, is_valid_block_pos, is_valid_sound, item_data, resolve_block, resolve_item,
 };
 use crate::combat;
+use crate::displays;
 use crate::menu;
 use crate::saved;
+use crate::scene;
 use crate::shelf::Shelf;
 
 const MAX_TIMERS: usize = 1_024;
@@ -256,6 +258,15 @@ pub(crate) fn obey(
                 player.pause_hunger(is_paused);
             }
         }
+        Order::SetDisplayText(id, text) => displays::set_text(level, ledger, id, text),
+        Order::MoveDisplay(id, position) => displays::move_to(level, ledger, id, position),
+        Order::RemoveDisplay(id) => displays::remove(level, ledger, id),
+        Order::SetWeather(weather) => scene::set_weather(level, weather),
+        Order::SetTime(ticks) => level.set_time(ticks),
+        Order::ShowParticle(name, position) => {
+            scene::show_particle(level, ledger, plugin, name, position);
+        }
+        Order::Explosion(data) => combat::explosion(level, ledger, plugin, data),
     }
 }
 
@@ -332,6 +343,10 @@ pub(crate) fn answer(
             let [pitch, yaw, _] = player.rotation();
             Reply::Rotation([pitch, yaw])
         }),
+        Question::ShowDisplay(data) => {
+            displays::show(level, ledger, plugin, data).map(Reply::Display)
+        }
+        Question::Time => Some(Reply::Time(shared.time())),
     };
     told.unwrap_or(Reply::Nothing)
 }

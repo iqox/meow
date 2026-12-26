@@ -111,7 +111,7 @@ items. In `hurt`, `allow().with_damage(0.5)` sets the damage and `allow().withou
 In `chat`, `drop_item`, `hurt` and `dying`, `block_at` gives `None`. Orders given inside these events, such as `player.message`, happen on the next
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,
-and `Bot::spawn` gives `None`.
+and `Bot::spawn` and `Display::show` give `None`.
 
 `click_block` runs once for each click on any block. `deny` stops everything that
 the click would do: open the block, use it, or place what is in the hand.
@@ -201,6 +201,12 @@ operator)]` keeps the command for operators.
   the name of the plugin.
 - `explode(position, power)` breaks blocks and hurts nearby players with power
   between 0 and 10 (up to 8 explosions per tick).
+  `Explosion::new(power).at(position).by(player).without_blocks().without_damage().explode()`
+  gives more control over an explosion using the same limits.
+- `set_weather(Weather::Rain)` changes the weather (`Clear`, `Rain`, or
+  `Thunder`), `set_time(ticks)` sets the world time, `time()` reads it, and
+  `show_particle("minecraft:heart_particle", position)` shows a particle (up to
+  256 per tick).
 - `set_combat(Combat::new().fall_damage(false).instant_respawn(true).keep_items(true))`
   sets combat rules, `show_health_below_names("text")` shows health below names,
   and `show_scores_in_list("Duels won")` shows scores in the player list.
@@ -209,6 +215,25 @@ operator)]` keeps the command for operators.
   `player.teleport([4, 64, 4])` works directly.
 - Unknown item, block, enchantment, effect, projectile or sound names do nothing
   and are written once in the server log with the name of the plugin.
+
+## Displays
+
+`Display::text("Hello")`, `Display::item("diamond")` and
+`Display::block("stone")` show floating text, items and blocks in the world,
+with `.at(position)`, `.scale(2.0)` and `.only_for(player)`:
+
+```rust
+if let Some(shown) = Display::text("Welcome!").at([0.5, 66.0, 0.5]).show() {
+    shown.set_text("Play!");
+    shown.move_to([0.5, 67.0, 0.5]);
+    shown.remove();
+}
+```
+
+- `show()` returns `Option<Shown>` (or `None` over the limit of 256 per plugin,
+  with invalid values, or in events that can answer).
+- A plugin can only change and remove displays that it made, and they leave when
+  the plugin stops, restarts, or is removed on reload.
 
 ## Bots
 
