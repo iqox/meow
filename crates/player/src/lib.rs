@@ -196,7 +196,9 @@ pub use terrain::{PropertyValue, Terrain};
 pub use timer::{Cooldown, TimerId, seconds};
 pub use weather::{FIRST_LIGHTNING_ID, Weather};
 pub use xo_pack::{MAX_PACK_BYTES, Pack};
-pub use xo_protocol::{Enchantment, GameMode, ItemStack, Skin};
+pub use xo_protocol::{
+    BASE_WALK_SPEED, Enchantment, GameMode, HudElement, ItemStack, ShakeKind, Skin,
+};
 pub use xo_world::WorldError;
 pub use zone::Zone;
 pub use zones::{Breaking, ZoneRules, Zones};

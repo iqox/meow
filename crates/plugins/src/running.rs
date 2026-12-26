@@ -20,6 +20,7 @@ use crate::plugin::{Compiled, Loaded, PluginError};
 use crate::sandbox::{Sandbox, Server};
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
+use crate::traces::Traces;
 
 pub const MAX_FAILURES: u32 = 3;
 const MAX_LATER_ORDERS: usize = 1_024;
@@ -47,8 +48,7 @@ pub(crate) struct RunningPlugin {
     failures: u32,
     later: Vec<Order>,
     pub(crate) ledger: Ledger,
-    gone_bots: Vec<PlayerId>,
-    gone_displays: Vec<u64>,
+    gone: Traces,
     crowd: BTreeMap<PlayerId, Seen>,
     item_names: Arc<BTreeMap<i32, String>>,
     pub(crate) last_block: BTreeMap<PlayerId, [i32; 3]>,
@@ -164,8 +164,7 @@ impl RunningPlugin {
             failures: 0,
             later: Vec::new(),
             ledger: Ledger::new(),
-            gone_bots: Vec::new(),
-            gone_displays: Vec::new(),
+            gone: Traces::default(),
             crowd: BTreeMap::new(),
             item_names: Arc::default(),
             last_block: BTreeMap::new(),
@@ -220,39 +219,16 @@ impl RunningPlugin {
         Verdict::Deny(TURNED_OFF.to_owned())
     }
 
-    fn remove_gone_bots(&mut self, level: &mut Control<'_, Shelf>) {
-        for id in std::mem::take(&mut self.gone_bots) {
-            level.remove_puppet(id);
-        }
-    }
-
-    pub(crate) fn remove_bots(&mut self, level: &mut Control<'_, Shelf>) {
-        self.remove_gone_bots(level);
-        for id in std::mem::take(&mut self.ledger.bots) {
-            level.remove_puppet(id);
-        }
-    }
-
-    fn remove_gone_displays(&mut self, level: &mut Control<'_, Shelf>) {
-        for id in std::mem::take(&mut self.gone_displays) {
-            level.remove_display(id);
-        }
-    }
-
-    pub(crate) fn remove_displays(&mut self, level: &mut Control<'_, Shelf>) {
-        self.remove_gone_displays(level);
-        for id in std::mem::take(&mut self.ledger.displays) {
-            level.remove_display(id);
-        }
+    pub(crate) fn erase_traces(&mut self, level: &mut Control<'_, Shelf>) {
+        self.gone.erase(level);
+        self.ledger.traces.erase(level);
     }
 
     fn fail(&mut self, error: &PluginError) {
         self.failures += 1;
         self.sandbox = None;
         self.later.clear();
-        self.gone_bots.extend(std::mem::take(&mut self.ledger.bots));
-        self.gone_displays
-            .extend(std::mem::take(&mut self.ledger.displays));
+        self.gone.take_from(&mut self.ledger.traces);
         self.ledger.clear_state();
         self.last_block.clear();
         self.must_start = true;
@@ -272,8 +248,7 @@ impl RunningPlugin {
         export: &str,
         happening: &Happening,
     ) -> Verdict {
-        self.remove_gone_bots(level);
-        self.remove_gone_displays(level);
+        self.gone.erase(level);
         self.start_if_needed(level);
         let mut ledger = std::mem::replace(&mut self.ledger, Ledger::new());
         let code = Arc::clone(&self.code);
@@ -287,17 +262,11 @@ impl RunningPlugin {
         let failures = self.failures;
         let verdict = self.call(export, happening, &mut acting);
         if self.failures != failures {
-            for id in std::mem::take(&mut ledger.bots) {
-                level.remove_puppet(id);
-            }
-            for id in std::mem::take(&mut ledger.displays) {
-                level.remove_display(id);
-            }
+            ledger.traces.erase(level);
             ledger.clear_state();
         }
         self.ledger = ledger;
-        self.remove_gone_bots(level);
-        self.remove_gone_displays(level);
+        self.gone.erase(level);
         self.time = level.time();
         if self.failures == failures && !matches!(happening, Happening::Menu { button: None, .. }) {
             self.drain_closed_menus(level);
@@ -522,6 +491,7 @@ impl RunningPlugin {
             arguments.push(match argument {
                 Argument::Integer(number) => Value::Integer(*number),
                 Argument::Decimal(number) => Value::Decimal(*number),
+                Argument::Choice(chosen) => Value::Bool(*chosen == "true"),
                 Argument::Word(text) => Value::Text(text.clone()),
                 Argument::Player(wanted) => match target(level, caller, wanted) {
                     Some(id) => Value::Player(id),
@@ -550,16 +520,14 @@ impl RunningPlugin {
     }
 
     pub(crate) fn ticked(&mut self, level: &mut Control<'_, Shelf>) {
-        self.remove_gone_bots(level);
-        self.remove_gone_displays(level);
+        self.gone.erase(level);
         self.ledger.blocks_left = MAX_FILLED_BLOCKS;
         self.ledger.projectiles_left = MAX_THROWN_PROJECTILES;
         self.ledger.explosions_left = MAX_EXPLOSIONS;
         self.ledger.particles_left = MAX_PARTICLES;
         if let Some(Err(error)) = self.sandbox.as_mut().map(Sandbox::rest) {
             self.fail(&error);
-            self.remove_gone_bots(level);
-            self.remove_gone_displays(level);
+            self.gone.erase(level);
         }
         self.start_if_needed(level);
         for order in std::mem::take(&mut self.later) {

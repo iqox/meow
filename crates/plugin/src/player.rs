@@ -4,6 +4,7 @@ use crate::bot::Steering;
 use crate::combat::{Armour, Effect, Projectile};
 use crate::item::{Item, SlotItem};
 use crate::menu::{self, Menu};
+use crate::screen::{BossBar, Fade, HudElement, MAX_HUD_ELEMENTS, ShakeKind};
 use crate::show::{GameMode, MAX_SIDEBAR_LINES, Title};
 use crate::wire::{ask, order};
 use crate::world::Position;
@@ -242,5 +243,160 @@ impl Player {
 
     pub fn pause_hunger(self, is_paused: bool) {
         order(Order::PauseHunger(self.0, is_paused));
+    }
+
+    pub fn show_boss_bar(self, bar: &BossBar) {
+        order(Order::ShowBossBar(self.0, bar.wire()));
+    }
+
+    pub fn hide_boss_bar(self) {
+        order(Order::HideBossBar(self.0));
+    }
+
+    pub fn show_toast(self, title: impl Into<String>, text: impl Into<String>) {
+        order(Order::ShowToast(self.0, title.into(), text.into()));
+    }
+
+    pub fn show_popup(self, text: impl Into<String>) {
+        order(Order::ShowPopup(self.0, text.into()));
+    }
+
+    pub fn show_tip(self, text: impl Into<String>) {
+        order(Order::ShowTip(self.0, text.into()));
+    }
+
+    pub fn clear_title(self) {
+        order(Order::ClearTitle(self.0));
+    }
+
+    pub fn stop_sound(self, name: impl Into<String>) {
+        order(Order::StopSound(self.0, name.into()));
+    }
+
+    pub fn stop_all_sounds(self) {
+        order(Order::StopAllSounds(self.0));
+    }
+
+    pub fn shake_camera(self, kind: ShakeKind, intensity: impl Into<f64>, ticks: u32) {
+        order(Order::ShakeCamera(
+            self.0,
+            kind,
+            intensity.into() as f32,
+            ticks,
+        ));
+    }
+
+    pub fn hide_hud(self, elements: &[HudElement]) {
+        let elements = elements
+            .iter()
+            .copied()
+            .take(MAX_HUD_ELEMENTS + 1)
+            .collect();
+        order(Order::HideHud(self.0, elements));
+    }
+
+    pub fn show_hud(self) {
+        order(Order::ShowHud(self.0));
+    }
+
+    pub fn fade(self, fade: Fade) {
+        order(Order::Fade(self.0, fade.wire()));
+    }
+
+    pub fn freeze(self) {
+        order(Order::Freeze(self.0));
+    }
+
+    pub fn unfreeze(self) {
+        order(Order::Unfreeze(self.0));
+    }
+
+    pub fn allow_flight(self, is_allowed: bool) {
+        order(Order::AllowFlight(self.0, is_allowed));
+    }
+
+    pub fn set_walk_speed(self, speed: impl Into<f64>) {
+        order(Order::SetWalkSpeed(self.0, speed.into() as f32));
+    }
+
+    pub fn set_fly_speed(self, speed: impl Into<f64>) {
+        order(Order::SetFlySpeed(self.0, speed.into() as f32));
+    }
+
+    pub fn lift(self, velocity: [f32; 3]) {
+        order(Order::Lift(self.0, velocity));
+    }
+
+    pub fn set_respawn(self, place: impl Into<Position>) {
+        let Position { x, y, z } = place.into();
+        order(Order::SetRespawn(self.0, [x, y, z]));
+    }
+
+    pub fn transfer(self, address: impl Into<String>, port: u16) {
+        order(Order::Transfer(self.0, address.into(), port));
+    }
+
+    pub fn kick(self, reason: impl Into<String>) {
+        order(Order::Kick(self.0, reason.into()));
+    }
+
+    pub fn kill(self) {
+        order(Order::Kill(self.0));
+    }
+
+    pub fn set_name_tag(self, text: impl Into<String>) {
+        order(Order::SetNameTag(self.0, text.into()));
+    }
+
+    pub fn clear_name_tag(self) {
+        order(Order::ClearNameTag(self.0));
+    }
+
+    pub fn set_list_name(self, name: impl Into<String>) {
+        order(Order::SetListName(self.0, name.into()));
+    }
+
+    pub fn clear_list_name(self) {
+        order(Order::ClearListName(self.0));
+    }
+
+    pub fn hide_from(self, other: Self) {
+        order(Order::HideFrom(self.0, other.0));
+    }
+
+    pub fn show_to(self, other: Self) {
+        order(Order::ShowTo(self.0, other.0));
+    }
+
+    pub fn set_max_health(self, max: impl Into<f64>) {
+        order(Order::SetMaxHealth(self.0, max.into() as f32));
+    }
+
+    pub fn set_experience(self, level: u16, progress: impl Into<f64>) {
+        order(Order::SetExperience(self.0, level, progress.into() as f32));
+    }
+
+    pub fn set_burning(self, is_burning: bool) {
+        order(Order::SetBurning(self.0, is_burning));
+    }
+
+    pub fn ignite(self, ticks: u32) {
+        order(Order::Ignite(self.0, ticks));
+    }
+
+    pub fn extinguish(self) {
+        order(Order::Extinguish(self.0));
+    }
+
+    pub fn remove_effect(self, effect: Effect) {
+        order(Order::RemoveEffect(self.0, effect.name().to_owned()));
+    }
+
+    pub fn set_offhand(self, item: impl SlotItem) {
+        order(Order::SetOffhand(self.0, item.into_slot()));
+    }
+
+    pub fn damage_held(self, amount: u32) {
+        order(Order::DamageHeld(self.0, amount));
     }
 }

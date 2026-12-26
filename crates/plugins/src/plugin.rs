@@ -283,6 +283,10 @@ fn build(name: &str, blueprint: Blueprint) -> Command {
         Kind::Decimal => ParameterKind::Decimal,
         Kind::Player => ParameterKind::Player,
         Kind::Word => ParameterKind::Word,
+        Kind::Bool => ParameterKind::Choice {
+            name: "Boolean",
+            values: &["true", "false"],
+        },
     };
     let parameters = blueprint.parameters.into_iter().map(|parameter| Parameter {
         name: lasting(&parameter.name),

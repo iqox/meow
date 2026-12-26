@@ -23,9 +23,9 @@ pub(crate) fn show(
     {
         return None;
     }
-    if ledger.displays.len() >= MAX_PLUGIN_DISPLAYS {
-        ledger.displays.retain(|id| level.has_display(*id));
-        if ledger.displays.len() >= MAX_PLUGIN_DISPLAYS {
+    if ledger.traces.displays.len() >= MAX_PLUGIN_DISPLAYS {
+        ledger.traces.displays.retain(|id| level.has_display(*id));
+        if ledger.traces.displays.len() >= MAX_PLUGIN_DISPLAYS {
             return None;
         }
     }
@@ -62,12 +62,12 @@ pub(crate) fn show(
         display = display.only_for(viewer);
     }
     let id = level.show_display(display)?;
-    ledger.displays.insert(id);
+    ledger.traces.displays.insert(id);
     Some(id)
 }
 
 pub(crate) fn set_text(level: &mut Control<'_, Shelf>, ledger: &Ledger, id: u64, text: String) {
-    if ledger.displays.contains(&id) && text.len() <= MAX_DISPLAY_TEXT_BYTES {
+    if ledger.traces.displays.contains(&id) && text.len() <= MAX_DISPLAY_TEXT_BYTES {
         level.change_text(id, text);
     }
 }
@@ -78,13 +78,13 @@ pub(crate) fn move_to(
     id: u64,
     position: [f32; 3],
 ) {
-    if ledger.displays.contains(&id) && is_valid_world_pos(position) {
+    if ledger.traces.displays.contains(&id) && is_valid_world_pos(position) {
         level.move_display(id, position);
     }
 }
 
 pub(crate) fn remove(level: &mut Control<'_, Shelf>, ledger: &mut Ledger, id: u64) {
-    if ledger.displays.remove(&id) {
+    if ledger.traces.displays.remove(&id) {
         level.remove_display(id);
     }
 }

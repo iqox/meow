@@ -10,6 +10,7 @@ use crate::bots::CachedSkin;
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
+use crate::traces::Traces;
 
 pub(crate) const MAX_TEXT_BYTES: usize = 4_096;
 pub(crate) const MAX_SCREEN_TEXT_BYTES: usize = 256;
@@ -40,8 +41,7 @@ pub(crate) struct Ledger {
     pub(crate) departing: Option<(PlayerId, Owner)>,
     pub(crate) waiting_data: usize,
     pub(crate) failed_data: Vec<u32>,
-    pub(crate) bots: BTreeSet<PlayerId>,
-    pub(crate) displays: BTreeSet<u64>,
+    pub(crate) traces: Traces,
     pub(crate) last_skin: Option<CachedSkin>,
 }
 
@@ -60,8 +60,7 @@ impl Ledger {
             departing: None,
             waiting_data: 0,
             failed_data: Vec::new(),
-            bots: BTreeSet::new(),
-            displays: BTreeSet::new(),
+            traces: Traces::default(),
             last_skin: None,
         }
     }

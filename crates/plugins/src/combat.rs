@@ -12,7 +12,7 @@ use crate::shelf::Shelf;
 
 pub(crate) const MAX_THROWN_PROJECTILES: u32 = 64;
 pub(crate) const MAX_EXPLOSIONS: u32 = 8;
-const MAX_PUSH: f32 = 10.0;
+pub(crate) const MAX_PUSH: f32 = 10.0;
 const MAX_COMBAT_DELAY: u32 = 72_000;
 const MAX_REACH: f32 = 128.0;
 const MAX_SAFE_FALL: f32 = 4_096.0;

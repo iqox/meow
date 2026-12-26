@@ -13,6 +13,7 @@ use crate::check::{
 use crate::combat;
 use crate::displays;
 use crate::menu;
+use crate::players;
 use crate::saved;
 use crate::scene;
 use crate::shelf::Shelf;
@@ -267,6 +268,7 @@ pub(crate) fn obey(
             scene::show_particle(level, ledger, plugin, name, position);
         }
         Order::Explosion(data) => combat::explosion(level, ledger, plugin, data),
+        other => players::obey(level, ledger, plugin, other),
     }
 }
 

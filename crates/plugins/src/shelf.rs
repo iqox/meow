@@ -132,8 +132,7 @@ impl Shelf {
             self.plugins.push(running);
         }
         for mut removed in old {
-            removed.remove_bots(level);
-            removed.remove_displays(level);
+            removed.erase_traces(level);
         }
     }
 }
@@ -202,7 +201,7 @@ impl Module for Shelf {
 
     fn stopping(&mut self, level: &mut Control<'_, Self>) {
         for plugin in &mut self.plugins {
-            plugin.remove_displays(level);
+            plugin.erase_traces(level);
         }
     }
 

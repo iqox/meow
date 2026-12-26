@@ -10,6 +10,7 @@ mod displays;
 mod events;
 mod menu;
 mod options;
+mod players;
 mod plugin;
 mod running;
 mod sandbox;
@@ -17,6 +18,7 @@ mod saved;
 mod scene;
 mod setup;
 mod shelf;
+mod traces;
 
 pub use options::{
     MAX_OPTION_COMMENT_BYTES, MAX_OPTION_NAME_BYTES, MAX_OPTION_TEXT_BYTES, MAX_OPTIONS,

@@ -194,6 +194,17 @@ impl Argument for f32 {
     }
 }
 
+impl Argument for bool {
+    const KIND: Kind = Kind::Bool;
+
+    fn read(value: Option<Value>) -> Option<Self> {
+        match value? {
+            Value::Bool(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
 impl Argument for Player {
     const KIND: Kind = Kind::Player;
 

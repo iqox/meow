@@ -315,6 +315,66 @@ pub struct ExplosionData {
     pub deals_damage: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum BarColour {
+    Pink,
+    Blue,
+    Red,
+    Green,
+    Yellow,
+    #[default]
+    Purple,
+    RebeccaPurple,
+    White,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum BarStyle {
+    #[default]
+    Solid,
+    SixParts,
+    TenParts,
+    TwelveParts,
+    TwentyParts,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BossBarData {
+    pub title: String,
+    pub progress: f32,
+    pub colour: BarColour,
+    pub style: BarStyle,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum ShakeKind {
+    Positional,
+    Rotational,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+pub enum HudElement {
+    PaperDoll,
+    Armour,
+    ToolTips,
+    TouchControls,
+    Crosshair,
+    HotBar,
+    Health,
+    ExperienceBar,
+    Food,
+    AirBubbles,
+    HorseHealth,
+    Effects,
+    ItemText,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FadeData {
+    pub colour: [u8; 3],
+    pub times: [u32; 3],
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum Event {
     Start,
@@ -408,6 +468,7 @@ pub enum Value {
     Decimal(f32),
     Player(PlayerNumber),
     Text(String),
+    Bool(bool),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -416,6 +477,7 @@ pub enum Kind {
     Decimal,
     Player,
     Word,
+    Bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -520,6 +582,42 @@ pub enum Order {
     SetTime(i64),
     ShowParticle(String, [f32; 3]),
     Explosion(ExplosionData),
+    ShowBossBar(PlayerNumber, BossBarData),
+    HideBossBar(PlayerNumber),
+    ShowToast(PlayerNumber, String, String),
+    ShowPopup(PlayerNumber, String),
+    ShowTip(PlayerNumber, String),
+    ClearTitle(PlayerNumber),
+    StopSound(PlayerNumber, String),
+    StopAllSounds(PlayerNumber),
+    ShakeCamera(PlayerNumber, ShakeKind, f32, u32),
+    HideHud(PlayerNumber, Vec<HudElement>),
+    ShowHud(PlayerNumber),
+    Fade(PlayerNumber, FadeData),
+    Freeze(PlayerNumber),
+    Unfreeze(PlayerNumber),
+    AllowFlight(PlayerNumber, bool),
+    SetWalkSpeed(PlayerNumber, f32),
+    SetFlySpeed(PlayerNumber, f32),
+    Lift(PlayerNumber, [f32; 3]),
+    SetRespawn(PlayerNumber, [f32; 3]),
+    Transfer(PlayerNumber, String, u16),
+    Kick(PlayerNumber, String),
+    Kill(PlayerNumber),
+    SetNameTag(PlayerNumber, String),
+    ClearNameTag(PlayerNumber),
+    SetListName(PlayerNumber, String),
+    ClearListName(PlayerNumber),
+    HideFrom(PlayerNumber, PlayerNumber),
+    ShowTo(PlayerNumber, PlayerNumber),
+    SetMaxHealth(PlayerNumber, f32),
+    SetExperience(PlayerNumber, u16, f32),
+    SetBurning(PlayerNumber, bool),
+    Ignite(PlayerNumber, u32),
+    Extinguish(PlayerNumber),
+    RemoveEffect(PlayerNumber, String),
+    SetOffhand(PlayerNumber, Option<ItemData>),
+    DamageHeld(PlayerNumber, u32),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

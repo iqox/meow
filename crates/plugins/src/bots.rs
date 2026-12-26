@@ -44,7 +44,7 @@ pub(crate) fn spawn(
         puppet = puppet.at(position);
     }
     let id = level.add_puppet(puppet).ok()?;
-    ledger.bots.insert(id);
+    ledger.traces.bots.insert(id);
     Some(id)
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn steer(
     id: PlayerId,
     steering: ContractSteering,
 ) {
-    if !ledger.bots.contains(&id) {
+    if !ledger.traces.bots.contains(&id) {
         return;
     }
     let numbers = [
@@ -81,13 +81,13 @@ pub(crate) fn steer(
 }
 
 pub(crate) fn swing(level: &mut Control<'_, Shelf>, ledger: &Ledger, id: PlayerId) {
-    if ledger.bots.contains(&id) {
+    if ledger.traces.bots.contains(&id) {
         level.click(id);
     }
 }
 
 pub(crate) fn remove(level: &mut Control<'_, Shelf>, ledger: &mut Ledger, id: PlayerId) {
-    if ledger.bots.remove(&id) {
+    if ledger.traces.bots.remove(&id) {
         level.remove_puppet(id);
     }
 }

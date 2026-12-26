@@ -133,6 +133,7 @@ and completes them for the player. The function `go_home` is the command `/go-ho
 |---|---|
 | `u8`, `u16`, `u32`, `i32` | a whole number that fits |
 | `f32` | a number |
+| `bool` | `true` or `false` |
 | `Player` | the name of a player |
 | `String` | a word |
 | `Option<..>` | any of these, or nothing |
@@ -145,11 +146,22 @@ operator)]` keeps the command for operators.
 
 - `player.title("Go!")` shows a title on screen. For a subtitle or custom times,
   build `Title::new("Go!").subtitle("Last one wins").times(0, 20, 5)` and call
-  `player.show_title(&title)`.
-- `player.action_bar("3 left")` shows text above the hotbar.
+  `player.show_title(&title)`. `player.clear_title()` clears it.
+- `player.action_bar("3 left")` shows text above the hotbar,
+  `player.show_toast("Title", "Text")` shows a toast, `player.show_popup("Text")`
+  shows a popup, and `player.show_tip("Text")` shows a tip.
 - `player.sidebar("Spleef", ["Players: 3", "Time: 20"])` shows up to 15 lines on
   the side of the screen, and `player.hide_sidebar()` removes it.
-- `player.sound("random.click")` plays a sound to the player.
+- `player.show_boss_bar(&BossBar::new("Storm").progress(0.5).colour(BarColour::Red).style(BarStyle::TenParts))`
+  shows a boss bar, and `player.hide_boss_bar()` removes it.
+- `player.sound("random.click")` plays a sound to the player,
+  `player.stop_sound("random.click")` stops one, and `player.stop_all_sounds()`
+  stops all sounds.
+- `player.hide_hud(&[HudElement::Health, HudElement::Food])` hides HUD parts,
+  and `player.show_hud()` brings them back.
+- `player.fade(Fade::black().times(10, 20, 10))` fades the screen, and
+  `player.shake_camera(ShakeKind::Positional, 0.5, seconds(2))` shakes the
+  camera.
 - `player.show_menu(menu)` shows a menu with up to 64 buttons. Each button runs
   a function of yours, which takes the player and, if it wants, what the plugin
   remembers:
@@ -179,18 +191,39 @@ operator)]` keeps the command for operators.
   empties the inventory, and `player.held_item()` returns `Option<Item>` with
   `name()` and `is("diamond_shovel")`.
 - `player.set_armour(Armour::Head, "iron_helmet")` equips `Armour::{Head,
-  Chest, Legs, Feet}` (or clears with `None`).
+  Chest, Legs, Feet}` (or clears with `None`), `player.set_offhand("shield")`
+  equips or clears the offhand, and `player.damage_held(1)` wears the held item.
 - `player.count_item("arrow")` counts matching items, `player.take_item("arrow",
   1)` takes them and returns `bool`, and `player.cool_down("ender_pearl",
   seconds(3))` / `player.is_cooling_down("ender_pearl")` manage cooldowns.
 - `player.add_effect(Effect::Regeneration, 2, seconds(5))` adds an `Effect`,
+  `player.remove_effect(Effect::Regeneration)` removes one effect,
   `player.clear_effects()` removes all effects, `player.set_food(19)` sets
   food up to 20, and `player.pause_hunger(true)` pauses hunger for that player.
-- `player.hurt(4.0)` deals normal damage, `player.push([x, y, z])` pushes the
-  player, `player.throw(Projectile::arrow(), 1.5)` throws a `Projectile` (up
-  to 64 per tick), `player.set_score(5)` sets the score,
-  `player.look_direction()` returns `Option<[f32; 3]>`, and `player.rotation()`
-  returns pitch and yaw as `Option<[f32; 2]>`.
+- `player.hurt(4.0)` deals normal damage, `player.kill()` kills the player,
+  `player.set_max_health(40.0)` changes maximum health,
+  `player.set_experience(5, 0.5)` sets the experience level and bar, and
+  `player.ignite(seconds(5))`, `player.set_burning(true)`, and
+  `player.extinguish()` control fire.
+- `player.push([x, y, z])` pushes the player, `player.lift([x, y, z])` pushes
+  without fall damage from that height, `player.freeze()` / `player.unfreeze()`
+  hold or release the player, `player.allow_flight(true)` allows flying, and
+  `player.set_walk_speed(0.2)` / `player.set_fly_speed(0.1)` change movement
+  speeds.
+- `player.set_respawn(position)` sets the respawn point,
+  `player.transfer("example.com", 19132)` sends the player to another server,
+  and `player.kick("reason")` disconnects them.
+- `player.set_name_tag("text")` / `player.clear_name_tag()`,
+  `player.set_list_name("text")` / `player.clear_list_name()`, and
+  `player.hide_from(other)` / `player.show_to(other)` change how the player is
+  seen.
+- `player.throw(Projectile::arrow(), 1.5)` throws a `Projectile` (up to 64 per
+  tick), `player.set_score(5)` sets the score, `player.look_direction()` returns
+  `Option<[f32; 3]>`, and `player.rotation()` returns pitch and yaw as
+  `Option<[f32; 2]>`.
+- Players that a plugin froze, slowed down, hid, or left with a boss bar or a
+  hidden HUD go back to normal when that plugin stops, restarts, or is removed on
+  reload.
 
 ## Blocks, positions and worlds
 

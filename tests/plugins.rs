@@ -9,11 +9,14 @@ use xo_player::{
 };
 use xo_plugins::{Plugin, PluginError, Plugins};
 use xo_protocol::{
-    ACTOR_EVENT_HURT, ANIMATE_CRITICAL_HIT, ANIMATE_SWING_ARM, BELOW_NAME_SLOT,
-    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, GamePacket,
-    METADATA_ALWAYS_SHOW_NAME, METADATA_NAME, METADATA_SCALE, METADATA_VARIANT, MetadataValue,
-    PLAYER_LIST_SLOT, ScoreChange, SetTitle, Skin, WORLD_EVENT_START_RAIN,
-    WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN, WORLD_EVENT_STOP_THUNDER,
+    ABILITY_MAY_FLY, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE, ANIMATE_CRITICAL_HIT,
+    ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT, BLOCK_ACTION_PREDICT_DESTROY,
+    BlockAction, BossChange, CameraShake, EffectChange, Enchantment, GameMode, GamePacket,
+    HudElement as ProtocolHudElement, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS, METADATA_NAME,
+    METADATA_SCALE, METADATA_VARIANT, MetadataValue, PLAYER_LIST_SLOT, PlayerList, ScoreChange,
+    SetTitle, ShakeKind as ProtocolShakeKind, Skin, StopSound, Text, ToastRequest, Transfer,
+    WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
+    WORLD_EVENT_STOP_THUNDER,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -4577,5 +4580,710 @@ fn reload_and_failure_remove_a_plugins_displays() {
     assert!(packets.iter().any(|packet| matches!(
         packet,
         GamePacket::AddActor(actor) if actor.runtime_id == FIRST_DISPLAY_ID + 1
+    )));
+}
+
+const PLAYER_CONTROLS_PLUGIN: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SavedPlayer {
+    remembered: Option<Player>,
+}
+
+#[event]
+fn join(player: Player, state: &mut SavedPlayer) {
+    if player.name() == "Ana" {
+        state.remembered = Some(player);
+    }
+}
+
+#[command("Shows interface elements")]
+fn ui_show(player: Player) {
+    let bar = BossBar::new("Storm")
+        .progress(0.5)
+        .colour(BarColour::Red)
+        .style(BarStyle::TenParts);
+    player.show_boss_bar(&bar);
+    player.show_toast("News", "Ready");
+    player.show_popup("Pop");
+    player.show_tip("Tip");
+    player.title("Hi");
+    player.clear_title();
+    player.sound("random.click");
+    player.stop_sound("random.click");
+    player.stop_all_sounds();
+    player.shake_camera(ShakeKind::Positional, 1.5, 40);
+    player.hide_hud(&[HudElement::Health, HudElement::Food]);
+    player.fade(Fade::to([10, 20, 30]).times(10, 20, 30));
+}
+
+#[command("Hides interface elements")]
+fn ui_hide(player: Player) {
+    player.hide_boss_bar();
+    player.show_hud();
+}
+
+#[command("Applies movement controls")]
+fn move_setup(player: Player, allow: bool) {
+    player.allow_flight(allow);
+    player.set_walk_speed(0.3);
+    player.set_fly_speed(0.2);
+}
+
+#[command("Freezes or unfreezes a player")]
+fn hold_player(player: Player, frozen: bool) {
+    if frozen {
+        player.freeze();
+    } else {
+        player.unfreeze();
+    }
+}
+
+#[command("Lifts a player")]
+fn lift_up(player: Player) {
+    player.lift([0.0, 1.2, 0.0]);
+}
+
+#[command("Sets respawn, transfers, kicks, or kills")]
+fn fate(player: Player, action: String) {
+    match action.as_str() {
+        "respawn" => player.set_respawn([12.5, 64.0, -8.5]),
+        "kill" => player.kill(),
+        "transfer" => player.transfer("play.example.com", 19132),
+        "kick" => player.kick("bye"),
+        _ => {}
+    }
+}
+
+#[command("Updates player state")]
+fn set_state(player: Player, other: Player) {
+    player.set_name_tag("Tag");
+    player.set_list_name("Listed");
+    player.hide_from(other);
+    player.set_max_health(30.0);
+    player.set_experience(7, 0.5);
+    player.set_burning(true);
+    player.add_effect(Effect::Speed, 2, 200);
+    player.remove_effect(Effect::Speed);
+    player.set_offhand(Item::new("shield"));
+    player.damage_held(5);
+}
+
+#[command("Clears player state")]
+fn clear_state(player: Player, other: Player) {
+    player.clear_name_tag();
+    player.clear_list_name();
+    player.show_to(other);
+    player.set_burning(false);
+    player.set_offhand(None);
+}
+
+#[command("Ignites or extinguishes a player")]
+fn fire_state(player: Player, lit: bool) {
+    if lit {
+        player.ignite(40);
+    } else {
+        player.extinguish();
+    }
+}
+
+#[command("Tries bad numbers and texts")]
+fn bad_controls(player: Player, other: Player) {
+    player.show_boss_bar(&BossBar::new("NaN").progress(f32::NAN));
+    player.show_boss_bar(&BossBar::new("Big").progress(2.0));
+    player.show_boss_bar(&BossBar::new("Neg").progress(-0.5));
+    player.show_boss_bar(&BossBar::new("x".repeat(300)));
+    player.show_toast("x".repeat(300), "ok");
+    player.show_toast("ok", "x".repeat(300));
+    player.show_popup("x".repeat(300));
+    player.show_tip("x".repeat(300));
+    player.stop_sound("bad sound");
+    player.stop_sound("");
+    player.shake_camera(ShakeKind::Positional, f32::NAN, 20);
+    player.shake_camera(ShakeKind::Positional, 0.0, 20);
+    player.shake_camera(ShakeKind::Positional, 10.0, 20);
+    player.shake_camera(ShakeKind::Positional, 1.0, 0);
+    player.shake_camera(ShakeKind::Positional, 1.0, 20_000);
+    player.hide_hud(&[]);
+    player.fade(Fade::black().times(300, 0, 0));
+    player.set_walk_speed(f32::NAN);
+    player.set_walk_speed(-0.1);
+    player.set_walk_speed(50.0);
+    player.set_fly_speed(f32::INFINITY);
+    player.set_fly_speed(-0.1);
+    player.set_fly_speed(50.0);
+    player.lift([f32::NAN, 1.0, 0.0]);
+    player.lift([20.0, 0.0, 0.0]);
+    player.set_respawn([f32::NAN, 64.0, 0.0]);
+    player.set_respawn([0.0, 5000.0, 0.0]);
+    player.transfer("", 19132);
+    player.transfer("bad host", 19132);
+    player.transfer("play.example.com", 0);
+    player.kick("x".repeat(5_000));
+    player.set_name_tag("x".repeat(300));
+    player.set_list_name("x".repeat(300));
+    player.hide_from(player);
+    player.set_max_health(f32::NAN);
+    player.set_max_health(0.0);
+    player.set_max_health(5000.0);
+    player.set_experience(30_000, 0.5);
+    player.set_experience(5, f32::NAN);
+    player.set_experience(5, 1.5);
+    player.set_experience(5, -0.1);
+    player.ignite(0);
+    player.damage_held(0);
+    player.damage_held(50_000);
+    let _ = other;
+}
+
+#[command("Uses all player calls on the remembered player")]
+fn poke_remembered(state: &mut SavedPlayer, other: Player) {
+    let Some(target) = state.remembered else {
+        return;
+    };
+    target.show_boss_bar(&BossBar::new("Gone"));
+    target.hide_boss_bar();
+    target.show_toast("A", "B");
+    target.show_popup("A");
+    target.show_tip("A");
+    target.clear_title();
+    target.stop_sound("random.click");
+    target.stop_all_sounds();
+    target.shake_camera(ShakeKind::Rotational, 1.0, 20);
+    target.hide_hud(&[HudElement::Health]);
+    target.show_hud();
+    target.fade(Fade::black());
+    target.freeze();
+    target.unfreeze();
+    target.allow_flight(true);
+    target.set_walk_speed(0.2);
+    target.set_fly_speed(0.2);
+    target.lift([0.0, 1.0, 0.0]);
+    target.set_respawn([1.0, 64.0, 1.0]);
+    target.transfer("play.example.com", 19132);
+    target.kick("bye");
+    target.kill();
+    target.set_name_tag("Gone");
+    target.clear_name_tag();
+    target.set_list_name("Gone");
+    target.clear_list_name();
+    target.hide_from(other);
+    target.show_to(other);
+    target.set_max_health(24.0);
+    target.set_experience(3, 0.5);
+    target.set_burning(true);
+    target.ignite(20);
+    target.extinguish();
+    target.remove_effect(Effect::Speed);
+    target.set_offhand("shield");
+    target.damage_held(1);
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "defer_controls" {
+        player.freeze();
+        player.set_max_health(26.0);
+        player.hide_hud(&[HudElement::Crosshair]);
+        return deny("deferred");
+    }
+    allow()
+}
+"#;
+
+const TRAP_OWNER: &str = r#"use xo::*;
+
+#[command("Traps Ana from Ben")]
+fn trap(player: Player, other: Player) {
+    player.freeze();
+    player.set_walk_speed(0.0);
+    player.show_boss_bar(&BossBar::new("Trapped"));
+    player.hide_hud(&[HudElement::Health, HudElement::Food]);
+    player.hide_from(other);
+}
+
+#[command("Crashes the plugin")]
+fn crash_trap() {
+    core::arch::wasm32::unreachable();
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    if message == "crash_judge" {
+        core::arch::wasm32::unreachable();
+    }
+    allow()
+}
+"#;
+
+const TRAP_OTHER: &str = r#"use xo::*;
+
+#[command("Traps Cleo from Dan")]
+fn other_trap(player: Player, other: Player) {
+    player.freeze();
+    player.hide_hud(&[HudElement::HotBar]);
+    player.hide_from(other);
+}
+"#;
+
+fn player_controls_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        build(
+            &written("player_controls_plugin", PLAYER_CONTROLS_PLUGIN),
+            "player_controls_plugin",
+        )
+    })
+}
+
+fn trap_owner() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("trap_owner", TRAP_OWNER), "trap_owner"))
+}
+
+fn trap_other() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("trap_other", TRAP_OTHER), "trap_other"))
+}
+
+#[test]
+fn player_interface_movement_and_state_controls_work() {
+    let mut server = server(
+        GameMode::Survival,
+        [plugin("controls", player_controls_plugin())],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    let cleo = server.join("Cleo");
+    let dan = server.join("Dan");
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+    server.packets(cleo);
+
+    assert!(server.run(ana, "/ui-show").is_empty());
+    let packets = server.packets(ana);
+    assert!(server.player(ana).unwrap().boss_bar().is_some());
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::BossEvent(boss)
+            if boss.change == BossChange::Show
+                && boss.title == "Storm"
+                && boss.progress == 0.5
+                && boss.colour == 2
+                && boss.overlay == 2
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::ToastRequest(toast)
+            if toast == &ToastRequest {
+                title: "News".to_owned(),
+                message: "Ready".to_owned(),
+            }
+    )));
+    assert!(
+        packets
+            .iter()
+            .any(|packet| *packet == GamePacket::Text(Text::Popup("Pop".to_owned())))
+    );
+    assert!(
+        packets
+            .iter()
+            .any(|packet| *packet == GamePacket::Text(Text::Tip("Tip".to_owned())))
+    );
+    assert!(
+        packets
+            .iter()
+            .any(|packet| *packet == GamePacket::SetTitle(SetTitle::Clear))
+    );
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::StopSound(StopSound::Named(name)) if name == "random.click"
+    )));
+    assert!(
+        packets
+            .iter()
+            .any(|packet| *packet == GamePacket::StopSound(StopSound::All))
+    );
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraShake(CameraShake::Add {
+            intensity,
+            seconds,
+            kind: ProtocolShakeKind::Positional,
+        }) if (*intensity - 1.5).abs() < 0.01 && (*seconds - 2.0).abs() < 0.01
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud)
+            if !hud.is_shown
+                && hud.elements == [ProtocolHudElement::Health, ProtocolHudElement::Food]
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(instruction)
+            if instruction.fade.is_some_and(|fade| fade.times == Some([0.5, 1.0, 1.5]))
+    )));
+
+    assert!(server.run(ana, "/ui-hide").is_empty());
+    let packets = server.packets(ana);
+    assert!(server.player(ana).unwrap().boss_bar().is_none());
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::BossEvent(boss) if boss.change == BossChange::Hide
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud) if hud.is_shown
+    )));
+
+    assert!(server.run(ana, "/move-setup true").is_empty());
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::UpdateAbilities(abilities)
+            if abilities.layers.first().is_some_and(|layer| {
+                (layer.values & ABILITY_MAY_FLY) != 0 && (layer.fly_speed - 0.2).abs() < 0.001
+            })
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::UpdateAttributes(update)
+            if update.attributes.iter().any(|attribute| {
+                attribute.name == ATTRIBUTE_MOVEMENT && (attribute.value - 0.3).abs() < 0.001
+            })
+    )));
+    assert!(server.run(ana, "/move-setup false").is_empty());
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::UpdateAbilities(abilities)
+            if abilities.layers.first().is_some_and(|layer| (layer.values & ABILITY_MAY_FLY) == 0)
+    )));
+
+    assert!(server.run(ana, "/hold-player true").is_empty());
+    assert!(server.player(ana).unwrap().is_frozen());
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data)
+            if matches!(
+                data.metadata.0.get(&METADATA_FLAGS),
+                Some(MetadataValue::Long(flags)) if (flags & (1_i64 << ACTOR_FLAG_IMMOBILE)) != 0
+            )
+    )));
+    server.walk_to(ana, [5.5, 64.0, 0.5]);
+    server.tick();
+    assert_eq!(server.player(ana).unwrap().position(), SPAWN);
+
+    assert!(server.run(ana, "/hold-player false").is_empty());
+    assert!(!server.player(ana).unwrap().is_frozen());
+    server.walk_to(ana, [3.5, 64.0, 0.5]);
+    server.tick();
+    assert_eq!(server.player(ana).unwrap().position(), [3.5, 64.0, 0.5]);
+    server.walk_to(ana, SPAWN);
+    server.tick();
+
+    server.packets(ana);
+    assert!(server.run(ana, "/lift-up").is_empty());
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorMotion(motion) if motion.velocity == [0.0, 1.2, 0.0]
+    )));
+    server.fall(ana, 10.0);
+    server.tick();
+    assert_eq!(server.player(ana).unwrap().health(), 20.0);
+
+    assert!(server.hold(ana, "diamond_sword", 1));
+    server.packets(ben);
+    server.packets(ana);
+    assert!(server.run(ana, "/set-state Ben").is_empty());
+    server.tick();
+    let session = server.player(ana).unwrap();
+    assert_eq!(session.max_health(), 30.0);
+    assert_eq!(session.experience().level, 7);
+    assert!((session.experience().progress - 0.5).abs() < 0.001);
+    assert!(session.pose().burning);
+    assert!(session.effect(Effect::Speed).is_none());
+    assert_eq!(
+        server
+            .level()
+            .item_name(&session.inventory().offhand().stack),
+        Some("minecraft:shield")
+    );
+    assert_eq!(session.inventory().held().unwrap().damage(), 5);
+    assert!(!server.level().sees(ben, ana));
+    let ana_packets = server.packets(ana);
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::MobEffect(effect) if effect.change == EffectChange::Removed
+    )));
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlayerList(PlayerList::Add(entries))
+            if entries.iter().any(|entry| entry.name == "Listed")
+    )));
+    let ben_packets = server.packets(ben);
+    assert!(ben_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data)
+            if data.metadata.0.get(&METADATA_NAME)
+                == Some(&MetadataValue::String("Tag".to_owned()))
+    )));
+    assert!(
+        ben_packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::RemoveActor(_)))
+    );
+
+    assert!(server.run(ana, "/clear-state Ben").is_empty());
+    server.tick();
+    let session = server.player(ana).unwrap();
+    assert!(!session.pose().burning);
+    assert_eq!(session.inventory().offhand().stack.count, 0);
+    assert!(server.level().sees(ben, ana));
+    let ben_packets = server.packets(ben);
+    assert!(ben_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddPlayer(shown)
+            if shown.metadata.0.get(&METADATA_NAME)
+                == Some(&MetadataValue::String("Ana".to_owned()))
+    )));
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlayerList(PlayerList::Add(entries))
+            if entries.iter().any(|entry| entry.name == "Ana")
+    )));
+
+    server.ticks(60);
+    assert!(server.run(ana, "/fire-state true").is_empty());
+    assert!(server.player(ana).unwrap().pose().burning);
+    assert!(server.run(ana, "/fire-state false").is_empty());
+    assert!(!server.player(ana).unwrap().pose().burning);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/fate respawn").is_empty());
+    assert!(server.run(ana, "/fate kill").is_empty());
+    assert!(!server.player(ana).unwrap().is_alive());
+    server.respawn(ana);
+    server.tick();
+    assert!(server.player(ana).unwrap().is_alive());
+    assert_eq!(server.player(ana).unwrap().position(), [12.5, 64.0, -8.5]);
+
+    server.packets(cleo);
+    assert!(server.run(cleo, "/fate transfer").is_empty());
+    assert!(server.packets(cleo).iter().any(|packet| {
+        *packet
+            == GamePacket::Transfer(Transfer {
+                address: "play.example.com".to_owned(),
+                port: 19132,
+            })
+    }));
+
+    assert!(server.run(dan, "/fate kick").is_empty());
+    assert!(server.player(dan).is_none());
+    assert_eq!(server.kicked(dan).unwrap().message, "bye");
+
+    server.leave(ana);
+    server.ticks(100);
+    server.packets(ben);
+    assert!(server.run(ben, "/poke-remembered").is_empty());
+    server.tick();
+    assert!(server.player(ana).is_none());
+    assert!(server.packets(ben).is_empty());
+}
+
+#[test]
+fn bad_player_control_inputs_and_judged_deferral_are_enforced() {
+    let mut server = server(
+        GameMode::Survival,
+        [plugin("controls", player_controls_plugin())],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    assert!(server.hold(ana, "diamond_sword", 1));
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+
+    assert!(server.run(ana, "/bad-controls Ben").is_empty());
+    server.tick();
+    let session = server.player(ana).unwrap();
+    assert!(session.boss_bar().is_none());
+    assert!(!session.is_frozen());
+    assert_eq!(session.max_health(), 20.0);
+    assert_eq!(session.experience().level, 0);
+    assert_eq!(session.inventory().held().unwrap().damage(), 0);
+    assert!(server.level().sees(ben, ana));
+    assert!(server.packets(ana).is_empty());
+    assert!(server.packets(ben).is_empty());
+
+    server.messages(ana);
+    server.say(ana, "defer_controls");
+    assert_eq!(server.messages(ana), ["deferred"]);
+    assert!(!server.player(ana).unwrap().is_frozen());
+    assert_eq!(server.player(ana).unwrap().max_health(), 20.0);
+    assert!(server.packets(ana).is_empty());
+
+    server.tick();
+    assert!(server.player(ana).unwrap().is_frozen());
+    assert_eq!(server.player(ana).unwrap().max_health(), 26.0);
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud)
+            if !hud.is_shown && hud.elements == [ProtocolHudElement::Crosshair]
+    )));
+
+    let untrusted = handmade(
+        r#"(data (i32.const 64) "\00\3a\01\0e\06\06\06\06\06\06\06\06\06\06\06\06\06\06")
+        (data (i32.const 96) "\00\54\01\ff\ff\ff\ff\0f")
+        (data (i32.const 128) "\00\44\01\08bad host\50")
+        (data (i32.const 160) "\00\3c\01\00\00\00\ac\02\00\00")
+        (func (export "xo1:event:chat")
+            (call $send (i32.const 64) (i32.const 18))
+            (call $send (i32.const 96) (i32.const 8))
+            (call $send (i32.const 128) (i32.const 13))
+            (call $send (i32.const 160) (i32.const 10)))"#,
+    );
+    let mut wired = server_from_plugins([plugin("untrusted", &untrusted)]);
+    let cleo = wired.join("Cleo");
+    assert!(wired.hold(cleo, "diamond_sword", 1));
+    wired.tick();
+    wired.packets(cleo);
+    wired.say(cleo, "test");
+    wired.tick();
+    assert_eq!(
+        wired
+            .player(cleo)
+            .unwrap()
+            .inventory()
+            .held()
+            .unwrap()
+            .damage(),
+        0
+    );
+    let seen = wired.packets(cleo);
+    assert!(
+        seen.iter()
+            .all(|packet| matches!(packet, GamePacket::Text(_)))
+    );
+}
+
+fn server_from_plugins(plugins: impl IntoIterator<Item = Plugin>) -> TestServer {
+    server(GameMode::Survival, plugins)
+}
+
+static TRAP_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_trap_folder(plugins: Vec<Plugin>) {
+    *TRAP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct TrapFolder;
+
+impl Module for TrapFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = TRAP_FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
+    change_trap_folder(vec![
+        plugin("trapper", trap_owner()),
+        plugin("other", trap_other()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| TrapFolder));
+    let mut server = match TestServer::with_modules(GameMode::Survival, &modules) {
+        Ok(server) => server,
+        Err(err) => unreachable!("{err}"),
+    };
+    server.start();
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    let cleo = server.join("Cleo");
+    let dan = server.join("Dan");
+    server.tick();
+
+    assert!(server.run(ana, "/trap Ben").is_empty());
+    assert!(server.run(cleo, "/other-trap Dan").is_empty());
+    server.tick();
+    assert!(server.player(ana).unwrap().is_frozen());
+    assert!(server.player(cleo).unwrap().is_frozen());
+    assert!(!server.level().sees(ben, ana));
+    assert!(!server.level().sees(dan, cleo));
+
+    server.packets(ana);
+    server.packets(ben);
+    server.packets(cleo);
+    server.packets(dan);
+    change_trap_folder(vec![plugin("other", trap_other())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+
+    assert!(!server.player(ana).unwrap().is_frozen());
+    assert!(server.player(ana).unwrap().boss_bar().is_none());
+    assert!(server.level().sees(ben, ana));
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud) if hud.is_shown
+    )));
+    assert!(server.player(cleo).unwrap().is_frozen());
+    assert!(!server.level().sees(dan, cleo));
+    assert!(
+        !server
+            .packets(cleo)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::SetHud(hud) if hud.is_shown))
+    );
+
+    let mut replaced_other = trap_other().to_vec();
+    replaced_other.extend_from_slice(&[0, 3, 2, b'v', b'2']);
+    change_trap_folder(vec![plugin("other", &replaced_other)]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    assert!(!server.player(cleo).unwrap().is_frozen());
+    assert!(server.level().sees(dan, cleo));
+    assert!(server.packets(cleo).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud) if hud.is_shown
+    )));
+
+    let mut crash_server = server_from_plugins([plugin("trapper", trap_owner())]);
+    let ana = crash_server.join("Ana");
+    let ben = crash_server.join("Ben");
+    crash_server.tick();
+
+    assert!(crash_server.run(ana, "/trap Ben").is_empty());
+    crash_server.tick();
+    assert!(crash_server.player(ana).unwrap().is_frozen());
+    assert!(!crash_server.level().sees(ben, ana));
+    crash_server.packets(ana);
+    assert_eq!(crash_server.run(ana, "/crash-trap").len(), 1);
+    crash_server.tick();
+    assert!(!crash_server.player(ana).unwrap().is_frozen());
+    assert!(crash_server.level().sees(ben, ana));
+    assert!(crash_server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud) if hud.is_shown
+    )));
+
+    assert!(crash_server.run(ana, "/trap Ben").is_empty());
+    crash_server.tick();
+    assert!(crash_server.player(ana).unwrap().is_frozen());
+    assert!(!crash_server.level().sees(ben, ana));
+    crash_server.packets(ana);
+    crash_server.say(ana, "crash_judge");
+    crash_server.tick();
+    assert!(!crash_server.player(ana).unwrap().is_frozen());
+    assert!(crash_server.level().sees(ben, ana));
+    assert!(crash_server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetHud(hud) if hud.is_shown
     )));
 }

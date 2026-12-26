@@ -12,6 +12,7 @@ mod options;
 mod player;
 mod saved;
 mod scene;
+mod screen;
 mod show;
 mod state;
 mod timer;
@@ -29,6 +30,7 @@ pub use menu::Menu;
 pub use player::{Player, players};
 pub use saved::{Pending, Place, SERVER, Saved, Server, ranked, saved};
 pub use scene::{Explosion, Weather, set_time, set_weather, show_particle, time};
+pub use screen::{BarColour, BarStyle, BossBar, Fade, HudElement, ShakeKind};
 pub use show::{GameMode, Title};
 pub use timer::{Timer, after, every, minutes, seconds};
 pub use world::{
