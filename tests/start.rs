@@ -56,8 +56,11 @@ fn files_of_the_first_version_are_renamed() {
 #[test]
 fn a_world_that_the_settings_name_stays_in_its_place() {
     for file in ["world.redb", "worlds/other.redb"] {
-        let settings = format!("[server]\nxbox_auth = false\n[world]\nfile = \"{file}\"\n");
-        let (folder, _) = start_with_old_files("kept", &settings);
+        let settings = format!(
+            "[server]\nxbox_auth = false\n[world]\nfile = \"{file}\"\ngenerator = \"none\"\n"
+        );
+        let (folder, told) = start_with_old_files("kept", &settings);
+        assert!(told.contains(&format!("cannot open {file}")), "{told}");
         let kept = std::fs::read_to_string(folder.join("world.redb"));
         assert_eq!(kept.unwrap(), "not a world", "{file}");
         let _ = std::fs::remove_dir_all(&folder);
