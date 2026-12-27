@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "xo-contract"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "postcard",
  "serde",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "xo-plugin"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "xo-contract",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "xo-plugin-macros"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",

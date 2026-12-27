@@ -1,15 +1,28 @@
 The server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs without Rust.
 
+**New**
+
+- The settings file is now `config.toml`. The server renames yours the first time it starts.
+- Each plugin keeps everything in its own folder, `plugin_data/<plugin>/`: its options in `config.toml`, and what it saves, such as coins, in files you can read. `data.redb` is converted the first time and kept as `data.redb.old`.
+- `Config`: plugins can read and write their own `.toml`, `.json`, and `.yml` files. See the guide of plugins.
+- `add_effect` has one more value, `true` or `false`, to show the particles of the effect or not.
+
 **Fixed**
 
-- In some worlds brought from Minecraft, a thing that was already deleted could come back. If you use worlds from the game, please update.
-- A world whose files have no numbers left is refused with a clear message, and its files stay as they are.
-- When a plugin stops or is removed, the camera scenes, sidebars, boss bars, and names of the other plugins stay.
-- Blocks that a plugin fills far away are no longer lost when another plugin releases the same zone.
-- The guide explains `listen_address`, the address where the server listens.
+- Players keep the walking speed set by a plugin when another plugin stops.
+- When a plugin closes its chest menu, it no longer closes the one of another plugin.
+- Packets lost just when the sequence numbers start again are asked for again.
+- Liquids with nowhere to go cost less work.
+- When a backup fails, the server waits longer before each new try, up to about an hour.
 
-To update, replace the program and keep your files. If you come from v0.0.2 or older, make a copy of your server first: v0.1.0 changed worlds from `.redb` files to Minecraft folders, and the server converts yours the first time it starts.
+**Before you update**
 
-Plugins made for v0.0.1 still work. Opening a world of xo in the game is not tested yet.
+Type `backup now`, stop the server, and replace the program. To go back to an older version, use that backup: older versions do not read the new files.
+
+What plugins save now reaches the disk about a second later, so a power cut can lose the last second. `stop` and `backup now` save everything.
+
+Compiled plugins still work. To compile again one that uses `add_effect`, add `true` at the end.
+
+If you come from v0.0.2 or older, your worlds are also converted from `.redb` files to Minecraft folders. Opening a world of xo in the game is not tested yet.
 
 Check your download with `SHA256SUMS`. License: MIT.
