@@ -3,15 +3,17 @@ use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
 use xo_player::{
-    CHUNKS_PER_TICK, ChunkView, Containers, DroppedItems, INTERFACE_SLOTS, INVENTORY_SLOTS,
-    MAX_CHUNKS_PER_TICK, MAX_MOVE_DISTANCE, PlayOutcome, PlaySession, PlaySettings,
-    PlayerInventory, Pose, WINDOW_ARMOUR, WINDOW_INTERFACE, WINDOW_INVENTORY, WINDOW_OFFHAND,
+    CHUNKS_PER_TICK, ChunkView, Combat, Containers, Control, DroppedItems, INTERFACE_SLOTS,
+    INVENTORY_SLOTS, MAX_CHUNKS_PER_TICK, MAX_MOVE_DISTANCE, Module, PlayOutcome, PlaySession,
+    PlaySettings, PlayerId, PlayerInventory, Pose, WINDOW_ARMOUR, WINDOW_INTERFACE,
+    WINDOW_INVENTORY, WINDOW_OFFHAND,
 };
 use xo_protocol::{
     ABILITY_BUILD, ABILITY_FLYING, ABILITY_INVULNERABLE, ABILITY_MAY_FLY, ACTOR_FLAG_BREATHING,
     ACTOR_FLAG_CLIMB, ACTOR_FLAG_HAS_GRAVITY, BLOCK_ACTION_START_BREAK, BlockAction, BlockPalette,
-    ContainerClose, ContainerSlots, CreativeContent, CreativeItem, EquipmentSlot, EquipmentSlots,
-    GameMode, GamePacket, HeldItem, INPUT_MISSED_SWING, INPUT_START_CRAWLING, INPUT_START_FLYING,
+    CONTAINER_ARMOUR, CONTAINER_COMBINED_HOTBAR_AND_INVENTORY, ContainerClose, ContainerSlots,
+    CreativeContent, CreativeItem, Enchantment, EquipmentSlot, EquipmentSlots, GameMode,
+    GamePacket, HeldItem, INPUT_MISSED_SWING, INPUT_START_CRAWLING, INPUT_START_FLYING,
     INPUT_START_GLIDING, INPUT_START_SNEAKING, INPUT_START_SPRINTING, INPUT_START_SWIMMING,
     INPUT_STOP_CRAWLING, INPUT_STOP_FLYING, INPUT_STOP_GLIDING, INPUT_STOP_SNEAKING,
     INPUT_STOP_SPRINTING, INPUT_STOP_SWIMMING, Interact, InventoryContent, InventoryTransaction,
@@ -19,6 +21,7 @@ use xo_protocol::{
     MobEquipment, PlayerAuthInput, RequestChunkRadius, SlotInfo, SlotRef, SpawnCatalog,
     StackAction, StackOutcome, StackRequest, UPDATE_BLOCK_NETWORK, USE_ITEM_CLICK_AIR, UseItem,
 };
+use xo_testing::TestServer;
 use xo_world::World;
 
 const STONE: i32 = -2_144_268_767;
@@ -1680,4 +1683,407 @@ fn endless_stack_requests_are_refused_until_time_passes() {
     };
     assert_eq!(accepted(200), 128);
     assert_eq!(accepted(200), 8);
+}
+
+struct BoundKit {
+    bound_armour: Option<(&'static str, i32)>,
+    bound_slot: Option<&'static str>,
+    spare_helmet: Option<&'static str>,
+    sword: bool,
+}
+
+impl Module for BoundKit {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        level.set_combat(Combat::default());
+    }
+
+    fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
+        let bound_armour = self.bound_armour.and_then(|(name, damage)| {
+            Some(
+                level
+                    .item(name, 1)?
+                    .with_damage(damage)
+                    .enchanted(Enchantment::Binding, 1),
+            )
+        });
+        let bound_slot = self
+            .bound_slot
+            .and_then(|name| Some(level.item(name, 1)?.enchanted(Enchantment::Binding, 1)));
+        let spare = self.spare_helmet.and_then(|name| level.item(name, 1));
+        let sword = self.sword.then(|| level.item("diamond_sword", 1)).flatten();
+        if let Some(mut player) = level.player(id) {
+            if player
+                .profile()
+                .is_some_and(|profile| profile.name == "Ana")
+            {
+                player.set_armour(0, bound_armour);
+                if let Some(bound_slot) = bound_slot {
+                    player.set_item(0, Some(bound_slot));
+                    player.set_item(1, spare);
+                } else {
+                    player.set_item(0, spare);
+                }
+            } else {
+                player.set_item(0, sword);
+            }
+        }
+    }
+}
+
+struct Unwearer;
+
+impl Module for Unwearer {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        for id in level.players() {
+            if let Some(mut player) = level.player(id) {
+                player.set_armour(0, None);
+            }
+        }
+    }
+}
+
+fn bound_server(mode: GameMode, kit: BoundKit) -> (TestServer, PlayerId) {
+    let mut server = TestServer::new(mode).unwrap();
+    server.level_mut().install(kit).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+    server.packets(ana);
+    (server, ana)
+}
+
+fn armour_slot_ref(server: &TestServer, id: PlayerId, piece: u8) -> SlotRef {
+    let stack_id = server.player(id).unwrap().inventory().armour()[usize::from(piece)].stack_id;
+    SlotRef {
+        container: CONTAINER_ARMOUR,
+        dynamic_id: None,
+        slot: piece,
+        stack_id,
+    }
+}
+
+#[test]
+fn curse_of_binding_can_be_put_on_but_not_taken_off_outside_creative() {
+    for mode in [GameMode::Survival, GameMode::Adventure] {
+        let (mut server, ana) = bound_server(
+            mode,
+            BoundKit {
+                bound_armour: None,
+                bound_slot: Some("diamond_helmet"),
+                spare_helmet: Some("iron_helmet"),
+                sword: false,
+            },
+        );
+        let diamond_id = server.level().item("diamond_helmet", 1).unwrap().network_id;
+        let iron_id = server.level().item("iron_helmet", 1).unwrap().network_id;
+        assert!(server.move_items(
+            ana,
+            vec![StackAction::Place {
+                count: 1,
+                source: server.inventory_slot(ana, 0),
+                destination: armour_slot_ref(&server, ana, 0),
+            }],
+        ));
+        assert_eq!(
+            server.player(ana).unwrap().inventory().armour()[0]
+                .stack
+                .network_id,
+            diamond_id
+        );
+
+        let armour = armour_slot_ref(&server, ana, 0);
+        let refused = [
+            vec![StackAction::Take {
+                count: 1,
+                source: armour,
+                destination: server.cursor_slot(ana),
+            }],
+            vec![StackAction::Place {
+                count: 1,
+                source: armour,
+                destination: server.inventory_slot(ana, 2),
+            }],
+            vec![StackAction::Take {
+                count: 1,
+                source: armour,
+                destination: SlotRef {
+                    container: CONTAINER_COMBINED_HOTBAR_AND_INVENTORY,
+                    dynamic_id: None,
+                    slot: 10,
+                    stack_id: 0,
+                },
+            }],
+            vec![StackAction::Swap {
+                source: armour,
+                destination: server.inventory_slot(ana, 2),
+            }],
+            vec![StackAction::Swap {
+                source: server.inventory_slot(ana, 1),
+                destination: armour,
+            }],
+            vec![StackAction::Drop {
+                count: 1,
+                source: armour,
+            }],
+        ];
+        for actions in refused {
+            server.packets(ana);
+            assert!(!server.move_items(ana, actions.clone()), "{actions:?}");
+            assert_eq!(
+                server.player(ana).unwrap().inventory().armour()[0]
+                    .stack
+                    .network_id,
+                diamond_id
+            );
+            assert_eq!(
+                server
+                    .player(ana)
+                    .unwrap()
+                    .inventory()
+                    .slot(1)
+                    .unwrap()
+                    .network_id,
+                iron_id
+            );
+            assert_eq!(server.level().dropped_items().iter().count(), 0);
+            server.tick();
+            let sent = server.packets(ana);
+            let windows: Vec<u32> = sent
+                .iter()
+                .filter_map(|packet| match packet {
+                    GamePacket::InventoryContent(content) => Some(content.window),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                windows,
+                [
+                    WINDOW_INVENTORY,
+                    WINDOW_ARMOUR,
+                    WINDOW_ARMOUR,
+                    WINDOW_INTERFACE,
+                    WINDOW_OFFHAND,
+                ]
+            );
+        }
+
+        server.select(ana, 1);
+        server.packets(ana);
+        server.click_air(ana);
+        let sent = server.packets(ana);
+        assert_eq!(
+            server.player(ana).unwrap().inventory().armour()[0]
+                .stack
+                .network_id,
+            diamond_id
+        );
+        assert_eq!(
+            server
+                .player(ana)
+                .unwrap()
+                .inventory()
+                .slot(1)
+                .unwrap()
+                .network_id,
+            iron_id
+        );
+        let corrected: Vec<u32> = sent
+            .iter()
+            .filter_map(|packet| match packet {
+                GamePacket::InventoryContent(content) => Some(content.window),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(corrected, [WINDOW_INVENTORY, WINDOW_ARMOUR, WINDOW_ARMOUR]);
+    }
+}
+
+#[test]
+fn bound_armour_can_be_swapped_onto_unbound_or_taken_off_in_creative() {
+    let (mut server, ana) = bound_server(
+        GameMode::Survival,
+        BoundKit {
+            bound_armour: None,
+            bound_slot: Some("diamond_helmet"),
+            spare_helmet: Some("iron_helmet"),
+            sword: false,
+        },
+    );
+    let diamond_id = server.level().item("diamond_helmet", 1).unwrap().network_id;
+    let iron_id = server.level().item("iron_helmet", 1).unwrap().network_id;
+
+    server.select(ana, 1);
+    server.click_air(ana);
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        iron_id
+    );
+    assert!(server.move_items(
+        ana,
+        vec![StackAction::Swap {
+            source: server.inventory_slot(ana, 0),
+            destination: armour_slot_ref(&server, ana, 0),
+        }],
+    ));
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        diamond_id
+    );
+    assert_eq!(
+        server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .slot(0)
+            .unwrap()
+            .network_id,
+        iron_id
+    );
+
+    server.console("gamemode creative Ana");
+    server.tick();
+    assert!(server.move_items(
+        ana,
+        vec![StackAction::Swap {
+            source: armour_slot_ref(&server, ana, 0),
+            destination: server.inventory_slot(ana, 0),
+        }],
+    ));
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        iron_id
+    );
+    server.select(ana, 0);
+    server.click_air(ana);
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        diamond_id
+    );
+    server.ticks(10);
+    server.click_air(ana);
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        iron_id
+    );
+    assert!(server.move_items(
+        ana,
+        vec![StackAction::Swap {
+            source: server.inventory_slot(ana, 0),
+            destination: armour_slot_ref(&server, ana, 0),
+        }],
+    ));
+    assert!(server.move_items(
+        ana,
+        vec![StackAction::Take {
+            count: 1,
+            source: armour_slot_ref(&server, ana, 0),
+            destination: server.inventory_slot(ana, 2),
+        }],
+    ));
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        0
+    );
+}
+
+#[test]
+fn bound_armour_still_drops_on_death_breaks_by_wear_and_leaves_for_modules_and_commands() {
+    let (mut server, ana) = bound_server(
+        GameMode::Survival,
+        BoundKit {
+            bound_armour: Some(("diamond_helmet", 0)),
+            bound_slot: None,
+            spare_helmet: None,
+            sword: false,
+        },
+    );
+    let diamond_id = server.level().item("diamond_helmet", 1).unwrap().network_id;
+    server.console("kill Ana");
+    server.tick();
+    assert!(!server.player(ana).unwrap().is_alive());
+    assert!(
+        server
+            .level()
+            .dropped_items()
+            .iter()
+            .any(|(_, dropped)| dropped.stack().network_id == diamond_id)
+    );
+    server.respawn(ana);
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        0
+    );
+
+    let (mut server, ana) = bound_server(
+        GameMode::Survival,
+        BoundKit {
+            bound_armour: Some(("leather_helmet", 54)),
+            bound_slot: None,
+            spare_helmet: None,
+            sword: true,
+        },
+    );
+    let luis = server.join("Luis");
+    server.walk_to(luis, [2.5, 64.0, 0.5]);
+    server.ticks(3);
+    server.attack(luis, ana);
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        0
+    );
+
+    let (mut server, ana) = bound_server(
+        GameMode::Survival,
+        BoundKit {
+            bound_armour: Some(("diamond_helmet", 0)),
+            bound_slot: None,
+            spare_helmet: None,
+            sword: false,
+        },
+    );
+    server.console("clear Ana");
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        0
+    );
+
+    let (mut server, ana) = bound_server(
+        GameMode::Survival,
+        BoundKit {
+            bound_armour: Some(("diamond_helmet", 0)),
+            bound_slot: None,
+            spare_helmet: None,
+            sword: false,
+        },
+    );
+    server.level_mut().install(Unwearer).unwrap();
+    server.start();
+    assert_eq!(
+        server.player(ana).unwrap().inventory().armour()[0]
+            .stack
+            .network_id,
+        0
+    );
 }

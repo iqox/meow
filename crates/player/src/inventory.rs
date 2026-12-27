@@ -5,9 +5,9 @@ use xo_protocol::{
     CONTAINER_ARMOUR, CONTAINER_BARREL, CONTAINER_COMBINED_HOTBAR_AND_INVENTORY,
     CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR, CONTAINER_HOTBAR, CONTAINER_INVENTORY,
     CONTAINER_LEVEL_ENTITY, CONTAINER_OFFHAND, CONTAINER_SHULKER_BOX, ContainerSlots,
-    CreativeContent, DEFAULT_MAX_STACK_SIZE, EquipmentSlot, EquipmentSlots, GameMode, ItemDrop,
-    ItemInstance, ItemStack, ItemStackSizes, SlotInfo, SlotRef, SpawnCatalog, StackAction,
-    StackOutcome, StackRequest, StackResponse,
+    CreativeContent, DEFAULT_MAX_STACK_SIZE, Enchantment, EquipmentSlot, EquipmentSlots, GameMode,
+    ItemDrop, ItemInstance, ItemStack, ItemStackSizes, SlotInfo, SlotRef, SpawnCatalog,
+    StackAction, StackOutcome, StackRequest, StackResponse,
 };
 
 use crate::furnace::RESULT_SLOT;
@@ -355,6 +355,9 @@ impl PlayerInventory {
             return false;
         };
         let contents = &mut self.contents;
+        if self.game_mode != GameMode::Creative && has_binding(&contents.armour[index]) {
+            return false;
+        }
         std::mem::swap(
             &mut contents.slots[usize::from(self.held_slot)],
             &mut contents.armour[index],
@@ -988,7 +991,7 @@ impl Transaction<'_> {
     fn transfer(&mut self, count: u8, source: SlotRef, destination: SlotRef) -> Option<()> {
         let from = self.locate(source)?;
         let to = self.locate(destination)?;
-        if count == 0 || from == to || to == Location::Created {
+        if count == 0 || from == to || to == Location::Created || self.is_bound(from) {
             return None;
         }
         let moved = self.get(from).clone()?;
@@ -1035,7 +1038,11 @@ impl Transaction<'_> {
     fn swap(&mut self, source: SlotRef, destination: SlotRef) -> Option<()> {
         let from = self.locate(source)?;
         let to = self.locate(destination)?;
-        if from == Location::Created || to == Location::Created {
+        if from == Location::Created
+            || to == Location::Created
+            || self.is_bound(from)
+            || self.is_bound(to)
+        {
             return None;
         }
         let mut first = self.get(from).clone();
@@ -1062,6 +1069,9 @@ impl Transaction<'_> {
 
     fn remove(&mut self, count: u8, source: SlotRef) -> Option<ItemStack> {
         let from = self.locate(source)?;
+        if self.is_bound(from) {
+            return None;
+        }
         let slot = self.get(from).clone()?;
         if count == 0
             || slot.item.count < u16::from(count)
@@ -1076,6 +1086,12 @@ impl Transaction<'_> {
         *self.get_mut(from) = shrink(slot, count);
         self.touch(source, from);
         Some(removed)
+    }
+
+    fn is_bound(&self, location: Location) -> bool {
+        !self.creative_mode
+            && matches!(location, Location::Armour(_))
+            && has_binding(self.get(location))
     }
 
     fn is_too_many(&self, from: Location, item: &ItemStack, count: u8) -> bool {
@@ -1249,6 +1265,11 @@ fn instance(slot: &Option<Slot>) -> ItemInstance {
 fn shrink(mut slot: Slot, count: u8) -> Option<Slot> {
     slot.item.count = slot.item.count.saturating_sub(u16::from(count));
     (slot.item.count > 0).then_some(slot)
+}
+
+fn has_binding(slot: &Option<Slot>) -> bool {
+    slot.as_ref()
+        .is_some_and(|slot| slot.item.enchantment_level(Enchantment::Binding) > 0)
 }
 
 pub(crate) fn same_item(left: &ItemStack, right: &ItemStack) -> bool {
