@@ -14,9 +14,7 @@ All of them can use [plugins](plugins.md).
 
 ## Download
 
-Published versions appear on the [releases page](https://github.com/iqox/xo/releases). If the page is empty, there is no version yet: build from source.
-
-1. Download the file for your computer: `windows-x64.zip`, `linux-x64.tar.gz`, or `linux-arm64.tar.gz`.
+1. Open the [latest version](https://github.com/iqox/xo/releases/latest) and download the file for your computer: `windows-x64.zip`, `linux-x64.tar.gz`, or `linux-arm64.tar.gz`.
 2. Unpack it.
 3. On Windows, run `xo.exe`. On Linux, open a terminal in the folder and type `./xo`.
 

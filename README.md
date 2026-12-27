@@ -87,7 +87,9 @@ Short pages in simple English:
 
 ## Getting Started
 
-You need [Git](https://git-scm.com) and [Rust](https://rustup.rs) 1.100 or newer, with a C compiler: the Visual Studio C++ Build Tools on Windows, or `gcc` or `clang` on Linux.
+The easiest way is to download the [latest version](https://github.com/iqox/xo/releases/latest) for Windows or Linux, unpack it, and run `xo`. Nothing else is needed.
+
+To build it from source, you need [Git](https://git-scm.com) and [Rust](https://rustup.rs) 1.100 or newer, with a C compiler: the Visual Studio C++ Build Tools on Windows, or `gcc` or `clang` on Linux.
 
 ```sh
 git clone https://github.com/iqox/xo
