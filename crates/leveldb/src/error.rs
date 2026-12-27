@@ -16,7 +16,7 @@ pub enum LevelDbError {
     Locked,
     #[error("a previous write failed and the database must be reopened")]
     WriteFailed,
-    #[error("a merge ran out of file numbers")]
+    #[error("there are no file numbers left")]
     NoFileNumbers,
     #[error("a merge of tables stopped before its end")]
     MergeStopped,

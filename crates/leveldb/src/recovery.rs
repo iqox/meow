@@ -18,6 +18,7 @@ const MAX_LOG_FILE_BYTES: u64 = (MAX_BATCH_BYTES + 32 * 1024 * 1024) as u64;
 const CURRENT_NAME: &str = "CURRENT";
 const LOCK_NAME: &str = "LOCK";
 const MANIFEST_PREFIX: &str = "MANIFEST-";
+const HIGHEST_FILE_NUMBER: u64 = u64::MAX / 2;
 
 pub(crate) struct OpenedState {
     pub(crate) lock: File,
@@ -115,6 +116,9 @@ fn recover_existing(
     }
     let mut version = Version::from_loaded(folder, loaded, &manifest_name)?;
     version.next_file = version.next_file.max(max_seen_num.saturating_add(1));
+    if version.next_file > HIGHEST_FILE_NUMBER {
+        return Err(LevelDbError::NoFileNumbers);
+    }
     let replayed = replay_logs(folder, &logs_to_replay, &mut version.last_sequence)?;
     let mut cache = ReadCache::new(cache_bytes);
     if !replayed.is_empty() {

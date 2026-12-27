@@ -1010,6 +1010,63 @@ fn a_key_that_two_tables_of_a_level_share_keeps_its_latest_value() {
     }
 }
 
+#[test]
+fn a_deleted_key_stays_deleted_when_only_one_of_its_tables_is_merged() {
+    let folder = Folder::new("shared-deletion");
+    let inner = |key: &[u8], sequence: u64, kind: u64| {
+        [key, &(sequence << 8 | kind).to_le_bytes()].concat()
+    };
+    let add = |level: u64, number: u64, size: u64, first: Vec<u8>, last: Vec<u8>| {
+        let numbers = [7, level, number, size].map(var).concat();
+        [numbers, prefixed(&first), prefixed(&last)].concat()
+    };
+    folder.manifest(&[
+        add(
+            1,
+            4,
+            11 * 1024 * 1024,
+            inner(b"b", 9, PUT),
+            inner(b"c", 8, PUT),
+        ),
+        add(2, 5, 1_000, inner(b"a", 1, PUT), inner(b"m", 5, DELETE)),
+        add(2, 6, 1_000, inner(b"m", 3, PUT), inner(b"z", 1, PUT)),
+    ]);
+    folder.write(
+        "000004.ldb",
+        &table(4, &[&[("b", 9, PUT, "new"), ("c", 8, PUT, "new")]]),
+    );
+    folder.write(
+        "000005.ldb",
+        &table(4, &[&[("a", 1, PUT, "first"), ("m", 5, DELETE, "")]]),
+    );
+    folder.write(
+        "000006.ldb",
+        &table(4, &[&[("m", 3, PUT, "old"), ("z", 1, PUT, "last")]]),
+    );
+    for _ in 0..3 {
+        let mut database = Database::open(&folder.0, 64 * 1024).unwrap();
+        assert_eq!(database.get(b"m").unwrap(), None);
+        database.write(&[(b"b".to_vec(), None)]).unwrap();
+        drop(database);
+        let database = Database::open(&folder.0, 64 * 1024).unwrap();
+        assert_eq!(database.get(b"m").unwrap(), None);
+        assert_eq!(database.get(b"z").unwrap(), Some(b"last".to_vec()));
+    }
+}
+
+#[test]
+fn a_world_without_file_numbers_left_is_refused_and_not_touched() {
+    let folder = Folder::new("last-number");
+    folder.manifest(&[[var(3), var(u64::MAX)].concat()]);
+    let before = std::fs::read_dir(&folder.0).unwrap().count();
+    assert!(matches!(
+        Database::open(&folder.0, 64 * 1024),
+        Err(LevelDbError::NoFileNumbers)
+    ));
+    let after = std::fs::read_dir(&folder.0).unwrap().count();
+    assert!(after <= before + 1);
+}
+
 fn take_var(bytes: &mut &[u8]) -> u64 {
     let length = bytes.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
     let (number, rest) = bytes.split_at(length);

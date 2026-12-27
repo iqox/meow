@@ -240,20 +240,16 @@ impl Version {
                 .iter()
                 .position(|table| pointer.is_none_or(|pointer| table.largest > *pointer))
                 .unwrap_or(0);
-            let low = tables_sharing_a_key(tables, picked);
+            let low = with_shared_keys(tables, picked..picked + 1);
             let largest = low.last()?.largest.clone();
             (low, Some((level, largest)))
         };
         let min_user = low.iter().map(|t| t.smallest.user_key.as_slice()).min()?;
         let max_user = low.iter().map(|t| t.largest.user_key.as_slice()).max()?;
-        let high = self.levels[level + 1]
-            .iter()
-            .filter(|t| {
-                t.largest.user_key.as_slice() >= min_user
-                    && t.smallest.user_key.as_slice() <= max_user
-            })
-            .cloned()
-            .collect();
+        let below = &self.levels[level + 1];
+        let first = below.partition_point(|t| t.largest.user_key.as_slice() < min_user);
+        let end = below.partition_point(|t| t.smallest.user_key.as_slice() <= max_user);
+        let high = with_shared_keys(below, first..end);
         Some(CompactionPlan {
             level,
             low,
@@ -294,20 +290,22 @@ impl Version {
     }
 }
 
-fn tables_sharing_a_key(tables: &[Arc<TableEntry>], picked: usize) -> Vec<Arc<TableEntry>> {
+fn with_shared_keys(tables: &[Arc<TableEntry>], picked: Range<usize>) -> Vec<Arc<TableEntry>> {
+    if picked.is_empty() {
+        return Vec::new();
+    }
     let share = |pair: &[Arc<TableEntry>]| match pair {
         [left, right] => left.largest.user_key == right.smallest.user_key,
         _ => false,
     };
-    let mut first = picked;
-    while first > 0 && tables.get(first - 1..=first).is_some_and(share) {
-        first -= 1;
+    let Range { mut start, mut end } = picked;
+    while start > 0 && tables.get(start - 1..=start).is_some_and(share) {
+        start -= 1;
     }
-    let mut last = picked;
-    while tables.get(last..=last + 1).is_some_and(share) {
-        last += 1;
+    while tables.get(end - 1..=end).is_some_and(share) {
+        end += 1;
     }
-    tables.get(first..=last).unwrap_or_default().to_vec()
+    tables.get(start..end).unwrap_or_default().to_vec()
 }
 
 pub(crate) fn is_in_deeper_level(levels: &Levels, user_key: &[u8], level: usize) -> bool {
