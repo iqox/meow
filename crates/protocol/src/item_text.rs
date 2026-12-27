@@ -14,7 +14,6 @@ const ENCHANTMENT_LEVEL: &str = "lvl";
 const UNBREAKABLE: &str = "Unbreakable";
 const DAMAGE: &str = "Damage";
 const REPAIR_COST: &str = "RepairCost";
-const TAGS: &str = "xo";
 const DYE: &str = "customColor";
 const CHARGED_ITEM: &str = "chargedItem";
 const CHARGED_NAME: &str = "Name";
@@ -234,20 +233,8 @@ impl ItemStack {
     }
 
     #[must_use]
-    pub fn tagged(self, key: impl Into<String>, value: impl Into<String>) -> Self {
-        self.with_section(TAGS, |tags| {
-            tags.insert(key.into(), NbtTag::String(value.into()));
-        })
-    }
-
-    #[must_use]
     pub fn custom_name(&self) -> Option<&str> {
         self.nbt.as_deref()?.get(DISPLAY)?.get(NAME)?.as_str()
-    }
-
-    #[must_use]
-    pub fn tag(&self, key: &str) -> Option<&str> {
-        self.nbt.as_deref()?.get(TAGS)?.get(key)?.as_str()
     }
 
     #[must_use]

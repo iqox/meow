@@ -29,14 +29,6 @@ impl<'a> Reader<'a> {
     }
 
     #[inline]
-    pub fn peek_u8(&self) -> Result<u8, DecodeError> {
-        self.buf
-            .get(self.cursor)
-            .copied()
-            .ok_or(DecodeError::UnexpectedEof)
-    }
-
-    #[inline]
     pub fn skip(&mut self, len: usize) -> Result<(), DecodeError> {
         let _ = self.read_slice(len)?;
         Ok(())
@@ -125,11 +117,6 @@ impl<'a> Reader<'a> {
     #[inline]
     pub fn read_u64_le(&mut self) -> Result<u64, DecodeError> {
         Ok(u64::from_le_bytes(self.read_array()?))
-    }
-
-    #[inline]
-    pub fn read_u64_be(&mut self) -> Result<u64, DecodeError> {
-        Ok(u64::from_be_bytes(self.read_array()?))
     }
 
     #[inline]

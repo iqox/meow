@@ -50,16 +50,6 @@ fn an_enchantment_replaces_its_previous_level() {
 }
 
 #[test]
-fn tags_tell_items_apart() {
-    let kit = item().tagged("kit", "archer").tagged("level", "2");
-    assert_eq!(kit.tag("kit"), Some("archer"));
-    assert_eq!(kit.tag("level"), Some("2"));
-    assert_eq!(kit.tag("owner"), None);
-    assert_eq!(item().tag("kit"), None);
-    assert_ne!(kit, item());
-}
-
-#[test]
 fn an_unbreakable_item_keeps_its_other_data() {
     let tool = item().named("Drill").unbreakable();
     assert_eq!(tool.custom_name(), Some("Drill"));

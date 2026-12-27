@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use bytes::{Bytes, BytesMut};
@@ -20,7 +19,6 @@ fn seq24_wraps_and_compares_across_24bit_boundary() {
     assert!(near_end.is_before(wrapped));
     assert_eq!(wrapped.wrapping_sub(near_end), 1);
     assert_eq!(near_end.wrapping_sub(wrapped), -1);
-    assert_eq!(wrapped.cmp_wrapped(near_end), Ordering::Greater);
     assert_eq!(near_end.wrapping_add(5).raw(), 4);
 }
 

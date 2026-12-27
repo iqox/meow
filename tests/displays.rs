@@ -26,7 +26,7 @@ impl Module for Board {
             .collect();
         assert_eq!(others.len(), MAX_DISPLAYS - 1);
         assert_eq!(level.show_text(SPAWN, "one too many"), None);
-        assert!(others.iter().all(|text| level.remove_text(*text)));
+        assert!(others.iter().all(|text| level.remove_display(*text)));
     }
 
     fn held(&mut self, level: &mut Control<'_, Self>, id: PlayerId, slot: u8) {
@@ -44,8 +44,8 @@ impl Module for Board {
             assert!(level.change_text(text, "Bye"));
             assert!(level.change_text(text, "Goodbye"));
         } else {
-            assert!(level.remove_text(text));
-            assert!(!level.remove_text(text) && !level.change_text(text, "gone"));
+            assert!(level.remove_display(text));
+            assert!(!level.remove_display(text) && !level.change_text(text, "gone"));
             level.tell(id, "removed");
         }
     }

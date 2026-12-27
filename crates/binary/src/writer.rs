@@ -93,11 +93,6 @@ impl<'a> Writer<'a> {
     }
 
     #[inline]
-    pub fn write_u64_be(&mut self, value: u64) {
-        self.buf.put_u64(value);
-    }
-
-    #[inline]
     pub fn write_i64_le(&mut self, value: i64) {
         self.buf.put_i64_le(value);
     }

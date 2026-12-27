@@ -161,12 +161,12 @@ fn typed_accessors_read_nested_values() {
         Some(2)
     );
     assert_eq!(
-        root.get("ints").and_then(NbtTag::as_int_array),
-        Some(&[-1, 0, 1, 2][..])
+        root.get("ints"),
+        Some(&NbtTag::IntArray([-1, 0, 1, 2].into()))
     );
     assert_eq!(
-        root.get("longs").and_then(NbtTag::as_long_array),
-        Some(&[i64::MIN, 0, i64::MAX][..])
+        root.get("longs"),
+        Some(&NbtTag::LongArray([i64::MIN, 0, i64::MAX].into()))
     );
     assert_eq!(root.get("text").and_then(NbtTag::as_i32), None);
     assert_eq!(root.get("missing"), None);

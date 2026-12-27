@@ -480,10 +480,6 @@ impl<M: Module> Control<'_, M> {
         self.change_display(id, |display| display.labelled(text))
     }
 
-    pub fn remove_text(&mut self, id: u64) -> bool {
-        self.remove_display(id)
-    }
-
     pub fn show_display(&mut self, display: Display) -> Option<u64> {
         let is_possible = self.level.can_show(&display);
         is_possible.then(|| self.level.displays.add(display))?

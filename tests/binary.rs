@@ -17,7 +17,6 @@ fn roundtrip_fixed_primitives() {
     w.write_u32_be(0xcafe_babe);
     w.write_i32_le(-987_654_321);
     w.write_u64_le(0x0102_0304_0506_0708);
-    w.write_u64_be(0x1122_3344_5566_7788);
     w.write_i64_le(-1_234_567_890_123);
     w.write_i64_be(-9_876_543_210_987);
     w.write_f32_le(3.25);
@@ -25,7 +24,6 @@ fn roundtrip_fixed_primitives() {
     w.write_slice(&[0x00, 0x00, 0xaa, 0xbb]);
 
     let mut r = Reader::new(&buf);
-    assert_eq!(r.peek_u8().unwrap(), 0x7f);
     assert_eq!(r.read_u8().unwrap(), 0x7f);
     assert_eq!(r.read_i8().unwrap(), -42);
     assert!(r.read_bool().unwrap());
@@ -38,7 +36,6 @@ fn roundtrip_fixed_primitives() {
     assert_eq!(r.read_u32_be().unwrap(), 0xcafe_babe);
     assert_eq!(r.read_i32_le().unwrap(), -987_654_321);
     assert_eq!(r.read_u64_le().unwrap(), 0x0102_0304_0506_0708);
-    assert_eq!(r.read_u64_be().unwrap(), 0x1122_3344_5566_7788);
     assert_eq!(r.read_i64_le().unwrap(), -1_234_567_890_123);
     assert_eq!(r.read_i64_be().unwrap(), -9_876_543_210_987);
     assert!((r.read_f32_le().unwrap() - 3.25).abs() < f32::EPSILON);

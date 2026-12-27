@@ -148,24 +148,6 @@ impl NbtTag {
 
     #[must_use]
     #[inline]
-    pub fn as_int_array(&self) -> Option<&[i32]> {
-        match self {
-            Self::IntArray(v) => Some(v),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn as_long_array(&self) -> Option<&[i64]> {
-        match self {
-            Self::LongArray(v) => Some(v),
-            _ => None,
-        }
-    }
-
-    #[must_use]
-    #[inline]
     pub fn get(&self, key: &str) -> Option<&NbtTag> {
         self.as_compound()?.get(key)
     }

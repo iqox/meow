@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-
 pub const SEQ24_MASK: u32 = 0x00ff_ffff;
 const SEQ24_HALF: i32 = 0x0080_0000;
 const SEQ24_MODULUS: i32 = 0x0100_0000;
@@ -42,12 +40,6 @@ impl Seq24 {
             diff += SEQ24_MODULUS;
         }
         diff
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn cmp_wrapped(self, other: Self) -> Ordering {
-        self.wrapping_sub(other).cmp(&0)
     }
 
     #[must_use]
