@@ -1,6 +1,6 @@
 [package]
 name = "xo"
-version = "0.0.1"
+version.workspace = true
 authors = ["iqox"]
 license = "MIT"
 readme = "README.md"
@@ -16,6 +16,7 @@ members = ["crates/auth", "crates/binary", "crates/command", "crates/config", "c
 exclude = ["examples/countdown", "examples/demo", "examples/duel", "examples/ruby", "examples/spleef", "examples/welcome", "modules", "target"]
 
 [workspace.package]
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.100"
 

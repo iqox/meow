@@ -1,6 +1,6 @@
 [package]
 name = "xo-workshop"
-version = "0.0.1"
+version.workspace = true
 license = "MIT"
 edition.workspace = true
 rust-version.workspace = true
