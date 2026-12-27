@@ -16,9 +16,9 @@ pub(crate) struct Traces {
     pub(crate) slowed: BTreeSet<PlayerId>,
     pub(crate) boss_bars: BTreeMap<PlayerId, BossBar>,
     pub(crate) sidebars: BTreeMap<PlayerId, Sidebar>,
-    pub(crate) name_tags: BTreeSet<PlayerId>,
-    pub(crate) list_names: BTreeSet<PlayerId>,
-    pub(crate) texts_below: BTreeSet<PlayerId>,
+    pub(crate) name_tags: BTreeMap<PlayerId, String>,
+    pub(crate) list_names: BTreeMap<PlayerId, String>,
+    pub(crate) texts_below: BTreeMap<PlayerId, String>,
     pub(crate) health_label: Option<String>,
     pub(crate) list_title: Option<String>,
     pub(crate) combat: Option<Combat>,
@@ -67,18 +67,24 @@ impl Traces {
                 player.hide_sidebar();
             }
         }
-        for id in traces.name_tags {
-            if let Some(mut player) = level.player(id) {
+        for (id, tag) in traces.name_tags {
+            if let Some(mut player) = level.player(id)
+                && player.name_tag() == Some(tag.as_str())
+            {
                 player.clear_name_tag();
             }
         }
-        for id in traces.list_names {
-            if let Some(mut player) = level.player(id) {
+        for (id, name) in traces.list_names {
+            if let Some(mut player) = level.player(id)
+                && player.list_name() == Some(name.as_str())
+            {
                 player.clear_list_name();
             }
         }
-        for id in traces.texts_below {
-            if let Some(mut player) = level.player(id) {
+        for (id, text) in traces.texts_below {
+            if let Some(mut player) = level.player(id)
+                && player.text_below_name() == Some(text.as_str())
+            {
                 player.set_text_below_name("");
             }
         }
@@ -157,9 +163,6 @@ impl Traces {
             &mut self.bots,
             &mut self.frozen,
             &mut self.slowed,
-            &mut self.name_tags,
-            &mut self.list_names,
-            &mut self.texts_below,
             &mut self.hidden_hud,
             &mut self.locked_input,
         ] {
@@ -167,6 +170,9 @@ impl Traces {
         }
         self.boss_bars.remove(&player);
         self.sidebars.remove(&player);
+        self.name_tags.remove(&player);
+        self.list_names.remove(&player);
+        self.texts_below.remove(&player);
         self.scenes.remove(&player);
         self.hidden_players
             .retain(|&(viewer, target)| viewer != player && target != player);

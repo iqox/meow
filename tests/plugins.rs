@@ -8628,6 +8628,9 @@ fn referee(player: Player) {
     show_health_below_names("Hearts");
     player.sidebar("Round", ["Two"]);
     player.show_boss_bar(&BossBar::new("Round"));
+    player.set_name_tag("Finalist");
+    player.set_list_name("Finalist");
+    player.set_text_below_name("Blue");
 }
 "#;
 
@@ -8698,7 +8701,17 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     let _ = server.run(ana, "/referee");
     server.ticks(2);
     let rules = server.level().combat();
+    let ben = server.join("Ben");
+    server.ticks(20);
     server.packets(ana);
+    server.packets(ben);
+    let new_names = |packets: &[GamePacket]| {
+        let is_name = |packet: &&GamePacket| {
+            matches!(packet, GamePacket::PlayerList(_))
+                || matches!(packet, GamePacket::SetActorData(data) if data.runtime_id == ana)
+        };
+        packets.iter().filter(is_name).count()
+    };
     change_decorators(vec![plugin("referee", &referee)]);
     assert!(server.reload_options().is_ok());
     server.ticks(2);
@@ -8710,6 +8723,7 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     };
     assert_eq!(title(&server).as_deref(), Some("Round"));
     assert!(server.player(ana).unwrap().boss_bar().is_some());
+    assert_eq!(new_names(&server.packets(ben)), 0);
     assert_eq!(server.level().combat(), rules);
 
     change_decorators(Vec::new());
@@ -8718,5 +8732,6 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     assert_eq!(hidden_objectives(&server.packets(ana)), ["xo", "xo_health"]);
     assert_eq!(title(&server), None);
     assert!(server.player(ana).unwrap().boss_bar().is_none());
+    assert_eq!(new_names(&server.packets(ben)), 2);
     assert_eq!(server.level().combat(), None);
 }

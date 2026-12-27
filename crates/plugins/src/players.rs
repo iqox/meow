@@ -191,8 +191,8 @@ pub(crate) fn obey(
             if text.len() <= MAX_SCREEN_TEXT_BYTES
                 && let Some(mut player) = level.player(id)
             {
-                player.set_name_tag(text);
-                ledger.traces.name_tags.insert(id);
+                player.set_name_tag(text.as_str());
+                ledger.traces.name_tags.insert(id, text);
             }
         }
         Order::ClearNameTag(id) => {
@@ -205,8 +205,8 @@ pub(crate) fn obey(
             if name.len() <= MAX_SCREEN_TEXT_BYTES
                 && let Some(mut player) = level.player(id)
             {
-                player.set_list_name(name);
-                ledger.traces.list_names.insert(id);
+                player.set_list_name(name.as_str());
+                ledger.traces.list_names.insert(id, name);
             }
         }
         Order::ClearListName(id) => {
@@ -316,8 +316,8 @@ pub(crate) fn obey(
             if text.len() <= MAX_SCREEN_TEXT_BYTES
                 && let Some(mut player) = level.player(id)
             {
-                player.set_text_below_name(text);
-                ledger.traces.texts_below.insert(id);
+                player.set_text_below_name(text.as_str());
+                ledger.traces.texts_below.insert(id, text);
             }
         }
         _ => {}

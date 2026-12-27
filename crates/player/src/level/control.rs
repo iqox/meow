@@ -788,6 +788,26 @@ impl PlayerControl<'_> {
         self.send(GamePacket::Text(kind(text)))
     }
 
+    #[must_use]
+    pub fn name_tag(&self) -> Option<&str> {
+        self.names()?.name.as_deref()
+    }
+
+    #[must_use]
+    pub fn list_name(&self) -> Option<&str> {
+        self.names()?.listed.as_deref()
+    }
+
+    #[must_use]
+    pub fn text_below_name(&self) -> Option<&str> {
+        self.names().map(|names| names.below.as_str())
+    }
+
+    fn names(&self) -> Option<&NameTag> {
+        let member = self.level.members.get(&self.id)?;
+        Some(&member.name_tag)
+    }
+
     pub fn set_name_tag(&mut self, text: impl Into<String>) -> &mut Self {
         let text = text.into();
         self.rename(|tag| tag.name = Some(text))
