@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fs;
+use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
 
 use crate::block::{DELETE, InternalKey, PUT};
 use crate::cache::ReadCache;
@@ -13,9 +13,9 @@ use crate::database::Record;
 use crate::error::LevelDbError;
 use crate::manifest::TableSpec;
 use crate::table_writer::TableWriter;
-use crate::version::{CompactionPlan, LEVEL_COUNT, TableEntry, Version, level_limit_bytes};
-
-const TARGET_TABLE_BYTES: u64 = 2 * 1024 * 1024;
+use crate::version::{
+    CompactionPlan, LEVEL_COUNT, Levels, TARGET_TABLE_BYTES, is_in_deeper_level, level_limit_bytes,
+};
 
 type MergedEntry = (Vec<u8>, u64, Vec<u8>);
 
@@ -103,7 +103,7 @@ impl<'a> MergeIter<'a> {
 
 pub(crate) fn visit_live<E: From<LevelDbError>>(
     mem: &MemTable,
-    levels: &[Vec<Arc<TableEntry>>; LEVEL_COUNT],
+    levels: &Levels,
     cache: &RefCell<ReadCache>,
     first: Option<&[u8]>,
     last: Option<&[u8]>,
@@ -151,7 +151,7 @@ pub(crate) fn visit_live<E: From<LevelDbError>>(
 
 pub(crate) fn range_live(
     mem: &MemTable,
-    levels: &[Vec<Arc<TableEntry>>; LEVEL_COUNT],
+    levels: &Levels,
     cache: &RefCell<ReadCache>,
     first: &[u8],
     last: &[u8],
@@ -198,10 +198,10 @@ pub(crate) fn write_memtable(
 pub(crate) fn compact_plan(
     folder: &Path,
     plan: &CompactionPlan,
-    version: &Version,
-    cache: &RefCell<ReadCache>,
-    next_file: &mut u64,
+    levels: &Levels,
+    files: Range<u64>,
 ) -> Result<Vec<TableSpec>, LevelDbError> {
+    let cache = &RefCell::new(ReadCache::new(0));
     let target_level = plan.level + 1;
     let mut sources = Vec::new();
     if plan.level == 0 {
@@ -224,16 +224,16 @@ pub(crate) fn compact_plan(
         folder,
         target_level,
         MergeIter::new(sources),
-        next_file,
-        |key| version.can_drop_deletion(key, target_level),
+        files,
+        |key| !is_in_deeper_level(levels, key, target_level),
     )
 }
 
 pub(crate) fn compact_all_levels(
     folder: &Path,
-    levels: &[Vec<Arc<TableEntry>>; LEVEL_COUNT],
+    levels: &Levels,
     cache: &RefCell<ReadCache>,
-    next_file: &mut u64,
+    files: Range<u64>,
 ) -> Result<(usize, Vec<TableSpec>), LevelDbError> {
     let mut sources = Vec::new();
     for entry in &levels[0] {
@@ -248,7 +248,7 @@ pub(crate) fn compact_all_levels(
             sources.push(Source::Level(cursor));
         }
     }
-    let mut specs = write_merged_stream(folder, 1, MergeIter::new(sources), next_file, |_| true)?;
+    let mut specs = write_merged_stream(folder, 1, MergeIter::new(sources), files, |_| true)?;
     let total_bytes: u64 = specs.iter().map(|s| s.size).sum();
     let target_level = (1..LEVEL_COUNT)
         .find(|&lvl| lvl + 1 == LEVEL_COUNT || total_bytes <= level_limit_bytes(lvl))
@@ -263,7 +263,7 @@ fn write_merged_stream(
     folder: &Path,
     target_level: usize,
     mut merger: MergeIter<'_>,
-    next_file: &mut u64,
+    mut files: Range<u64>,
     can_drop_deletion: impl Fn(&[u8]) -> bool,
 ) -> Result<Vec<TableSpec>, LevelDbError> {
     let mut written: Vec<TableSpec> = Vec::new();
@@ -272,7 +272,7 @@ fn write_merged_stream(
         folder,
         target_level,
         &mut merger,
-        next_file,
+        &mut files,
         &can_drop_deletion,
         &mut written,
         &mut current_writer,
@@ -294,7 +294,7 @@ fn pump_merged_stream(
     folder: &Path,
     target_level: usize,
     merger: &mut MergeIter<'_>,
-    next_file: &mut u64,
+    files: &mut Range<u64>,
     can_drop_deletion: &impl Fn(&[u8]) -> bool,
     written: &mut Vec<TableSpec>,
     current_writer: &mut Option<TableWriter>,
@@ -304,14 +304,16 @@ fn pump_merged_stream(
             continue;
         }
         if current_writer.is_none() {
-            let number = *next_file;
-            *next_file += 1;
+            let Some(number) = files.next() else {
+                return Err(LevelDbError::NoFileNumbers);
+            };
             *current_writer = Some(TableWriter::create(folder, number)?);
         }
         if let Some(writer) = current_writer {
             let key = InternalKey::from_parts(user_key, tag);
             writer.add(&key, &value)?;
             if writer.approx_size() >= TARGET_TABLE_BYTES
+                && !files.is_empty()
                 && let Some(done) = current_writer.take()
                 && let Some(spec) = done.finish(target_level)?
             {

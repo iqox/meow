@@ -3,12 +3,13 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 
-use crate::block::{MAX_SEQUENCE, MAX_USER_KEY_BYTES};
+use crate::block::{InternalKey, MAX_SEQUENCE, MAX_USER_KEY_BYTES};
 use crate::cache::ReadCache;
 use crate::error::LevelDbError;
 use crate::log::{LogWriter, encode_batch};
-use crate::manifest::VersionEdit;
+use crate::manifest::{TableSpec, VersionEdit};
 use crate::merge::{
     MemTable, compact_all_levels, compact_plan, range_live, visit_live, write_memtable,
 };
@@ -22,6 +23,7 @@ pub const MAX_BATCH_BYTES: usize = 256 * 1024 * 1024;
 pub type Record = (Vec<u8>, Vec<u8>);
 
 const MEMTABLE_BYTES: usize = 4 * 1024 * 1024;
+const MOST_NEW_TABLES: usize = 12;
 
 pub struct View {
     memtable: Arc<MemTable>,
@@ -68,6 +70,15 @@ pub struct Database {
     manifest_writer: LogWriter,
     log_writer: LogWriter,
     failed: bool,
+    merge: Option<Merge>,
+}
+
+struct Merge {
+    level: usize,
+    low: Vec<u64>,
+    high: Vec<u64>,
+    pointer: Option<(usize, InternalKey)>,
+    work: JoinHandle<Result<Vec<TableSpec>, LevelDbError>>,
 }
 
 impl Database {
@@ -86,9 +97,9 @@ impl Database {
             manifest_writer: state.manifest_writer,
             log_writer: state.log_writer,
             failed: false,
+            merge: None,
         };
         if needs_cleanup {
-            db.maybe_compact()?;
             cleanup_unused_files(
                 &db.folder,
                 manifest_number,
@@ -96,6 +107,7 @@ impl Database {
                 &db.version.live_table_numbers(),
             );
         }
+        db.start_merge()?;
         Ok(db)
     }
 
@@ -155,9 +167,7 @@ impl Database {
             map.insert(key.clone(), (seq, value.clone()));
         }
         self.version.last_sequence = new_last_sequence;
-        if self.mem_bytes >= MEMTABLE_BYTES
-            && let Err(err) = self.flush_and_compact()
-        {
+        if let Err(err) = self.keep_order() {
             self.failed = true;
             return Err(err);
         }
@@ -177,22 +187,18 @@ impl Database {
         if self.failed {
             return Err(LevelDbError::WriteFailed);
         }
-        if !self.memtable.is_empty()
-            && let Err(err) = self.flush_memtable()
-        {
+        if let Err(err) = self.finish_merge().and_then(|()| self.flush_memtable()) {
             self.failed = true;
             return Err(err);
         }
         if !self.version.has_any_tables() {
             return Ok(());
         }
-        let mut next_file = self.version.next_file;
-        let (target_level, added) = compact_all_levels(
-            &self.folder,
-            &self.version.levels,
-            &self.cache,
-            &mut next_file,
-        )?;
+        let tables = self.version.levels.iter().flatten();
+        let bytes = tables.map(|table| table.size).sum();
+        let files = self.version.reserve_files(bytes);
+        let (target_level, added) =
+            compact_all_levels(&self.folder, &self.version.levels, &self.cache, files)?;
         let mut removed = Vec::new();
         for (level, tables) in self.version.levels.iter().enumerate() {
             for table in tables {
@@ -202,7 +208,7 @@ impl Database {
         let edit = VersionEdit {
             log_number: Some(self.version.log_number),
             previous_log: Some(0),
-            next_file: Some(next_file),
+            next_file: Some(self.version.next_file),
             last_sequence: Some(self.version.last_sequence),
             compactions: added
                 .last()
@@ -223,9 +229,16 @@ impl Database {
         check_on_disk(&self.folder)
     }
 
-    fn flush_and_compact(&mut self) -> Result<(), LevelDbError> {
-        self.flush_memtable()?;
-        self.maybe_compact()
+    fn keep_order(&mut self) -> Result<(), LevelDbError> {
+        if self.mem_bytes >= MEMTABLE_BYTES {
+            self.flush_memtable()?;
+        }
+        let is_far_behind = self.version.levels[0].len() >= MOST_NEW_TABLES;
+        let is_finished = |merge: &Merge| merge.work.is_finished();
+        if is_far_behind || self.merge.as_ref().is_some_and(is_finished) {
+            self.finish_merge()?;
+        }
+        self.start_merge()
     }
 
     fn flush_memtable(&mut self) -> Result<(), LevelDbError> {
@@ -257,39 +270,55 @@ impl Database {
         Ok(())
     }
 
-    fn maybe_compact(&mut self) -> Result<(), LevelDbError> {
-        while let Some(level) = self.version.level_to_compact() {
-            let Some(plan) = self.version.pick_compaction(level) else {
-                break;
-            };
-            let mut next_file = self.version.next_file;
-            let added = compact_plan(
-                &self.folder,
-                &plan,
-                &self.version,
-                &self.cache,
-                &mut next_file,
-            )?;
-            let mut removed = Vec::with_capacity(plan.low.len() + plan.high.len());
-            for entry in &plan.low {
-                removed.push((plan.level, entry.number));
-            }
-            for entry in &plan.high {
-                removed.push((plan.level + 1, entry.number));
-            }
-            let edit = VersionEdit {
-                log_number: Some(self.version.log_number),
-                previous_log: Some(0),
-                next_file: Some(next_file),
-                last_sequence: Some(self.version.last_sequence),
-                compactions: plan.pointer.into_iter().collect(),
-                removed,
-                added,
-                ..VersionEdit::default()
-            };
-            self.commit_edit(&edit)?;
+    fn start_merge(&mut self) -> Result<(), LevelDbError> {
+        if self.merge.is_some() {
+            return Ok(());
         }
+        let level = self.version.level_to_compact();
+        let Some(plan) = level.and_then(|level| self.version.pick_compaction(level)) else {
+            return Ok(());
+        };
+        let files = self.version.reserve_files(plan.bytes());
+        let numbers =
+            |tables: &[Arc<TableEntry>]| tables.iter().map(|table| table.number).collect();
+        let (level, low, high) = (plan.level, numbers(&plan.low), numbers(&plan.high));
+        let pointer = plan.pointer.clone();
+        let folder = self.folder.clone();
+        let levels = self.version.levels.clone();
+        let work = thread::Builder::new()
+            .name("leveldb-merge".to_owned())
+            .spawn(move || compact_plan(&folder, &plan, &levels, files))
+            .map_err(|err| LevelDbError::file("the thread that merges tables", err))?;
+        self.merge = Some(Merge {
+            level,
+            low,
+            high,
+            pointer,
+            work,
+        });
         Ok(())
+    }
+
+    fn finish_merge(&mut self) -> Result<(), LevelDbError> {
+        let Some(merge) = self.merge.take() else {
+            return Ok(());
+        };
+        let added = merge
+            .work
+            .join()
+            .map_err(|_| LevelDbError::MergeStopped)??;
+        let low = merge.low.into_iter().map(|table| (merge.level, table));
+        let high = merge.high.into_iter().map(|table| (merge.level + 1, table));
+        let edit = VersionEdit {
+            log_number: Some(self.version.log_number),
+            previous_log: Some(0),
+            next_file: Some(self.version.next_file),
+            compactions: merge.pointer.into_iter().collect(),
+            removed: low.chain(high).collect(),
+            added,
+            ..VersionEdit::default()
+        };
+        self.commit_edit(&edit)
     }
 
     fn commit_edit(&mut self, edit: &VersionEdit) -> Result<(), LevelDbError> {
@@ -299,5 +328,11 @@ impl Database {
         self.version
             .apply(&self.folder, edit, &mut self.cache.borrow_mut());
         Ok(())
+    }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        let _ = self.finish_merge();
     }
 }

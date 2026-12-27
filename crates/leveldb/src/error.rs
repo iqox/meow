@@ -16,6 +16,10 @@ pub enum LevelDbError {
     Locked,
     #[error("a previous write failed and the database must be reopened")]
     WriteFailed,
+    #[error("a merge ran out of file numbers")]
+    NoFileNumbers,
+    #[error("a merge of tables stopped before its end")]
+    MergeStopped,
     #[error("key of {0} bytes exceeds the 4 KiB limit")]
     KeyTooLarge(usize),
     #[error("value of {0} bytes exceeds the 32 MiB limit")]

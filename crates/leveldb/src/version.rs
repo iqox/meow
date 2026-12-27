@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,11 +12,14 @@ use crate::manifest::{LoadedManifest, TableSpec, VersionEdit};
 use crate::snapshot::table_name;
 
 pub(crate) const LEVEL_COUNT: usize = 7;
+pub(crate) const TARGET_TABLE_BYTES: u64 = 2 * 1024 * 1024;
 const L0_COMPACTION_TABLES: usize = 4;
 
 pub(crate) fn level_limit_bytes(level: usize) -> u64 {
     10_u64.pow(level as u32) * 1024 * 1024
 }
+
+pub(crate) type Levels = [Vec<Arc<TableEntry>>; LEVEL_COUNT];
 
 pub(crate) struct TableEntry {
     pub(crate) number: u64,
@@ -66,8 +70,15 @@ pub(crate) struct CompactionPlan {
     pub(crate) pointer: Option<(usize, InternalKey)>,
 }
 
+impl CompactionPlan {
+    pub(crate) fn bytes(&self) -> u64 {
+        let tables = self.low.iter().chain(&self.high);
+        tables.map(|table| table.size).sum()
+    }
+}
+
 pub(crate) struct Version {
-    pub(crate) levels: [Vec<Arc<TableEntry>>; LEVEL_COUNT],
+    pub(crate) levels: Levels,
     pub(crate) compactions: [Option<InternalKey>; LEVEL_COUNT],
     pub(crate) log_number: u64,
     pub(crate) next_file: u64,
@@ -90,7 +101,7 @@ impl Version {
         loaded: LoadedManifest,
         manifest_name: &str,
     ) -> Result<Self, LevelDbError> {
-        let mut levels: [Vec<Arc<TableEntry>>; LEVEL_COUNT] = Default::default();
+        let mut levels: Levels = Default::default();
         let mut next_file = loaded
             .next_file
             .max(loaded.log_number.saturating_add(1))
@@ -210,6 +221,12 @@ impl Version {
         None
     }
 
+    pub(crate) fn reserve_files(&mut self, bytes: u64) -> Range<u64> {
+        let first = self.next_file;
+        self.next_file += 4 * (bytes / TARGET_TABLE_BYTES) + 16;
+        first..self.next_file
+    }
+
     pub(crate) fn pick_compaction(&self, level: usize) -> Option<CompactionPlan> {
         if level + 1 >= LEVEL_COUNT || self.levels[level].is_empty() {
             return None;
@@ -243,18 +260,6 @@ impl Version {
             high,
             pointer,
         })
-    }
-
-    pub(crate) fn can_drop_deletion(&self, user_key: &[u8], target_level: usize) -> bool {
-        for tables in self.levels.iter().skip(target_level + 1) {
-            let pos = tables.partition_point(|t| t.largest.user_key.as_slice() < user_key);
-            if let Some(table) = tables.get(pos)
-                && table.smallest.user_key.as_slice() <= user_key
-            {
-                return false;
-            }
-        }
-        true
     }
 
     pub(crate) fn check_levels(&self) -> Result<(), Damage> {
@@ -305,8 +310,17 @@ fn tables_sharing_a_key(tables: &[Arc<TableEntry>], picked: usize) -> Vec<Arc<Ta
     tables.get(first..=last).unwrap_or_default().to_vec()
 }
 
+pub(crate) fn is_in_deeper_level(levels: &Levels, user_key: &[u8], level: usize) -> bool {
+    levels.iter().skip(level + 1).any(|tables| {
+        let at = tables.partition_point(|table| table.largest.user_key.as_slice() < user_key);
+        tables
+            .get(at)
+            .is_some_and(|table| table.smallest.user_key.as_slice() <= user_key)
+    })
+}
+
 pub(crate) fn get_in_levels(
-    levels: &[Vec<Arc<TableEntry>>; LEVEL_COUNT],
+    levels: &Levels,
     user_key: &[u8],
     cache: &mut ReadCache,
 ) -> Result<Option<Vec<u8>>, LevelDbError> {

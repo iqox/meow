@@ -1009,3 +1009,72 @@ fn a_key_that_two_tables_of_a_level_share_keeps_its_latest_value() {
         assert_eq!(database.get(b"m").unwrap(), Some(b"new".to_vec()));
     }
 }
+
+fn take_var(bytes: &mut &[u8]) -> u64 {
+    let length = bytes.iter().position(|byte| byte & 0x80 == 0).unwrap() + 1;
+    let (number, rest) = bytes.split_at(length);
+    *bytes = rest;
+    let digits = number.iter().rev();
+    digits.fold(0, |value, byte| value << 7 | u64::from(byte & 0x7f))
+}
+
+fn skip_prefixed(bytes: &mut &[u8]) {
+    let length = usize::try_from(take_var(bytes)).unwrap();
+    *bytes = &bytes[length..];
+}
+
+fn last_sequence(manifest: &[u8]) -> u64 {
+    let mut last = 0;
+    let mut rest = manifest;
+    while let Some((header, after)) = rest.split_at_checked(7) {
+        let length = usize::from(u16::from_le_bytes([header[4], header[5]]));
+        let mut edit = &after[..length];
+        rest = &after[length..];
+        while !edit.is_empty() {
+            match take_var(&mut edit) {
+                1 => skip_prefixed(&mut edit),
+                4 => last = take_var(&mut edit),
+                5 => {
+                    take_var(&mut edit);
+                    skip_prefixed(&mut edit);
+                }
+                6 => {
+                    take_var(&mut edit);
+                    take_var(&mut edit);
+                }
+                7 => {
+                    for _ in 0..3 {
+                        take_var(&mut edit);
+                    }
+                    skip_prefixed(&mut edit);
+                    skip_prefixed(&mut edit);
+                }
+                _ => {
+                    take_var(&mut edit);
+                }
+            }
+        }
+    }
+    last
+}
+
+#[test]
+fn the_manifest_never_counts_writes_that_are_only_in_the_log() {
+    let folder = Folder::new("sequence");
+    let mut rng = Rng::new(31);
+    let mut database = Database::open(&folder.0, 64 * 1024).unwrap();
+    for number in 0..1_500_u32 {
+        let key = (number % 700).to_be_bytes().to_vec();
+        database.write(&[(key, Some(rng.bytes(20_000)))]).unwrap();
+    }
+    drop(database);
+    let names = dir_names(&folder.0);
+    let newest = |is_wanted: fn(&&String) -> bool| {
+        let name = names.iter().filter(is_wanted).max().unwrap();
+        fs::read(folder.0.join(name)).unwrap()
+    };
+    let manifest = newest(|name| name.starts_with("MANIFEST-"));
+    let log = newest(|name| name.ends_with(".log"));
+    let first_in_log = u64::from_le_bytes(log[7..15].try_into().unwrap());
+    assert_eq!(last_sequence(&manifest) + 1, first_in_log);
+}
