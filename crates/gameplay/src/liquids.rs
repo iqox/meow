@@ -318,6 +318,12 @@ impl Liquids {
                 continue;
             }
             open[index] = self.can_spread_to(level, sample.kind, target, next_depth);
+        }
+        if !open.contains(&true) {
+            return;
+        }
+        for (index, side) in HORIZ.into_iter().enumerate() {
+            let target = beside(position, side);
             if self.can_pass_in_bfs(level, sample.kind, target) {
                 costs[index] = self.hole_distance(level, sample.kind, position, target);
             }
