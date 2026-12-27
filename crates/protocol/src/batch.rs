@@ -7,6 +7,7 @@ use crate::error::ProtocolError;
 
 pub const RAKNET_BATCH_HEADER: u8 = 0xFE;
 pub const DEFAULT_MAX_DECOMPRESSED_BYTES: usize = 8 * 1024 * 1024;
+const MAX_LENGTH_PREFIX_BYTES: usize = 5;
 pub const DEFAULT_MAX_BATCH_PACKETS: usize = 812;
 pub const DEFAULT_MAX_PACKET_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_COMPRESSION_THRESHOLD: usize = 256;
@@ -43,6 +44,16 @@ impl Default for BatchLimits {
             max_decompressed_bytes: DEFAULT_MAX_DECOMPRESSED_BYTES,
             max_batch_packets: DEFAULT_MAX_BATCH_PACKETS,
             max_packet_bytes: DEFAULT_MAX_PACKET_BYTES,
+        }
+    }
+}
+
+impl BatchLimits {
+    #[must_use]
+    pub fn for_login() -> Self {
+        Self {
+            max_decompressed_bytes: DEFAULT_MAX_PACKET_BYTES + MAX_LENGTH_PREFIX_BYTES,
+            ..Self::default()
         }
     }
 }
@@ -86,6 +97,10 @@ impl BatchCodec {
     #[must_use]
     pub const fn limits(&self) -> BatchLimits {
         self.limits
+    }
+
+    pub fn set_limits(&mut self, limits: BatchLimits) {
+        self.limits = limits;
     }
 
     pub fn set_stage(&mut self, stage: BatchStage) {

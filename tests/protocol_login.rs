@@ -156,7 +156,7 @@ struct Exchange {
 
 impl Exchange {
     fn new(login: LoginSequence) -> Self {
-        let codec = || BatchCodec::new(BatchMode::RakNet, BatchLimits::default());
+        let codec = || BatchCodec::new(BatchMode::RakNet, BatchLimits::for_login());
         Self {
             login,
             server: codec(),

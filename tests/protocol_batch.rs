@@ -1,8 +1,8 @@
 use bytes::{Bytes, BytesMut};
 use xo_binary::{Reader, Writer};
 use xo_protocol::{
-    BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, MAX_PACKET_ID,
-    MAX_SUBCLIENT_ID, PacketHeader, ProtocolError, RAKNET_BATCH_HEADER,
+    BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, DEFAULT_MAX_PACKET_BYTES,
+    MAX_PACKET_ID, MAX_SUBCLIENT_ID, PacketHeader, ProtocolError, RAKNET_BATCH_HEADER,
 };
 
 #[test]
@@ -374,4 +374,32 @@ fn encode_leaves_output_buffer_untouched_on_error() {
         Err(ProtocolError::DecompressedTooLarge { limit: 32 })
     );
     assert_eq!(out.as_ref(), b"prefix");
+}
+
+#[test]
+fn a_stranger_cannot_make_the_server_unpack_more_than_a_login() {
+    let settled = BatchStage::PostSettings {
+        algorithm: CompressionAlgorithm::Flate,
+        threshold: 1,
+        level: 6,
+    };
+    let mut client = BatchCodec::new(BatchMode::RakNet, BatchLimits::default());
+    client.set_stage(settled);
+    let mut server = BatchCodec::new(BatchMode::RakNet, BatchLimits::for_login());
+    server.set_stage(settled);
+
+    let largest = vec![1; DEFAULT_MAX_PACKET_BYTES];
+    let mut frame = BytesMut::new();
+    assert_eq!(client.encode(&[&largest], &mut frame), Ok(()));
+    let mut out = Vec::new();
+    assert_eq!(server.decode(&frame, &mut out), Ok(()));
+    assert_eq!(out, std::slice::from_ref(&largest));
+
+    frame.clear();
+    assert_eq!(client.encode(&[&largest, &largest], &mut frame), Ok(()));
+    let limit = BatchLimits::for_login().max_decompressed_bytes;
+    let refused = Err(ProtocolError::DecompressedTooLarge { limit });
+    assert_eq!(server.decode(&frame, &mut out), refused);
+    server.set_limits(BatchLimits::default());
+    assert_eq!(server.decode(&frame, &mut out), Ok(()));
 }

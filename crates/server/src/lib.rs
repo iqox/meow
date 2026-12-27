@@ -780,7 +780,7 @@ async fn serve_connection(
     let (allowed_chunks, chunks) = watch::channel(ChunkPace::default().allowed());
     let mut wire = Wire {
         link,
-        codec: BatchCodec::new(mode, BatchLimits::default()),
+        codec: BatchCodec::new(mode, BatchLimits::for_login()),
         pace: ChunkPace::default(),
         opened_at: Instant::now(),
         allowed_chunks,
@@ -891,7 +891,10 @@ async fn run_login(
                 LoginAction::Send(packet) => wire.send(&packet).await?,
                 LoginAction::EnableCompression(stage) => wire.codec.set_stage(stage),
                 LoginAction::EnableEncryption(key) => wire.codec.enable_encryption(key)?,
-                LoginAction::Authenticated(login) => return Ok(Some(login)),
+                LoginAction::Authenticated(login) => {
+                    wire.codec.set_limits(BatchLimits::default());
+                    return Ok(Some(login));
+                }
                 LoginAction::Reject(rejection) => {
                     tracing::warn!(peer = %wire.link.peer(), ?rejection, "login rejected");
                     return Ok(None);
