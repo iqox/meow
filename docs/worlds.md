@@ -7,7 +7,7 @@ The **main world** is called `main`. Its folder is `worlds/main`, and it also ke
 xo keeps each world as Minecraft does: a folder with `level.dat` and a database inside `db`. If the power goes out in the middle of a save, the world still has the last complete one.
 
 - Stop the server before you copy, move, or open one of these folders, or use `backup now` and take the copy.
-- To see a world of xo in the game, copy its folder into `minecraftWorlds`. Land that nobody changed is made by the game there, so it can look different. The players of xo and what the plugins save do not appear.
+- To see a world of xo in the game, copy its folder into `minecraftWorlds`. The format is the same, but this is not tested yet. Land that nobody changed is made by the game there, so it can look different. The players of xo and what the plugins save do not appear.
 - Up to version 0.0.2 a world was one `.redb` file. The server turns each one into a folder the first time, and keeps the file with `.old` at the end of its name. Delete it when you have seen that the world is fine.
 
 ## More worlds
