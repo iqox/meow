@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use xo_server::{LogFolder, one_entry};
+use xo_server::{LogFolder, one_entry, start_logs};
 
 const DAY: u64 = 86_400;
 
@@ -139,4 +139,31 @@ fn the_days_to_keep_change_while_it_writes() {
     assert!(logs.write("last\n", day(3)).is_ok());
     assert_eq!(folder.names(), ["1970-01-04.log"]);
     assert_eq!(read(&folder.0, "1970-01-04.log"), "line\nlast\n");
+}
+
+const FAILS: &str = "XO_TEST_FAILS";
+
+#[test]
+fn the_reason_of_a_failure_is_written_in_the_log() {
+    if std::env::var_os(FAILS).is_some() {
+        start_logs();
+        let world = std::thread::Builder::new().name("world arena".to_owned());
+        let failed = world.spawn(|| panic!("the lamp broke")).unwrap().join();
+        assert!(failed.is_err());
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["the_reason_of_a_failure", "--nocapture"])
+        .env(FAILS, "1")
+        .env_remove("RUST_LOG")
+        .env_remove("RUST_BACKTRACE")
+        .env_remove("RUST_LIB_BACKTRACE")
+        .output()
+        .unwrap();
+    let written = String::from_utf8_lossy(&output.stdout);
+    let line = written.lines().find(|line| line.contains("the lamp broke"));
+    let line = line.unwrap_or_else(|| panic!("{written}"));
+    for part in ["ERROR", "something failed", "world arena", "logs.rs"] {
+        assert!(line.contains(part), "{line}");
+    }
 }

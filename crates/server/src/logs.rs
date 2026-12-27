@@ -1,5 +1,7 @@
+use std::backtrace::{Backtrace, BacktraceStatus};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::panic::PanicHookInfo;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -199,6 +201,21 @@ pub fn start_logs() {
         .with(terminal)
         .with(file)
         .try_init();
+    std::panic::set_hook(Box::new(log_failure));
+}
+
+fn log_failure(failure: &PanicHookInfo<'_>) {
+    let reason = failure.payload_as_str().unwrap_or("no reason given");
+    let place = failure.location().map(ToString::to_string);
+    let place = place.unwrap_or_default();
+    let current = thread::current();
+    let thread = current.name().unwrap_or_default();
+    let trace = Backtrace::capture();
+    if trace.status() == BacktraceStatus::Captured {
+        tracing::error!(thread, place, "something failed: {reason}\n{trace}");
+    } else {
+        tracing::error!(thread, place, "something failed: {reason}");
+    }
 }
 
 pub(crate) fn write_files(folder: LogFolder) -> Result<(), io::Error> {
