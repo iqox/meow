@@ -54,6 +54,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruby"
+version = "0.0.1"
+dependencies = [
+ "xo-plugin",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -81,13 +88,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "ruby"
-version = "0.0.1"
-dependencies = [
- "xo-plugin",
 ]
 
 [[package]]
