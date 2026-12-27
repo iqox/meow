@@ -28,6 +28,7 @@ use xo_protocol::{
     CameraInstruction, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP, INPUT_LOCK_MOVEMENT, MAP_SIDE,
     MapItemData,
 };
+use xo_server::{read_plugins, reload_plugins};
 use xo_testing::{GROUND, SPAWN, TestServer};
 
 const FLOOR: [i32; 3] = [3, 63, 3];
@@ -8462,4 +8463,115 @@ fn copying_buildings_counts_as_filling_blocks() {
     assert_eq!(server.run(ana, "/copy-a-lot"), ["64"]);
     server.tick();
     assert_eq!(server.run(ana, "/copy-a-lot"), ["64"]);
+}
+
+struct PluginFolder(PathBuf);
+
+impl PluginFolder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("xo-plugins-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn plugins(&self) -> PathBuf {
+        self.0.join("plugins")
+    }
+
+    fn options(&self) -> PathBuf {
+        self.0.join("config")
+    }
+
+    fn write(&self, file: &str, bytes: &[u8]) {
+        let plugins = self.plugins();
+        std::fs::create_dir_all(&plugins).unwrap();
+        std::fs::write(plugins.join(file), bytes).unwrap();
+    }
+}
+
+impl Drop for PluginFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn an_empty_file_in_plugins_says_it_is_not_a_plugin() {
+    let folder = PluginFolder::new("empty");
+    folder.write("empty.wasm", b"");
+    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+        .err()
+        .unwrap()
+        .to_string();
+    let reload_err = reload_plugins(
+        &folder.plugins(),
+        &folder.options(),
+        &[],
+        &Plugins::default(),
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(start_err.contains("empty.wasm"), "{start_err}");
+    assert!(
+        start_err.contains("it is not a plugin: the file is empty"),
+        "{start_err}"
+    );
+    assert_eq!(reload_err, start_err);
+}
+
+#[test]
+fn a_non_wasm_file_in_plugins_says_it_is_not_a_plugin() {
+    let folder = PluginFolder::new("non-wasm");
+    folder.write("notes.wasm", b"not a plugin");
+    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+        .err()
+        .unwrap()
+        .to_string();
+    let reload_err = reload_plugins(
+        &folder.plugins(),
+        &folder.options(),
+        &[],
+        &Plugins::default(),
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(start_err.contains("notes.wasm"), "{start_err}");
+    assert!(
+        start_err.contains("it is not a plugin: the file is not WebAssembly"),
+        "{start_err}"
+    );
+    assert_eq!(reload_err, start_err);
+}
+
+#[test]
+fn a_foreign_wasm_file_in_plugins_says_it_is_not_a_plugin() {
+    let folder = PluginFolder::new("foreign");
+    let code = wat::parse_str(
+        r#"(module (func (export "add") (param i32 i32) (result i32)
+            (i32.add (local.get 0) (local.get 1))))"#,
+    )
+    .unwrap();
+    folder.write("foreign.wasm", &code);
+    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+        .err()
+        .unwrap()
+        .to_string();
+    let reload_err = reload_plugins(
+        &folder.plugins(),
+        &folder.options(),
+        &[],
+        &Plugins::default(),
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(start_err.contains("foreign.wasm"), "{start_err}");
+    assert!(
+        start_err.contains("it is not a plugin: the file was not made with xo"),
+        "{start_err}"
+    );
+    assert_eq!(reload_err, start_err);
 }

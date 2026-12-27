@@ -8,6 +8,7 @@ use crate::{MAX_CONFIG_BYTES, read_settings, write_defaults};
 
 pub const PLUGINS_FOLDER: &str = "plugins";
 const EXTENSION: &str = "wasm";
+const WASM_MAGIC: &[u8] = b"\0asm";
 
 pub fn read_plugins(
     folder: &Path,
@@ -62,7 +63,19 @@ fn load_plugins(folder: &Path, module_options: &[&str]) -> io::Result<Vec<Plugin
             return Err(wrong(&PluginError::TooLarge));
         }
         let code = fs::read(&path).map_err(|err| wrong(&err))?;
-        let plugin = Plugin::load(&name, &code).map_err(|err| wrong(&err))?;
+        let plugin = match Plugin::load(&name, &code) {
+            Ok(plugin) => plugin,
+            Err(PluginError::Sandbox(_)) if code.is_empty() => {
+                return Err(wrong(&"it is not a plugin: the file is empty"));
+            }
+            Err(PluginError::Sandbox(_)) if !code.starts_with(WASM_MAGIC) => {
+                return Err(wrong(&"it is not a plugin: the file is not WebAssembly"));
+            }
+            Err(PluginError::Empty) => {
+                return Err(wrong(&"it is not a plugin: the file was not made with xo"));
+            }
+            Err(err) => return Err(wrong(&err)),
+        };
         if plugin.has_options() {
             check_options_name(plugin.name(), module_options).map_err(|err| wrong(&err))?;
         }
