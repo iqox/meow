@@ -9,13 +9,14 @@ use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout, timeout_at};
 use xo_config::{ServerConfig, WorldName};
 use xo_player::{Caller, ModuleOptions, OptionPlans, Reply, ServerRequest};
-use xo_storage::{Backup, StorageError};
+use xo_storage::{Backup, StorageError, WorldBackup};
 
 use crate::access::ACCESS_PATH;
-use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed, is_inside};
+use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed};
 use crate::ledger::{DATA_PATH, LedgerOrder};
 use crate::level::{Answers, LevelCommand};
 use crate::options::{OPTIONS_FOLDER, read_options};
+use crate::world_folder;
 use crate::worlds::WorldOpener;
 use crate::{
     CONFIG_PATH, MAX_CONFIG_BYTES, logs, parse_config, private_file, read_settings, status,
@@ -187,13 +188,13 @@ impl Copying {
 
     fn copy(
         &self,
-        mut worlds: Vec<(WorldName, Result<Backup, String>)>,
+        mut worlds: Vec<(WorldName, Result<WorldBackup, String>)>,
         data: Option<Backup>,
     ) -> Result<BackupReport, io::Error> {
-        for (name, file) in self.opener.files()? {
+        for (name, folder) in self.opener.folders()? {
             let is_open = worlds.iter().any(|(open, _)| *open == name);
-            if !is_open && file.try_exists()? {
-                let world = Backup::of_closed(&file).map_err(|err| err.to_string());
+            if !is_open && world_folder::exists(&folder) {
+                let world = WorldBackup::of_closed(&folder).map_err(|err| err.to_string());
                 worlds.push((name, world));
             }
         }
@@ -234,7 +235,7 @@ impl Copying {
     fn fill(
         &self,
         backup: &NewBackup,
-        worlds: &[(WorldName, Result<Backup, String>)],
+        worlds: &[(WorldName, Result<WorldBackup, String>)],
         data: Option<&Backup>,
     ) -> Result<Vec<(WorldName, String)>, io::Error> {
         let mut missing = Vec::new();
@@ -252,12 +253,7 @@ impl Copying {
                 Err(StorageError::Interrupted) => {
                     return Err(io::Error::other(StorageError::Interrupted));
                 }
-                Err(err) => {
-                    if place.try_exists()? {
-                        std::fs::remove_file(&place)?;
-                    }
-                    missing.push((name.clone(), err.to_string()));
-                }
+                Err(err) => missing.push((name.clone(), err.to_string())),
             }
         }
         if let Some((_, reason)) = missing.iter().find(|(name, _)| name.is_main()) {
@@ -276,11 +272,11 @@ impl Copying {
     }
 
     fn place(&self, name: &WorldName) -> PathBuf {
-        let file = self.opener.file_of(name);
-        if is_inside(&file) && file.to_str().is_some() {
-            file
+        let folder = self.opener.folder_of(name);
+        if can_be_listed(&folder) {
+            folder
         } else {
-            PathBuf::from(format!("{name}.{}", xo_config::WORLD_EXTENSION))
+            PathBuf::from(format!("{name}.world"))
         }
     }
 }

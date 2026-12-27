@@ -42,27 +42,21 @@ fn start_with_old_files(name: &str, settings: &str) -> (PathBuf, String) {
 }
 
 #[test]
-fn files_of_the_first_version_are_renamed() {
-    let settings = "[server]\nxbox_auth = false\n";
-    let (folder, told) = start_with_old_files("moved", settings);
-    assert!(told.contains("cannot open worlds/main.redb"), "{told}");
-    let read = |file: &str| std::fs::read_to_string(folder.join(file)).ok();
-    assert_eq!(read("configuration.toml").as_deref(), Some(settings));
-    assert_eq!(read("worlds/main.redb").as_deref(), Some("not a world"));
-    assert_eq!((read("xo.toml"), read("world.redb")), (None, None));
-    let _ = std::fs::remove_dir_all(&folder);
-}
-
-#[test]
-fn a_world_that_the_settings_name_stays_in_its_place() {
-    for file in ["world.redb", "worlds/other.redb"] {
-        let settings = format!(
-            "[server]\nxbox_auth = false\n[world]\nfile = \"{file}\"\ngenerator = \"none\"\n"
-        );
-        let (folder, told) = start_with_old_files("kept", &settings);
-        assert!(told.contains(&format!("cannot open {file}")), "{told}");
-        let kept = std::fs::read_to_string(folder.join("world.redb"));
-        assert_eq!(kept.unwrap(), "not a world", "{file}");
+fn a_world_that_cannot_be_converted_stays_as_it_was() {
+    let default = "[server]\nxbox_auth = false\n";
+    let named = |line: &str| format!("{default}[world]\n{line}\n");
+    for (settings, folder_name) in [
+        (default.to_owned(), "worlds/main"),
+        (named("file = \"world.redb\""), "world"),
+    ] {
+        let (folder, told) = start_with_old_files("broken", &settings);
+        let reason = format!("cannot open {folder_name}: world.redb was not converted");
+        assert!(told.contains(&reason), "{told}");
+        let read = |file: &str| std::fs::read_to_string(folder.join(file)).ok();
+        assert_eq!(read("configuration.toml"), Some(settings));
+        assert_eq!(read("world.redb").as_deref(), Some("not a world"));
+        assert_eq!(read("xo.toml"), None);
+        assert!(!folder.join(folder_name).exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

@@ -1,22 +1,24 @@
 use std::collections::BTreeSet;
+use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime};
-use std::{fs, thread};
+use std::time::SystemTime;
 
-use xo_storage::put_in_place;
+use xo_storage::{is_world, put_in_place, remove_world};
 
 use crate::stamp;
 
 const CONTENTS: &str = "xo-backup.txt";
 const UNFINISHED: &str = ".unfinished";
 const HEADER: &str = "\
+# A backup made by xo. To restore it, stop the server, move away the files
+# and folders of this list that the server has, and copy these in their place.
+";
+const OLD_HEADER: &str = "\
 # A backup made by xo. To restore it, stop the server and copy the files
 # of this list over the ones of the server.
 ";
 const MAX_CONTENTS_BYTES: u64 = 1024 * 1024;
-const FINISH_ATTEMPTS: u32 = 10;
-const FINISH_DELAY: Duration = Duration::from_millis(300);
 
 pub struct BackupFolder {
     path: PathBuf,
@@ -85,7 +87,10 @@ impl BackupFolder {
             let Some(files) = self.contents_of(&name) else {
                 continue;
             };
-            let has_file = |file: &&PathBuf| folder.join(file).is_file();
+            let has_file = |file: &&PathBuf| {
+                let copy = folder.join(file);
+                copy.is_file() || is_world(&copy)
+            };
             let is_data = |file: &&PathBuf| file.extension().is_none_or(|end| end != "toml");
             let copies = files.iter().filter(is_data).filter(has_file).cloned();
             let copies: BTreeSet<PathBuf> = copies.collect();
@@ -124,7 +129,13 @@ impl BackupFolder {
     fn contents_of(&self, name: &str) -> Option<Vec<PathBuf>> {
         let path = self.path.join(name).join(CONTENTS);
         let contents = crate::read_settings(&path, MAX_CONTENTS_BYTES).ok()?;
-        let files = contents.strip_prefix(HEADER)?.lines().map(PathBuf::from);
+        let list = [HEADER, OLD_HEADER].map(|header| contents.strip_prefix(header));
+        let files = list
+            .into_iter()
+            .flatten()
+            .next()?
+            .lines()
+            .map(PathBuf::from);
         files.map(|file| is_inside(&file).then_some(file)).collect()
     }
 }
@@ -144,14 +155,9 @@ impl NewBackup {
     }
 
     pub fn finish(self) -> Result<String, io::Error> {
-        let mut attempts = 1;
-        while let Err(err) = put_in_place(&self.unfinished, &self.finished) {
-            if attempts == FINISH_ATTEMPTS {
-                self.abandon();
-                return Err(err);
-            }
-            attempts += 1;
-            thread::sleep(FINISH_DELAY);
+        if let Err(err) = put_in_place(&self.unfinished, &self.finished) {
+            self.abandon();
+            return Err(err);
         }
         Ok(self.name)
     }
@@ -183,21 +189,23 @@ fn line_of(file: &Path) -> Option<String> {
 fn remove(folder: &Path, files: &[PathBuf]) -> Result<(), io::Error> {
     let mut folders = BTreeSet::new();
     for file in files {
-        remove_file(&folder.join(file))?;
+        remove_entry(&folder.join(file))?;
         let parents = file.ancestors().skip(1);
         folders.extend(parents.filter(|parent| *parent != Path::new("")));
     }
-    remove_file(&folder.join(CONTENTS))?;
+    remove_entry(&folder.join(CONTENTS))?;
     for inner in folders.into_iter().rev() {
         remove_empty(&folder.join(inner))?;
     }
     remove_empty(folder)
 }
 
-fn remove_file(path: &Path) -> Result<(), io::Error> {
-    match fs::remove_file(path) {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
+fn remove_entry(path: &Path) -> Result<(), io::Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => remove_world(path),
+        Ok(_) => fs::remove_file(path),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
     }
 }
 

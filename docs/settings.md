@@ -27,21 +27,23 @@ Keep `xbox_auth = true`. With `false` anyone can join under any name, and there 
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `file` | `"worlds/main.redb"` | File with the main world and the players. Write folders with `/` |
+| `folder` | `"worlds/main"` | Folder with the main world and the players. Write it with `/` |
 | `game_mode` | `"creative"` | `"creative"`, `"survival"`, `"adventure"`, or `"spectator"` |
 | `generator` | the one the world had, or `"flat"` | What makes the land nobody has changed yet: `"flat"` or `"terrain"` |
 | `seed` | the one the world had, or `0` | Whole number that decides the shape of the land. `"flat"` does not use it |
+
+A settings file of before, with `file = "worlds/main.redb"`, still works and means the folder `worlds/main`.
 
 The server does not start if there is no generator with that name. See [the land of a world](worlds.md#the-land-of-a-world) before you change it in a world you already use.
 
 ## [[worlds]]
 
-One block for each extra world that needs its own file, game mode, or land. A world without `generator` does not take the one of the main world. See [worlds and copies](worlds.md).
+One block for each extra world that needs its own folder, game mode, or land. A world without `generator` does not take the one of the main world. See [worlds and copies](worlds.md).
 
 ```toml
 [[worlds]]
 name = "arena"
-file = "worlds/arena.redb"
+folder = "worlds/arena"
 game_mode = "survival"
 generator = "terrain"
 seed = 1234

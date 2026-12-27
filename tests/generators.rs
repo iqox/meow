@@ -29,7 +29,7 @@ impl Folder {
 
     fn open(&self, air: u32) -> Storage {
         Storage::open(
-            &self.0.join("world.redb"),
+            &self.0.join("world"),
             air,
             Arc::clone(&PALETTE),
             BlockUpgrades::default(),

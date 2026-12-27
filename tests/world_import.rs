@@ -53,7 +53,7 @@ impl Folder {
     }
 
     fn destination(&self) -> PathBuf {
-        self.0.join("world.redb")
+        self.0.join("imported")
     }
 
     fn open(&self) -> Storage {
@@ -204,7 +204,7 @@ fn a_world_keeps_everything_it_had() {
     assert_eq!(loaded.block([1, 70, 2]), block("oak_log"));
     assert_eq!(loaded.highest_block(1, 2), Some(70));
     assert_eq!(loaded.highest_block(1, 3), None);
-    assert!(storage.time().is_ok());
+    assert!(matches!(storage.time(), Ok(Some(18_703))));
     assert!(matches!(storage.load([9, 9]), Ok(None)));
     drop(storage);
 

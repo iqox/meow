@@ -16,7 +16,7 @@ use xo_player::{
     join_packets,
 };
 use xo_protocol::GamePacket;
-use xo_storage::{Backup, StorageError};
+use xo_storage::{StorageError, WorldBackup};
 use xo_world::Generator;
 
 use crate::generator::GeneratorPool;
@@ -92,7 +92,7 @@ pub(crate) enum LevelCommand {
         id: PlayerId,
     },
     Console(String),
-    BackUp(oneshot::Sender<Answers<Result<Backup, StorageError>>>),
+    BackUp(oneshot::Sender<Answers<Result<WorldBackup, StorageError>>>),
     Measure(oneshot::Sender<Answers<WorldStatus>>),
     LimitPlayers(usize),
     Answer {
@@ -220,7 +220,7 @@ fn start_storage(
     let thread = std::thread::Builder::new()
         .name("storage".to_owned())
         .spawn(move || match storage {
-            WorldStorage::File(mut storage) => {
+            WorldStorage::Folder(mut storage) => {
                 run_storage(
                     &mut storage,
                     &catalog,

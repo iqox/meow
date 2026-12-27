@@ -3,7 +3,8 @@
 /modules/*
 !/modules/.gitkeep
 /nethernet_identity.key
-/world.redb
+/world.redb*
+/world/
 /data.redb
 /data.redb.new
 /xo.toml
@@ -13,7 +14,6 @@
 /access.toml
 /access.toml.new
 /nethernet_identity.key.new
-/world.redb.new
 /backups/
 /logs/
 /packs/

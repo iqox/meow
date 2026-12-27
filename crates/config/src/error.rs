@@ -40,8 +40,8 @@ pub enum ConfigError {
     TooManyPeerPorts { count: usize, max: usize },
     #[error("`server.peer_ports` must not contain `server.port` ({0})")]
     PeerPortsContainServerPort(u16),
-    #[error("`world.file` is empty")]
-    NoWorldFile,
+    #[error("`world.folder` is empty")]
+    NoWorldFolder,
     #[error(
         "`world.game_mode` is \"{0}\", but it must be \"creative\", \"survival\", \"adventure\", or \"spectator\""
     )]

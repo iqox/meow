@@ -1,17 +1,20 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use redb::{ReadTransaction, ReadableTable, TableDefinition};
+use xo_leveldb::{Database as LevelDb, LevelDbError};
 use xo_protocol::BlockPalette;
 use xo_world::{BlockUpgrades, Column, column_prefix};
 
-use crate::{COLUMNS, LevelData, StorageError, StoredRecord};
+use crate::{LevelData, OWN_RECORDS, StorageError, StoredRecord};
 
 pub const MAX_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const POSITION_BYTES: usize = 8;
+
+const KEY_SUB_CHUNK: u8 = 0x2f;
+const KEY_OLD_VERSION: u8 = 0x76;
+const LONGEST_SUFFIX: [u8; 2] = [u8::MAX; 2];
 
 type Records = BTreeMap<Vec<u8>, Vec<u8>>;
-
-const LONGEST_SUFFIX: [u8; 2] = [u8::MAX; 2];
 
 pub struct Snapshot {
     pub(crate) records: Records,
@@ -35,47 +38,56 @@ impl Snapshot {
     }
 }
 
+pub(crate) fn is_column_key(key: &[u8]) -> bool {
+    !key.starts_with(OWN_RECORDS)
+        && matches!(
+            key.get(POSITION_BYTES..),
+            Some([0x2b..=0x41 | KEY_OLD_VERSION] | [KEY_SUB_CHUNK, _])
+        )
+}
+
+enum SnapshotStop {
+    TooLarge,
+    Db(LevelDbError),
+}
+
+impl From<LevelDbError> for SnapshotStop {
+    fn from(err: LevelDbError) -> Self {
+        Self::Db(err)
+    }
+}
+
 pub(crate) fn all_records(
-    transaction: &ReadTransaction,
+    database: &LevelDb,
     max_bytes: usize,
-) -> Result<Option<Records>, redb::Error> {
-    let table = transaction.open_table(COLUMNS)?;
+) -> Result<Option<Records>, LevelDbError> {
     let mut records = Records::new();
     let mut room = max_bytes;
-    for entry in table.iter()? {
-        let (key, value) = entry?;
-        let (key, value) = (key.value(), value.value());
+    match database.view().visit(|key, value| {
+        if !is_column_key(key) {
+            return Ok(());
+        }
         let Some(left) = room.checked_sub(key.len().saturating_add(value.len())) else {
-            return Ok(None);
+            return Err(SnapshotStop::TooLarge);
         };
         room = left;
         records.insert(key.to_vec(), value.to_vec());
+        Ok(())
+    }) {
+        Ok(()) => Ok(Some(records)),
+        Err(SnapshotStop::TooLarge) => Ok(None),
+        Err(SnapshotStop::Db(err)) => Err(err),
     }
-    Ok(Some(records))
 }
 
 pub(crate) fn records(
-    transaction: &ReadTransaction,
+    database: &LevelDb,
     position: [i32; 2],
-) -> Result<Vec<StoredRecord>, redb::Error> {
+) -> Result<Vec<StoredRecord>, LevelDbError> {
     let (first, last) = keys_of(position);
-    let table = transaction.open_table(COLUMNS)?;
-    table
-        .range(first.as_slice()..=last.as_slice())?
-        .map(|entry| {
-            let (key, value) = entry?;
-            Ok((key.value().to_vec(), value.value().to_vec()))
-        })
-        .collect()
-}
-
-pub(crate) fn read(
-    transaction: &ReadTransaction,
-    table: TableDefinition<&[u8], &[u8]>,
-    key: &[u8],
-) -> Result<Option<Vec<u8>>, redb::Error> {
-    let table = transaction.open_table(table)?;
-    Ok(table.get(key)?.map(|value| value.value().to_vec()))
+    let mut found = database.range(&first, &last)?;
+    found.retain(|(key, _)| is_column_key(key));
+    Ok(found)
 }
 
 pub(crate) fn column<'a>(

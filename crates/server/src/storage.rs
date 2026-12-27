@@ -7,7 +7,7 @@ use xo_player::{
     SavedPlayer, UnsavedLevel, UnsavedPlayer,
 };
 use xo_protocol::SpawnCatalog;
-use xo_storage::{Backup, MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer};
+use xo_storage::{MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer, WorldBackup};
 use xo_world::{Column, Generator, SavedColumn};
 
 use crate::BoxError;
@@ -26,7 +26,7 @@ pub(crate) struct Loan {
 
 pub(crate) type Borrower = oneshot::Sender<Result<Loan, StorageError>>;
 
-pub(crate) type BackupTaker = oneshot::Sender<Result<Backup, StorageError>>;
+pub(crate) type BackupTaker = oneshot::Sender<Result<WorldBackup, StorageError>>;
 
 pub(crate) enum StorageRequest {
     Load([i32; 2]),

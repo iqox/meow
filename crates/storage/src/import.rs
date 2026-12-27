@@ -1,22 +1,16 @@
 use std::collections::BTreeMap;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
-use redb::{Database, ReadableDatabase, ReadableTable};
-use xo_leveldb::{LevelDbError, Snapshot};
+use xo_leveldb::{LevelDbError, Snapshot, View};
 use xo_protocol::BlockPalette;
 use xo_world::{BlockUpgrades, Column, DiskError};
 
-use crate::database_file::create_unfinished;
-use crate::level_data::{LevelData, LevelDataError, read_level_data};
-use crate::{
-    CACHE_BYTES, COLUMNS, LEVEL_DATA, OTHER_RECORDS, OWN_RECORDS, StoredRecord, TABLES,
-    put_in_place,
-};
+use crate::database_file::{BatchWriter, prepare_unfinished_folder, put_in_place};
+use crate::level_data::{LevelData, LevelDataError, read_level_data, write_fresh_level_files};
+use crate::snapshot::{POSITION_BYTES, is_column_key};
+use crate::{CACHE_BYTES, OWN_RECORDS, StoredRecord};
 
-const POSITION_BYTES: usize = 8;
-const KEY_SUB_CHUNK: u8 = 0x2f;
-const KEY_OLD_VERSION: u8 = 0x76;
 const MAX_REPORTED_BLOCKS: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
@@ -30,7 +24,7 @@ pub enum ImportError {
     #[error(transparent)]
     File(#[from] io::Error),
     #[error(transparent)]
-    Database(#[from] redb::Error),
+    Database(LevelDbError),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -55,8 +49,42 @@ pub fn import(
     let level_data = read_level_data(world)?;
     let level = LevelData::decode(&level_data)?;
     let source = Snapshot::open(&world.join("db"))?;
-    let (mut database, unfinished) = create_unfinished(destination, CACHE_BYTES, TABLES)?;
-    let other_records = copy(&source, &level_data, &database)?;
+    let unfinished = prepare_unfinished_folder(destination)?;
+    let report = match import_into(&source, &level_data, level, &unfinished, blocks, upgrades) {
+        Ok(report) => report,
+        Err(err) => {
+            let _ = fs::remove_dir_all(&unfinished);
+            return Err(err);
+        }
+    };
+    if let Err(err) = put_in_place(&unfinished, destination) {
+        let _ = fs::remove_dir_all(&unfinished);
+        return Err(err.into());
+    }
+    Ok(report)
+}
+
+fn import_into(
+    source: &Snapshot,
+    level_data: &[u8],
+    level: LevelData,
+    unfinished: &Path,
+    blocks: &BlockPalette,
+    upgrades: &BlockUpgrades,
+) -> Result<ImportReport, ImportError> {
+    let mut writer = BatchWriter::open(unfinished, CACHE_BYTES).map_err(ImportError::Database)?;
+    let mut other_records = 0;
+    source.visit(|key, value| {
+        if key.starts_with(OWN_RECORDS) {
+            return Ok(());
+        }
+        if !is_column_key(key) {
+            other_records += 1;
+        }
+        writer.put(key, value).map_err(ImportError::Database)?;
+        Ok::<(), ImportError>(())
+    })?;
+    let database = writer.finish().map_err(ImportError::Database)?;
     let mut report = ImportReport {
         level,
         columns: 0,
@@ -65,69 +93,34 @@ pub fn import(
         unknown_blocks: BTreeMap::new(),
         other_records,
     };
-    database.compact().map_err(redb::Error::from)?;
-    check_columns(&database, blocks, upgrades, &mut report)?;
+    check_columns(&database.view(), blocks, upgrades, &mut report)
+        .map_err(ImportError::Database)?;
     drop(database);
-    put_in_place(&unfinished, destination)?;
+    write_fresh_level_files(unfinished, level_data, &report.level.name)?;
     Ok(report)
 }
 
-fn copy(source: &Snapshot, level_data: &[u8], database: &Database) -> Result<usize, ImportError> {
-    let mut transaction = database.begin_write().map_err(redb::Error::from)?;
-    transaction.set_quick_repair(true);
-    let mut others = 0;
-    {
-        let mut columns = transaction.open_table(COLUMNS).map_err(redb::Error::from)?;
-        let mut other_records = transaction
-            .open_table(OTHER_RECORDS)
-            .map_err(redb::Error::from)?;
-        source.visit(|key, value| {
-            if key.starts_with(OWN_RECORDS) {
-                return Ok(());
-            }
-            let table = if is_column_key(key) {
-                &mut columns
-            } else {
-                others += 1;
-                &mut other_records
-            };
-            table.insert(key, value).map_err(redb::Error::from)?;
-            Ok::<(), ImportError>(())
-        })?;
-        other_records
-            .insert(LEVEL_DATA, level_data)
-            .map_err(redb::Error::from)?;
-    }
-    transaction.commit().map_err(redb::Error::from)?;
-    Ok(others)
-}
-
-fn is_column_key(key: &[u8]) -> bool {
-    matches!(
-        key.get(POSITION_BYTES..),
-        Some([0x2b..=0x41 | KEY_OLD_VERSION] | [KEY_SUB_CHUNK, _])
-    )
-}
-
 fn check_columns(
-    database: &Database,
+    view: &View,
     blocks: &BlockPalette,
     upgrades: &BlockUpgrades,
     report: &mut ImportReport,
-) -> Result<(), redb::Error> {
-    let table = database.begin_read()?.open_table(COLUMNS)?;
+) -> Result<(), LevelDbError> {
     let mut current: Option<[u8; POSITION_BYTES]> = None;
     let mut records: Vec<StoredRecord> = Vec::new();
-    for entry in table.iter()? {
-        let (key, value) = entry?;
-        let position = key.value().first_chunk().copied();
+    view.visit(|key, value| {
+        if !is_column_key(key) {
+            return Ok::<(), LevelDbError>(());
+        }
+        let position = key.first_chunk().copied();
         if position != current {
             check_column(current, &records, blocks, upgrades, report);
             records.clear();
             current = position;
         }
-        records.push((key.value().to_vec(), value.value().to_vec()));
-    }
+        records.push((key.to_vec(), value.to_vec()));
+        Ok(())
+    })?;
     check_column(current, &records, blocks, upgrades, report);
     Ok(())
 }

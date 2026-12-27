@@ -33,8 +33,8 @@ max_connections_per_address = 8
 max_copies = 128
 
 [world]
-# File that keeps the world and its players. Separate folders with /, not \.
-file = "worlds/main.redb"
+# Folder that keeps the world and its players. Separate folders with /, not \.
+folder = "worlds/main"
 # "creative", "survival", "adventure", or "spectator".
 # A player whose mode was changed with /gamemode keeps it.
 game_mode = "creative"
@@ -45,10 +45,10 @@ game_mode = "creative"
 # seed = 1234
 
 # Other worlds are opened with the server. Repeat this block for each one.
-# Files in the folder `worlds` are opened too, without writing them here.
+# Worlds in the folder `worlds` are opened too, without writing them here.
 # [[worlds]]
 # name = "arena"
-# file = "worlds/arena.redb"
+# folder = "worlds/arena"
 # game_mode = "survival"
 # generator = "terrain"
 # seed = 1234

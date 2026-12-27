@@ -1,86 +1,74 @@
-use std::io;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use redb::backends::InMemoryBackend;
-use redb::{Database, StorageBackend};
 use xo_protocol::BlockPalette;
 use xo_storage::{Storage, StoredPlayer};
 use xo_world::{BlockUpgrades, Column, UnsavedColumn};
 
 const COLUMNS: i32 = 24;
 const PLAYERS: u8 = 12;
+const CUTS: usize = 60;
+
+type Files<'a> = &'a [(&'a str, &'a [u8])];
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
     Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
-#[derive(Clone, Debug)]
-enum Change {
-    Write(usize, Vec<u8>),
-    Resize(usize),
-    Sync,
-}
+struct Folder(PathBuf);
 
-#[derive(Debug)]
-struct WatchedDisk {
-    contents: InMemoryBackend,
-    changes: Sender<Change>,
-}
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("xo-power-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
 
-impl WatchedDisk {
-    fn tell(&self, change: Change) -> io::Result<()> {
-        self.changes.send(change).map_err(io::Error::other)
+    fn holding(&self, files: &[(PathBuf, Vec<u8>)]) -> PathBuf {
+        let world = self.0.join("cut");
+        let _ = fs::remove_dir_all(&world);
+        fs::create_dir_all(world.join("db")).unwrap();
+        for (file, bytes) in files {
+            fs::write(world.join(file), bytes).unwrap();
+        }
+        world
     }
 }
 
-impl StorageBackend for WatchedDisk {
-    fn len(&self) -> io::Result<u64> {
-        self.contents.len()
-    }
-
-    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
-        self.contents.read(offset, out)
-    }
-
-    fn set_len(&self, len: u64) -> io::Result<()> {
-        self.tell(Change::Resize(usize::try_from(len).unwrap()))?;
-        self.contents.set_len(len)
-    }
-
-    fn sync_data(&self) -> io::Result<()> {
-        self.tell(Change::Sync)
-    }
-
-    fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
-        self.tell(Change::Write(
-            usize::try_from(offset).unwrap(),
-            data.to_vec(),
-        ))?;
-        self.contents.write(offset, data)
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-fn storage_on(bytes: &[u8]) -> (Storage, Receiver<Change>) {
-    let (changes, received) = channel();
-    let bytes = bytes.to_vec();
-    let open = move || {
-        let contents = InMemoryBackend::new();
-        contents.set_len(bytes.len() as u64)?;
-        contents.write(0, &bytes)?;
-        let changes = changes.clone();
-        Ok(Database::builder().create_with_backend(WatchedDisk { contents, changes })?)
-    };
+fn open(world: &Path) -> Storage {
     let palette = Arc::clone(&PALETTE);
-    match Storage::opened_by(
-        open,
-        block("minecraft:air"),
-        palette,
-        BlockUpgrades::default(),
-    ) {
-        Ok(storage) => (storage, received),
+    let air = block("minecraft:air");
+    match Storage::open(world, air, palette, BlockUpgrades::default()) {
+        Ok(storage) => storage,
         Err(err) => unreachable!("the world is broken: {err}"),
     }
+}
+
+fn files_of(world: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    for folder in ["", "db"] {
+        for entry in fs::read_dir(world.join(folder)).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_file() && entry.file_name() != "LOCK" {
+                let bytes = fs::read(entry.path()).unwrap();
+                files.push((Path::new(folder).join(entry.file_name()), bytes));
+            }
+        }
+    }
+    files.sort_unstable();
+    files
+}
+
+fn is_log(file: &Path) -> bool {
+    file.extension().is_some_and(|end| end == "log")
 }
 
 fn block(name: &str) -> u32 {
@@ -138,104 +126,135 @@ fn is_whole(storage: &mut Storage, moment: Moment) -> bool {
         let player = storage.load_player(&[number]).unwrap();
         player == Some(vec![moment.item; 700])
     });
-    columns && players && storage.time().unwrap() == Some(moment.time)
-}
-
-fn apply<'a>(bytes: &mut Vec<u8>, changes: impl IntoIterator<Item = &'a Change>) {
-    for change in changes {
-        match change {
-            Change::Write(offset, data) => {
-                let end = offset + data.len();
-                bytes.resize(bytes.len().max(end), 0);
-                bytes[*offset..end].copy_from_slice(data);
-            }
-            Change::Resize(len) => bytes.resize(*len, 0),
-            Change::Sync => {}
-        }
-    }
-}
-
-fn torn(change: &Change) -> Change {
-    match change {
-        Change::Write(offset, data) => Change::Write(*offset, data[..data.len() / 2].to_vec()),
-        change => change.clone(),
-    }
-}
-
-fn after_power_cut(before: &[u8], done: &[Change]) -> Vec<Vec<u8>> {
-    let is_sync = |change: &Change| matches!(change, Change::Sync);
-    let kept = done.iter().rposition(is_sync).map_or(0, |last| last + 1);
-    let (kept, unsure) = done.split_at(kept);
-    let mut disk = before.to_vec();
-    apply(&mut disk, kept);
-    let every_other = |first| unsure.iter().skip(first).step_by(2).cloned().collect();
-    let last_is_torn = match unsure.split_last() {
-        Some((last, others)) => [others, &[torn(last)]].concat(),
-        None => Vec::new(),
-    };
-    let arrived: [Vec<Change>; 6] = [
-        Vec::new(),
-        unsure.to_vec(),
-        every_other(0),
-        every_other(1),
-        unsure.last().cloned().into_iter().collect(),
-        last_is_torn,
-    ];
-    let disks = arrived.iter().map(|arrived| {
-        let mut disk = disk.clone();
-        apply(&mut disk, arrived);
-        disk
-    });
-    let mut disks: Vec<Vec<u8>> = disks.collect();
-    disks.sort_unstable();
-    disks.dedup();
-    disks
+    columns && players
 }
 
 #[test]
 fn a_power_cut_at_any_point_of_a_save_leaves_the_old_world_or_the_new_one() {
-    let (mut storage, changes) = storage_on(&[]);
+    let folder = Folder::new("save");
+    let world = folder.0.join("world");
+    let mut storage = open(&world);
     save(&mut storage, OLD);
-    let mut before = Vec::new();
-    apply(&mut before, &changes.try_iter().collect::<Vec<_>>());
+    let before = files_of(&world);
     save(&mut storage, NEW);
-    let changes: Vec<Change> = changes.try_iter().collect();
-    let syncs = changes
-        .iter()
-        .filter(|change| matches!(change, Change::Sync));
-    assert!(syncs.count() > 0, "a save must reach the disk");
+    let after = files_of(&world);
+    drop(storage);
+    let log_of = |files: &[(PathBuf, Vec<u8>)]| {
+        let log = files.iter().find(|(file, _)| is_log(file));
+        log.cloned().unwrap()
+    };
+    let ((name, old_log), (new_name, new_log)) = (log_of(&before), log_of(&after));
+    assert_eq!(name, new_name);
+    assert!(new_log.starts_with(&old_log), "a save only adds to the log");
 
     let (mut old, mut new) = (0, 0);
-    for cut in 0..=changes.len() {
-        for disk in after_power_cut(&before, &changes[..cut]) {
-            let (mut storage, _changes) = storage_on(&disk);
+    for cut in 0..=CUTS {
+        let len = old_log.len() + (new_log.len() - old_log.len()) * cut / CUTS;
+        let zeros = vec![0; new_log.len() - len];
+        for torn in [new_log[..len].to_vec(), [&new_log[..len], &zeros].concat()] {
+            let mut files = before.clone();
+            for (file, bytes) in &mut files {
+                if is_log(file) {
+                    bytes.clone_from(&torn);
+                }
+            }
+            let mut storage = open(&folder.holding(&files));
             if is_whole(&mut storage, NEW) {
                 new += 1;
             } else {
                 assert!(is_whole(&mut storage, OLD), "mixed at {cut}");
-                assert!(cut < changes.len(), "a finished save was lost");
+                assert!(cut < CUTS, "a finished save was lost");
                 old += 1;
             }
+            assert_eq!(storage.time().unwrap(), Some(OLD.time));
             save(&mut storage, NEW);
             assert!(is_whole(&mut storage, NEW), "not saved again at {cut}");
+            assert_eq!(storage.time().unwrap(), Some(NEW.time));
         }
     }
     assert!(old > 0 && new > 0, "{old} old and {new} new worlds");
 }
 
 #[test]
-fn a_power_cut_while_a_world_is_opened_loses_nothing() {
-    let (mut storage, changes) = storage_on(&[]);
+fn a_power_cut_while_the_level_file_is_replaced_keeps_one_of_the_two() {
+    let folder = Folder::new("level");
+    let world = folder.0.join("world");
+    let mut storage = open(&world);
     save(&mut storage, OLD);
-    let mut before = Vec::new();
-    apply(&mut before, &changes.try_iter().collect::<Vec<_>>());
-    let (storage, changes) = storage_on(&before);
+    let old_level = fs::read(world.join("level.dat")).unwrap();
+    save(&mut storage, NEW);
     drop(storage);
-    let changes: Vec<Change> = changes.try_iter().collect();
-    for cut in 0..=changes.len() {
-        for disk in after_power_cut(&before, &changes[..cut]) {
-            let (mut storage, _changes) = storage_on(&disk);
-            assert!(is_whole(&mut storage, OLD), "damaged at {cut}");
-        }
+    let new_level = fs::read(world.join("level.dat")).unwrap();
+    let is_level = |file: &Path| file.to_string_lossy().starts_with("level");
+    let mut others = files_of(&world);
+    others.retain(|(file, _)| !is_level(file));
+
+    let half = new_level[..new_level.len() / 2].to_vec();
+    let steps: [(Files, i64); 5] = [
+        (
+            &[("level.dat", &old_level), ("level.dat.new", &half)],
+            OLD.time,
+        ),
+        (
+            &[("level.dat", &old_level), ("level.dat.new", &new_level)],
+            OLD.time,
+        ),
+        (
+            &[("level.dat_old", &old_level), ("level.dat.new", &new_level)],
+            OLD.time,
+        ),
+        (
+            &[("level.dat_old", &old_level), ("level.dat", &new_level)],
+            NEW.time,
+        ),
+        (
+            &[("level.dat_old", &old_level), ("level.dat", &half)],
+            OLD.time,
+        ),
+    ];
+    for (level_files, time) in steps {
+        let mut files = others.clone();
+        let level_files = level_files.iter().copied();
+        files.extend(level_files.map(|(file, bytes)| (file.into(), bytes.to_vec())));
+        let place = folder.holding(&files);
+        let mut storage = open(&place);
+        assert_eq!(storage.time().unwrap(), Some(time));
+        assert!(is_whole(&mut storage, NEW));
+        save(&mut storage, NEW);
+        drop(storage);
+        assert_eq!(open(&place).time().unwrap(), Some(NEW.time));
+        let kept = fs::read(place.join("level.dat_old")).unwrap();
+        assert!(
+            kept == old_level || kept == new_level,
+            "a damaged file replaced a good one"
+        );
     }
+}
+
+#[test]
+fn a_world_whose_level_files_are_all_damaged_is_never_started_again() {
+    let folder = Folder::new("damaged");
+    let world = folder.0.join("world");
+    save(&mut open(&world), OLD);
+    let level = fs::read(world.join("level.dat")).unwrap();
+    let reopened = || {
+        let blocks = Arc::clone(&PALETTE);
+        Storage::open(
+            &world,
+            block("minecraft:air"),
+            blocks,
+            BlockUpgrades::default(),
+        )
+    };
+    for damaged in [Some("half"), None] {
+        for file in ["level.dat", "level.dat_old"] {
+            match damaged {
+                Some(bytes) => fs::write(world.join(file), bytes).unwrap(),
+                None => fs::remove_file(world.join(file)).unwrap(),
+            }
+        }
+        assert!(reopened().is_err());
+    }
+    fs::write(world.join("level.dat"), level).unwrap();
+    assert!(is_whole(&mut open(&world), OLD));
 }

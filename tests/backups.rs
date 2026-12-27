@@ -8,7 +8,7 @@ use xo_config::AccessList;
 use xo_player::{Caller, ServerRequest};
 use xo_protocol::{BlockPalette, GameMode};
 use xo_server::BackupFolder;
-use xo_storage::{Backup, Storage, StorageError, StoredPlayer};
+use xo_storage::{Storage, StorageError, StoredPlayer, WorldBackup};
 use xo_testing::TestServer;
 use xo_world::{BlockUpgrades, Column, UnsavedColumn};
 
@@ -85,13 +85,14 @@ fn holds(storage: &mut Storage, block_name: &str, item: &[u8], time: i64) -> boo
 #[test]
 fn a_backup_holds_the_moment_it_was_asked_while_the_world_goes_on() {
     let folder = Folder::new("moment");
-    let mut storage = open(&folder.file("world.redb"));
+    let mut storage = open(&folder.file("world"));
     save(&mut storage, "minecraft:stone", b"sword", 5);
     let backup = storage.backup().unwrap();
-    let copy = folder.file("copy.redb");
+    let copy = folder.file("copy");
     let is_saved = Cell::new(false);
+    let place = &copy;
     let written = std::thread::scope(|scope| {
-        let writer = scope.spawn(|| backup.write(&copy, || false));
+        let writer = scope.spawn(move || backup.write(place, || false));
         save(&mut storage, "minecraft:dirt", b"apple", 9);
         is_saved.set(holds(&mut storage, "minecraft:dirt", b"apple", 9));
         writer.join().unwrap()
@@ -104,28 +105,28 @@ fn a_backup_holds_the_moment_it_was_asked_while_the_world_goes_on() {
 #[test]
 fn a_closed_world_is_copied_without_changing_it() {
     let folder = Folder::new("closed");
-    let world = folder.file("world.redb");
+    let world = folder.file("world");
     save(&mut open(&world), "minecraft:stone", b"sword", 5);
-    let before = fs::read(&world).unwrap();
-    let copy = folder.file("copy.redb");
-    let backup = Backup::of_closed(&world).unwrap();
+    let copy = folder.file("copy");
+    let backup = WorldBackup::of_closed(&world).unwrap();
     assert!(backup.write(&copy, || false).is_ok());
     drop(backup);
-    assert!(fs::read(&world).unwrap() == before);
+    assert!(holds(&mut open(&world), "minecraft:stone", b"sword", 5));
     assert!(holds(&mut open(&copy), "minecraft:stone", b"sword", 5));
     let _in_use = open(&world);
-    assert!(Backup::of_closed(&world).is_err());
+    assert!(WorldBackup::of_closed(&world).is_err());
 }
 
 #[test]
 fn a_backup_stops_when_asked_and_never_replaces_a_file() {
     let folder = Folder::new("stop");
-    let mut storage = open(&folder.file("world.redb"));
+    let mut storage = open(&folder.file("world"));
     save(&mut storage, "minecraft:stone", b"sword", 5);
     let backup = storage.backup().unwrap();
-    let stopped = backup.write(&folder.file("stopped.redb"), || true);
+    let stopped = backup.write(&folder.file("stopped"), || true);
     assert!(matches!(stopped, Err(StorageError::Interrupted)));
-    let known = folder.file("known.redb");
+    assert_eq!(folder.names(), ["world"]);
+    let known = folder.file("known");
     fs::write(&known, "mine").unwrap();
     assert!(matches!(
         backup.write(&known, || false),
@@ -147,6 +148,45 @@ fn make(folder: &BackupFolder, day: u32, files: &[&str]) -> String {
         fs::write(backup.place_for(file).unwrap(), "copy").unwrap();
     }
     backup.finish().unwrap()
+}
+
+#[test]
+fn the_folder_of_a_world_is_removed_without_the_files_of_others() {
+    let folder = Folder::new("folders");
+    let backups = BackupFolder::new(folder.0.clone());
+    let mut made = Vec::new();
+    for day in 0..3 {
+        let backup = backups.begin(on_day(day), &["worlds/main".into()]).unwrap();
+        let place = backup.place_for(Path::new("worlds/main")).unwrap();
+        save(&mut open(&place), "minecraft:stone", b"sword", 5);
+        made.push(backup.finish().unwrap());
+    }
+    let mine = folder.file(&made[0]).join("worlds/main/db/notes.txt");
+    fs::write(&mine, "mine").unwrap();
+    assert_eq!(backups.prune(1).unwrap(), 2);
+    assert!(!folder.file(&made[1]).exists());
+    let left = |inner: &str| {
+        fs::read_dir(folder.file(&made[0]).join(inner))
+            .unwrap()
+            .count()
+    };
+    assert_eq!((left("worlds/main"), left("worlds/main/db")), (1, 1));
+    let last = folder.file(&made[2]).join("worlds/main");
+    assert!(holds(&mut open(&last), "minecraft:stone", b"sword", 5));
+}
+
+#[test]
+fn backups_with_the_list_of_before_are_still_known() {
+    let folder = Folder::new("header");
+    let backups = BackupFolder::new(folder.0.clone());
+    let old = make(&backups, 0, &["world.redb"]);
+    let header = "# A backup made by xo. To restore it, stop the server and copy the files\n\
+        # of this list over the ones of the server.\n";
+    let list = folder.file(&old).join("xo-backup.txt");
+    fs::write(list, format!("{header}world.redb\n")).unwrap();
+    assert_eq!(backups.newest().unwrap(), Some(on_day(0)));
+    make(&backups, 1, &["world.redb"]);
+    assert_eq!(backups.prune(1).unwrap(), 1);
 }
 
 const WORLDS: [&str; 2] = ["world.redb", "worlds/arena.redb"];

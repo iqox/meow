@@ -34,7 +34,7 @@ fn the_default_file_holds_the_default_values() {
     assert!(config.lan);
     assert_eq!(config.max_connections_per_address, 8);
     assert_eq!(config.max_copies, 128);
-    assert_eq!(config.world_file, Path::new("worlds/main.redb"));
+    assert_eq!(config.world_folder, Path::new("worlds/main"));
     assert_eq!(config.game_mode, GameMode::Creative);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));
@@ -70,7 +70,7 @@ fn every_option_can_be_changed() {
         max_connections_per_address = 1
         max_copies = 0
         [world]
-        file = "worlds/ana.redb"
+        folder = "worlds/ana"
         game_mode = "spectator"
         generator = "sky"
         seed = 3
@@ -104,7 +104,7 @@ fn every_option_can_be_changed() {
         lan: false,
         max_connections_per_address: 1,
         max_copies: 0,
-        world_file: "worlds/ana.redb".into(),
+        world_folder: "worlds/ana".into(),
         game_mode: GameMode::Spectator,
         land: LandConfig {
             generator: Some("sky".to_owned()),
@@ -318,7 +318,7 @@ fn texts_are_bounded_and_have_no_control_characters() {
     );
     assert_eq!(
         ServerConfig::parse("[world]\nfile = \"\""),
-        Err(ConfigError::NoWorldFile)
+        Err(ConfigError::NoWorldFolder)
     );
     assert_eq!(
         ServerConfig::parse("[world]\ngame_mode = \"Creative\""),
@@ -357,7 +357,7 @@ fn other_worlds_use_the_mode_of_the_main_one_unless_they_have_their_own() {
         game_mode = "adventure"
         [[worlds]]
         name = "arena"
-        file = "maps/arena.redb"
+        folder = "maps/arena"
         game_mode = "survival"
         [[worlds]]
         name = "lobby-2"
@@ -369,10 +369,13 @@ fn other_worlds_use_the_mode_of_the_main_one_unless_they_have_their_own() {
         unreachable!("there are two worlds");
     };
     assert_eq!(arena.name.as_str(), "arena");
-    assert_eq!(arena.file, Some(PathBuf::from("maps/arena.redb")));
+    assert_eq!(arena.folder, Some(PathBuf::from("maps/arena")));
     assert_eq!(arena.game_mode, GameMode::Survival);
     assert_eq!(lobby.name.as_str(), "lobby-2");
-    assert_eq!((&lobby.file, lobby.game_mode), (&None, GameMode::Adventure));
+    assert_eq!(
+        (&lobby.folder, lobby.game_mode),
+        (&None, GameMode::Adventure)
+    );
 }
 
 #[test]
@@ -402,7 +405,7 @@ fn a_world_cannot_be_written_twice_or_be_the_main_one() {
 }
 
 #[test]
-fn an_imported_world_goes_to_the_file_that_is_opened() {
+fn each_world_has_its_folder_and_the_files_of_before_name_one() {
     let config = parse(
         r#"
         [world]
@@ -414,16 +417,16 @@ fn an_imported_world_goes_to_the_file_that_is_opened() {
         name = "lobby"
         "#,
     );
-    for (name, file) in [
-        ("arena", "maps/arena.redb"),
-        ("lobby", "worlds/lobby.redb"),
-        ("other", "worlds/other.redb"),
+    for (name, folder) in [
+        ("arena", "maps/arena"),
+        ("lobby", "worlds/lobby"),
+        ("other", "worlds/other"),
     ] {
         let name = WorldName::parse(name);
-        let found = name.as_ref().map(|name| config.file_of(name));
-        assert_eq!(found.ok(), Some(PathBuf::from(file)));
+        let found = name.as_ref().map(|name| config.folder_of(name));
+        assert_eq!(found.ok(), Some(PathBuf::from(folder)));
     }
-    assert_eq!(config.file_of(&WorldName::main()), Path::new("main.redb"));
+    assert_eq!(config.folder_of(&WorldName::main()), Path::new("main"));
 }
 
 #[test]

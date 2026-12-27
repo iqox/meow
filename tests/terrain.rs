@@ -212,7 +212,7 @@ fn first_words(name: &str, settings: &str, stored: Option<&str>) -> String {
     std::fs::write(folder.join("configuration.toml"), settings).unwrap();
     if let Some(generator) = stored {
         std::fs::create_dir_all(folder.join("worlds")).unwrap();
-        let path = folder.join("worlds/main.redb");
+        let path = folder.join("worlds/main");
         let blocks = Arc::clone(&PALETTE);
         let air = block("minecraft:air");
         let mut storage = Storage::open(&path, air, blocks, BlockUpgrades::default()).unwrap();
@@ -241,7 +241,7 @@ fn a_generator_that_nobody_brings_stops_the_start() {
         "[server]\nxbox_auth = false\n[world]\ngenerator = \"mountans\"\n",
         None,
     );
-    let reason = "cannot open worlds/main.redb: no module brings the generator \"mountans\", there are only: flat";
+    let reason = "cannot open worlds/main: no module brings the generator \"mountans\", there are only: flat";
     assert!(said.contains(reason), "{said}");
 }
 

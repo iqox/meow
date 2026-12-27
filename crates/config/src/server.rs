@@ -34,7 +34,7 @@ pub struct LandConfig {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WorldConfig {
     pub name: WorldName,
-    pub file: Option<PathBuf>,
+    pub folder: Option<PathBuf>,
     pub game_mode: GameMode,
     pub land: LandConfig,
 }
@@ -91,7 +91,7 @@ impl Default for GameplayConfig {
 }
 
 pub const WORLDS_FOLDER: &str = "worlds";
-pub const WORLD_EXTENSION: &str = "redb";
+pub const OLD_WORLD_EXTENSION: &str = "redb";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ServerConfig {
@@ -106,7 +106,7 @@ pub struct ServerConfig {
     pub lan: bool,
     pub max_connections_per_address: u16,
     pub max_copies: u16,
-    pub world_file: PathBuf,
+    pub world_folder: PathBuf,
     pub game_mode: GameMode,
     pub land: LandConfig,
     pub worlds: Vec<WorldConfig>,
@@ -120,13 +120,13 @@ pub struct ServerConfig {
 
 impl ServerConfig {
     #[must_use]
-    pub fn file_of(&self, name: &WorldName) -> PathBuf {
+    pub fn folder_of(&self, name: &WorldName) -> PathBuf {
         if name.is_main() {
-            return self.world_file.clone();
+            return self.world_folder.clone();
         }
         let configured = self.worlds.iter().find(|world| world.name == *name);
-        let file = configured.and_then(|world| world.file.clone());
-        file.unwrap_or_else(|| Path::new(WORLDS_FOLDER).join(format!("{name}.{WORLD_EXTENSION}")))
+        let folder = configured.and_then(|world| world.folder.clone());
+        folder.unwrap_or_else(|| Path::new(WORLDS_FOLDER).join(name.to_string()))
     }
 
     #[must_use]
@@ -156,8 +156,8 @@ impl ServerConfig {
             logs,
             packs,
         } = toml::from_str(source)?;
-        if world.file.is_empty() {
-            return Err(ConfigError::NoWorldFile);
+        if world.folder.is_empty() {
+            return Err(ConfigError::NoWorldFolder);
         }
         let main_mode = game_mode(world.game_mode)?;
         let port = number("server.port", server.port, &PORTS)?;
@@ -181,7 +181,7 @@ impl ServerConfig {
                 &CONNECTIONS_PER_ADDRESS,
             )?,
             max_copies: number("server.max_copies", server.max_copies, &COPIES)?,
-            world_file: world.file.into(),
+            world_folder: world_folder(world.folder),
             game_mode: main_mode,
             land: land(world.generator, world.seed)?,
             worlds: other_worlds(worlds, main_mode)?,
@@ -216,12 +216,12 @@ fn other_worlds(
         if worlds.iter().any(|known| known.name == name) {
             return Err(ConfigError::RepeatedWorld(world.name));
         }
-        if world.file.as_ref().is_some_and(String::is_empty) {
-            return Err(ConfigError::NoWorldFile);
+        if world.folder.as_ref().is_some_and(String::is_empty) {
+            return Err(ConfigError::NoWorldFolder);
         }
         worlds.push(WorldConfig {
             name,
-            file: world.file.map(PathBuf::from),
+            folder: world.folder.map(world_folder),
             game_mode: world.game_mode.map_or(Ok(main_mode), game_mode)?,
             land: land(world.generator, world.seed)?,
         });
@@ -342,4 +342,15 @@ fn game_mode(name: String) -> Result<GameMode, ConfigError> {
         "spectator" => Ok(GameMode::Spectator),
         _ => Err(ConfigError::UnknownGameMode(name)),
     }
+}
+
+fn world_folder(written: String) -> PathBuf {
+    let mut folder = PathBuf::from(written);
+    if folder
+        .extension()
+        .is_some_and(|end| end == OLD_WORLD_EXTENSION)
+    {
+        folder.set_extension("");
+    }
+    folder
 }

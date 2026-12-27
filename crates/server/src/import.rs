@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use xo_config::{ServerConfig, WorldName};
 use xo_world::BlockUpgrades;
 
+use crate::world_folder;
+
 const USAGE: &str = "usage: xo [import <world folder> [world name]]";
 
 pub(crate) struct WorldToImport {
@@ -37,11 +39,15 @@ impl WorldToImport {
     }
 
     pub(crate) fn import(&self, config: &ServerConfig) -> Result<(), io::Error> {
-        let file = config.file_of(&self.name);
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder)?;
+        let destination = config.folder_of(&self.name);
+        if world_folder::exists(&destination) {
+            let reason = format!(
+                "{} already exists and is not replaced",
+                destination.display()
+            );
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, reason));
         }
-        import_world(&self.folder, &file)
+        import_world(&self.folder, &destination)
     }
 }
 

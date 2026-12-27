@@ -2,37 +2,41 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod backup;
+mod convert;
 mod database_file;
 mod import;
 mod ledger;
 mod level_data;
 mod snapshot;
+mod world_folder;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
+use std::{fs, io};
 
-use redb::{Database, ReadableDatabase, TableDefinition};
+use xo_leveldb::{Database as LevelDb, LevelDbError, View};
 use xo_protocol::BlockPalette;
-use xo_world::{BlockUpgrades, Column, DiskError, SavedColumn, UnsavedColumn};
+use xo_world::{BlockUpgrades, Column, DiskError, MAX_Y, MIN_Y, SavedColumn, UnsavedColumn};
 
-use database_file::{DatabaseFile, Tables};
-
-pub use backup::Backup;
+pub use backup::{Backup, WorldBackup};
+pub use convert::convert;
 pub use database_file::put_in_place;
 pub use import::{ImportError, ImportReport, import};
 pub use ledger::DataFile;
+
 pub use level_data::{LevelData, LevelDataError, MAX_LEVEL_DATA_BYTES};
 pub use snapshot::{MAX_SNAPSHOT_BYTES, Snapshot};
+pub use world_folder::{is_world, remove_world};
 
-const COLUMNS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("columns");
-const PLAYERS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("players");
-const OTHER_RECORDS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("other_records");
-const TABLES: Tables = &[COLUMNS, PLAYERS, OTHER_RECORDS];
-const LEVEL_DATA: &[u8] = b"level.dat";
-const TIME: &[u8] = b"xo:time";
-const SPAWN: &[u8] = b"xo:spawn";
-const LAND: &[u8] = b"xo:land";
-const OWN_RECORDS: &[u8] = b"xo:";
+use level_data::{
+    DEFAULT_FLAT_LAYERS, KeptLevel, cleanup_unfinished_level_files, open_kept_level,
+    write_level_files,
+};
+use world_folder::{DATABASE_FOLDER, create_world_folder};
+
+pub(crate) const LAND: &[u8] = b"xo:land";
+pub(crate) const PLAYER_PREFIX: &[u8] = b"xo:player:";
+pub(crate) const OWN_RECORDS: &[u8] = b"xo:";
 pub const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 type StoredRecord = (Vec<u8>, Vec<u8>);
@@ -43,6 +47,8 @@ pub enum StorageError {
     File(#[from] std::io::Error),
     #[error(transparent)]
     Database(#[from] redb::Error),
+    #[error(transparent)]
+    LevelDb(#[from] LevelDbError),
     #[error(transparent)]
     Column(#[from] DiskError),
     #[error(transparent)]
@@ -81,7 +87,11 @@ pub struct SaveReport {
 }
 
 pub struct Storage {
-    file: DatabaseFile,
+    folder: PathBuf,
+    cache_bytes: usize,
+    database: Option<LevelDb>,
+    level: Option<KeptLevel>,
+    needs_level_write: bool,
     air: u32,
     blocks: Arc<BlockPalette>,
     upgrades: Arc<BlockUpgrades>,
@@ -90,48 +100,75 @@ pub struct Storage {
 
 impl Storage {
     pub fn open(
-        path: &Path,
+        folder: &Path,
         air: u32,
         blocks: Arc<BlockPalette>,
         upgrades: BlockUpgrades,
     ) -> Result<Self, StorageError> {
-        Self::open_with_cache(path, CACHE_BYTES, air, blocks, upgrades)
+        Self::open_with_cache(folder, CACHE_BYTES, air, blocks, upgrades)
     }
 
     pub fn open_with_cache(
-        path: &Path,
+        folder: &Path,
         cache_bytes: usize,
         air: u32,
         blocks: Arc<BlockPalette>,
         upgrades: BlockUpgrades,
     ) -> Result<Self, StorageError> {
-        let file = DatabaseFile::open(path, cache_bytes, TABLES)?;
-        Ok(Self::of_file(file, air, blocks, upgrades))
-    }
-
-    pub fn opened_by(
-        open: impl Fn() -> Result<Database, redb::Error> + Send + 'static,
-        air: u32,
-        blocks: Arc<BlockPalette>,
-        upgrades: BlockUpgrades,
-    ) -> Result<Self, StorageError> {
-        let file = DatabaseFile::opened_by(open, TABLES)?;
-        Ok(Self::of_file(file, air, blocks, upgrades))
-    }
-
-    fn of_file(
-        file: DatabaseFile,
-        air: u32,
-        blocks: Arc<BlockPalette>,
-        upgrades: BlockUpgrades,
-    ) -> Self {
-        Self {
-            file,
+        if let Ok(meta) = fs::metadata(folder)
+            && !meta.is_dir()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                format!("{} is a file, not a world folder", folder.display()),
+            )
+            .into());
+        }
+        let (level, needs_level_write) = open_kept_level(folder)?;
+        let db_folder = folder.join(DATABASE_FOLDER);
+        if level.is_none()
+            && db_folder.join("CURRENT").try_exists()?
+            && snapshot_has_world_records(&db_folder)
+        {
+            return Err(LevelDataError::File(io::Error::from(io::ErrorKind::NotFound)).into());
+        }
+        create_world_folder(folder)?;
+        let database = LevelDb::open(&db_folder, cache_bytes)?;
+        if level.is_none() && view_has_world_records(&database.view())? {
+            return Err(LevelDataError::File(io::Error::from(io::ErrorKind::NotFound)).into());
+        }
+        cleanup_unfinished_level_files(folder);
+        Ok(Self {
+            folder: folder.to_owned(),
+            cache_bytes,
+            database: Some(database),
+            level,
+            needs_level_write,
             air,
             blocks,
             upgrades: Arc::new(upgrades),
             shared: Weak::new(),
-        }
+        })
+    }
+
+    pub fn create_level(
+        &mut self,
+        level: &LevelData,
+        seed: u64,
+        flat_layers: Option<&[String]>,
+    ) -> Result<(), StorageError> {
+        let kept = KeptLevel::create(level, seed, flat_layers)?;
+        let keeps_present = !self.needs_level_write;
+        write_level_files(
+            &self.folder,
+            &kept.bytes,
+            Some(&kept.data.name),
+            keeps_present,
+        )?;
+        self.level = Some(kept);
+        self.needs_level_write = false;
+        self.shared = Weak::new();
+        Ok(())
     }
 
     pub fn snapshot(&mut self, max_bytes: usize) -> Result<Arc<Snapshot>, StorageError> {
@@ -139,8 +176,7 @@ impl Storage {
             return Ok(shared);
         }
         let level = self.level()?;
-        let records =
-            self.attempt(|database| snapshot::all_records(&database.begin_read()?, max_bytes))?;
+        let records = snapshot::all_records(self.database_mut()?, max_bytes)?;
         let snapshot = Arc::new(Snapshot {
             records: records.ok_or(StorageError::TooLarge(max_bytes))?,
             level,
@@ -152,17 +188,17 @@ impl Storage {
         Ok(snapshot)
     }
 
-    pub fn backup(&mut self) -> Result<Backup, StorageError> {
-        let world = self.attempt(|database| Ok(database.begin_read()?))?;
-        Ok(Backup {
-            world,
-            tables: TABLES,
-        })
+    pub fn backup(&mut self) -> Result<WorldBackup, StorageError> {
+        let view = self.database_mut()?.view();
+        let level = self
+            .level
+            .as_ref()
+            .map(|kept| (kept.bytes.clone(), kept.data.name.clone()));
+        Ok(WorldBackup::new(view, level))
     }
 
     pub fn load(&mut self, position: [i32; 2]) -> Result<Option<Column>, StorageError> {
-        let records =
-            self.attempt(|database| snapshot::records(&database.begin_read()?, position))?;
+        let records = snapshot::records(self.database_mut()?, position)?;
         let records = records
             .iter()
             .map(|(key, value)| (key.as_slice(), value.as_slice()));
@@ -170,60 +206,34 @@ impl Storage {
     }
 
     pub fn level(&mut self) -> Result<Option<LevelData>, StorageError> {
-        let bytes = self.read(OTHER_RECORDS, LEVEL_DATA)?;
-        Ok(bytes.map(|bytes| LevelData::decode(&bytes)).transpose()?)
+        Ok(self.level.as_ref().map(|kept| kept.data.clone()))
     }
 
     pub fn time(&mut self) -> Result<Option<i64>, StorageError> {
-        let Some(bytes) = self.read(OTHER_RECORDS, TIME)? else {
-            return Ok(None);
-        };
-        let bytes = bytes.try_into().map_err(|_| StorageError::Time)?;
-        Ok(Some(i64::from_le_bytes(bytes)))
+        Ok(self.level.as_ref().map(|kept| kept.data.time))
     }
 
     pub fn spawn(&mut self) -> Result<Option<[i32; 3]>, StorageError> {
-        let Some(bytes) = self.read(OTHER_RECORDS, SPAWN)? else {
-            return Ok(None);
-        };
-        match bytes.as_chunks() {
-            ([x, y, z], []) => Ok(Some([*x, *y, *z].map(i32::from_le_bytes))),
-            _ => Err(StorageError::Spawn),
-        }
+        Ok(self.level.as_ref().map(|kept| kept.data.spawn))
     }
 
     pub fn land(&mut self) -> Result<Option<StoredLand>, StorageError> {
-        let Some(bytes) = self.read(OTHER_RECORDS, LAND)? else {
-            return Ok(None);
-        };
-        let (seed, rest) = bytes.split_first_chunk().ok_or(StorageError::Land)?;
-        let (version, name) = rest.split_first_chunk().ok_or(StorageError::Land)?;
-        Ok(Some(StoredLand {
-            generator: str::from_utf8(name)
-                .map_err(|_| StorageError::Land)?
-                .to_owned(),
-            seed: u64::from_le_bytes(*seed),
-            version: u32::from_le_bytes(*version),
-        }))
+        let bytes = self.database_mut()?.get(LAND)?;
+        bytes.map(|bytes| decode_land(&bytes)).transpose()
     }
 
     pub fn keep_land(&mut self, land: &StoredLand) -> Result<(), StorageError> {
-        let mut bytes = land.seed.to_le_bytes().to_vec();
-        bytes.extend(land.version.to_le_bytes());
-        bytes.extend(land.generator.as_bytes());
-        self.attempt(|database| {
-            let mut transaction = database.begin_write()?;
-            transaction.set_quick_repair(true);
-            transaction
-                .open_table(OTHER_RECORDS)?
-                .insert(LAND, bytes.as_slice())?;
-            Ok(transaction.commit()?)
-        })?;
+        let mut bytes = Vec::with_capacity(12_usize.saturating_add(land.generator.len()));
+        bytes.extend_from_slice(&land.seed.to_le_bytes());
+        bytes.extend_from_slice(&land.version.to_le_bytes());
+        bytes.extend_from_slice(land.generator.as_bytes());
+        self.write_batch(&[(LAND.to_vec(), Some(bytes))])?;
         Ok(())
     }
 
     pub fn load_player(&mut self, key: &[u8]) -> Result<Option<Vec<u8>>, StorageError> {
-        Ok(self.read(PLAYERS, key)?)
+        let full_key = [PLAYER_PREFIX, key].concat();
+        Ok(self.database_mut()?.get(&full_key)?)
     }
 
     pub fn save(
@@ -244,48 +254,143 @@ impl Storage {
                 Err(err) => report.refused.push((unsaved.position, err)),
             }
         }
+        let _ = self.database_mut()?;
+        if self.level.is_none() {
+            self.start_level(time, spawn)?;
+        }
+        let next_level = self.next_level(time, spawn)?;
         if !records.is_empty() {
             self.shared = Weak::new();
         }
-        self.attempt(|database| {
-            let mut transaction = database.begin_write()?;
-            transaction.set_quick_repair(true);
-            {
-                let mut table = transaction.open_table(COLUMNS)?;
-                for record in &records {
-                    match &record.value {
-                        Some(value) => table.insert(record.key.as_slice(), value.as_ref()),
-                        None => table.remove(record.key.as_slice()),
-                    }?;
-                }
-                let mut table = transaction.open_table(PLAYERS)?;
-                for player in players {
-                    table.insert(player.key.as_slice(), player.value.as_slice())?;
-                }
-                let mut table = transaction.open_table(OTHER_RECORDS)?;
-                table.insert(TIME, time.to_le_bytes().as_slice())?;
-                if let Some(spawn) = spawn {
-                    let bytes = spawn.map(i32::to_le_bytes);
-                    table.insert(SPAWN, bytes.as_flattened())?;
-                }
-            }
-            Ok(transaction.commit()?)
-        })?;
+        let mut batch = Vec::with_capacity(records.len().saturating_add(players.len()));
+        for record in records {
+            batch.push((record.key, record.value.map(|bytes| bytes.to_vec())));
+        }
+        for player in players {
+            let key = [PLAYER_PREFIX, player.key.as_slice()].concat();
+            batch.push((key, Some(player.value.clone())));
+        }
+        if !batch.is_empty() {
+            self.write_batch(&batch)?;
+        }
+        if let Some(kept) = next_level {
+            write_level_files(&self.folder, &kept.bytes, None, !self.needs_level_write)?;
+            self.level = Some(kept);
+            self.needs_level_write = false;
+        }
         Ok(report)
     }
 
-    fn read(
-        &mut self,
-        table: TableDefinition<&[u8], &[u8]>,
-        key: &[u8],
-    ) -> Result<Option<Vec<u8>>, redb::Error> {
-        self.attempt(|database| snapshot::read(&database.begin_read()?, table, key))
+    fn next_level(
+        &self,
+        time: i64,
+        spawn: Option<[i32; 3]>,
+    ) -> Result<Option<KeptLevel>, LevelDataError> {
+        let Some(kept) = &self.level else {
+            return Ok(None);
+        };
+        let is_moved = spawn.is_some_and(|spawn| spawn != kept.data.spawn);
+        if !self.needs_level_write && !is_moved && time == kept.data.time {
+            return Ok(None);
+        }
+        kept.updated(time, spawn).map(Some)
     }
 
-    fn attempt<T>(
-        &mut self,
-        operation: impl Fn(&Database) -> Result<T, redb::Error>,
-    ) -> Result<T, redb::Error> {
-        self.file.attempt(operation)
+    fn start_level(&mut self, time: i64, spawn: Option<[i32; 3]>) -> Result<(), StorageError> {
+        let land = self.land()?;
+        let (level, seed, flat_layers) = level_without_file(land.as_ref(), time, spawn);
+        self.create_level(&level, seed, flat_layers.as_deref())
     }
+
+    fn database_mut(&mut self) -> Result<&mut LevelDb, LevelDbError> {
+        if self.database.is_none() {
+            let db = LevelDb::open(&self.folder.join(DATABASE_FOLDER), self.cache_bytes)?;
+            self.database = Some(db);
+        }
+        self.database.as_mut().ok_or(LevelDbError::WriteFailed)
+    }
+
+    fn write_batch(&mut self, batch: &[(Vec<u8>, Option<Vec<u8>>)]) -> Result<(), LevelDbError> {
+        let result = self.database_mut()?.write(batch);
+        if let Err(err) = &result
+            && !matches!(
+                err,
+                LevelDbError::KeyTooLarge(_)
+                    | LevelDbError::ValueTooLarge(_)
+                    | LevelDbError::BatchTooLarge(_)
+            )
+        {
+            self.database = None;
+        }
+        result
+    }
+}
+
+pub(crate) fn level_without_file(
+    land: Option<&StoredLand>,
+    time: i64,
+    spawn: Option<[i32; 3]>,
+) -> (LevelData, u64, Option<Vec<String>>) {
+    let is_flat = land.is_none_or(|land| land.generator == xo_player::FLAT_GENERATOR);
+    let ground = if is_flat { MIN_Y + 4 } else { MAX_Y + 1 };
+    let level = LevelData {
+        name: "xo".to_owned(),
+        spawn: spawn.unwrap_or([0, ground, 0]),
+        layers: Vec::new(),
+        time,
+        daylight_cycle: true,
+    };
+    let layers = is_flat.then(|| DEFAULT_FLAT_LAYERS.map(str::to_owned).to_vec());
+    (level, land.map_or(0, |land| land.seed), layers)
+}
+
+pub(crate) fn decode_land(bytes: &[u8]) -> Result<StoredLand, StorageError> {
+    let (seed, rest) = bytes.split_first_chunk().ok_or(StorageError::Land)?;
+    let (version, name) = rest.split_first_chunk().ok_or(StorageError::Land)?;
+    Ok(StoredLand {
+        generator: std::str::from_utf8(name)
+            .map_err(|_| StorageError::Land)?
+            .to_owned(),
+        seed: u64::from_le_bytes(*seed),
+        version: u32::from_le_bytes(*version),
+    })
+}
+
+enum RecordSearch {
+    Found,
+    Db(LevelDbError),
+}
+
+impl From<LevelDbError> for RecordSearch {
+    fn from(err: LevelDbError) -> Self {
+        Self::Db(err)
+    }
+}
+
+pub(crate) fn view_has_world_records(view: &View) -> Result<bool, LevelDbError> {
+    match view.visit(|key, _| {
+        if key != LAND {
+            return Err(RecordSearch::Found);
+        }
+        Ok(())
+    }) {
+        Ok(()) => Ok(false),
+        Err(RecordSearch::Found) => Ok(true),
+        Err(RecordSearch::Db(err)) => Err(err),
+    }
+}
+
+fn snapshot_has_world_records(db_folder: &Path) -> bool {
+    let Ok(snapshot) = xo_leveldb::Snapshot::open(db_folder) else {
+        return false;
+    };
+    matches!(
+        snapshot.visit(|key, _| {
+            if key != LAND {
+                return Err(RecordSearch::Found);
+            }
+            Ok(())
+        }),
+        Err(RecordSearch::Found)
+    )
 }

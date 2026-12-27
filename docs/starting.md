@@ -73,7 +73,7 @@ Your worlds, players, settings, and plugins are not part of the program, so an u
    - Docker: type `git pull`, build the image again, `docker rm xo`, and start it with the same `docker run`. The volume keeps everything.
 3. Start the server and read the first lines. They say if a [plugin](plugins.md) could not be used.
 
-Version 0.0.1 used the names `xo.toml` and `world.redb`. The server renames `xo.toml` to `configuration.toml` the first time. If your settings say `file = "world.redb"`, the world stays there; change that line to `file = "worlds/main.redb"` with the server stopped, and the next start moves it.
+The first start after version 0.0.2 turns each `.redb` world into a Minecraft folder, and keeps the file with `.old` at the end of its name. It also renames the `xo.toml` of version 0.0.1 to `configuration.toml`. You do not have to change your settings. See [worlds](worlds.md#a-world-is-a-minecraft-folder).
 
 New options do not appear in your `configuration.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
 

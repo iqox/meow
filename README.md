@@ -112,7 +112,7 @@ The server creates these files in the folder you run it from:
 | `configuration.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
 | `data.redb` | What the plugins save, such as coins. It is empty without plugins that use it. |
-| `worlds` | The worlds, one file for each. `main.redb` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
+| `worlds` | The worlds, one Minecraft folder for each. `main` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
 | `config` | The options of the plugins, one file for each. Edit them and type `reload`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
@@ -157,7 +157,7 @@ To restore a backup:
 4. If you lost your settings too, copy `configuration.toml` and the folder `config` of the backup.
 5. Start the server.
 
-To restore one world only, replace only its file. The players are in the main one, and what the plugins save is in `data.redb`.
+To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the main one, and what the plugins save is in `data.redb`.
 
 Old backups are removed by themselves, but never the last copy of a world that newer backups do not have, nor files that you put there. The key `nethernet_identity.key` and the folders `plugins` and `packs` are not copied. The backups are on the same disk as the worlds, so copy them to another computer from time to time.
 
@@ -169,7 +169,7 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the world file named in `configuration.toml`, so the command refuses to run if that file already exists. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the file as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are not used yet, and a world cannot be exported back to the game.
+The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are kept but not used.
 
 ### Settings
 

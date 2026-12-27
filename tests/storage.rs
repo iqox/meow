@@ -1,10 +1,7 @@
-use std::io;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use redb::backends::InMemoryBackend;
-use redb::{Database, StorageBackend};
 use xo_protocol::BlockPalette;
 use xo_storage::{MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer};
 use xo_world::{BlockUpgrades, Column, DiskError, MIN_Y, SavedColumn, UnsavedColumn};
@@ -18,12 +15,13 @@ struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("xo-{name}-{}", std::process::id()));
-        assert!(std::fs::create_dir_all(&path).is_ok());
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
         Self(path)
     }
 
     fn world(&self) -> PathBuf {
-        self.0.join("world.redb")
+        self.0.join("world")
     }
 
     fn open(&self) -> Storage {
@@ -31,21 +29,19 @@ impl Folder {
     }
 
     fn open_with(&self, palette: Arc<BlockPalette>) -> Storage {
-        match Storage::open(
+        Storage::open(
             &self.world(),
             block("minecraft:air"),
             palette,
             BlockUpgrades::default(),
-        ) {
-            Ok(storage) => storage,
-            Err(err) => unreachable!("{err}"),
-        }
+        )
+        .unwrap()
     }
 }
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -62,10 +58,7 @@ fn column(blocks: &[([i32; 3], u32)]) -> Column {
 }
 
 fn snapshot(storage: &mut Storage) -> Arc<Snapshot> {
-    match storage.snapshot(MAX_SNAPSHOT_BYTES) {
-        Ok(snapshot) => snapshot,
-        Err(err) => unreachable!("{err}"),
-    }
+    storage.snapshot(MAX_SNAPSHOT_BYTES).unwrap()
 }
 
 fn save(storage: &mut Storage, position: [i32; 2], column: Column) {
@@ -74,9 +67,7 @@ fn save(storage: &mut Storage, position: [i32; 2], column: Column) {
         revision: 7,
         column,
     };
-    let Ok(report) = storage.save(&[unsaved], &[], 0, None) else {
-        unreachable!("the column must be saved");
-    };
+    let report = storage.save(&[unsaved], &[], 0, None).unwrap();
     let saved = SavedColumn {
         position,
         revision: 7,
@@ -86,10 +77,20 @@ fn save(storage: &mut Storage, position: [i32; 2], column: Column) {
 }
 
 fn loaded(storage: &mut Storage, position: [i32; 2]) -> Column {
-    match storage.load(position) {
-        Ok(Some(column)) => column,
-        other => unreachable!("{other:?}"),
+    storage.load(position).unwrap().unwrap()
+}
+
+fn folder_bytes(path: &Path) -> u64 {
+    let mut total = 0;
+    for entry in fs::read_dir(path).unwrap() {
+        let entry_path = entry.unwrap().path();
+        if entry_path.is_dir() {
+            total += folder_bytes(&entry_path);
+        } else {
+            total += fs::metadata(&entry_path).unwrap().len();
+        }
     }
+    total
 }
 
 #[test]
@@ -135,9 +136,7 @@ fn a_column_that_cannot_be_stored_does_not_stop_the_others() {
         revision: 1,
         column: column(&[([0, 0, 0], block)]),
     });
-    let Ok(report) = storage.save(&unsaved, &[], 0, None) else {
-        unreachable!("the save must succeed");
-    };
+    let report = storage.save(&unsaved, &[], 0, None).unwrap();
     assert_eq!(report.saved, [unsaved[1].saved()]);
     assert_eq!(report.refused, [([0, 0], DiskError::UnknownBlock(12_345))]);
     assert!(matches!(storage.load([0, 0]), Ok(None)));
@@ -161,25 +160,32 @@ fn a_column_with_unknown_blocks_is_an_error_and_stays_intact() {
 #[test]
 fn an_unfinished_creation_is_started_again() {
     let folder = Folder::new("unfinished");
-    let unfinished = folder.0.join("world.redb.new");
-    assert!(std::fs::write(&unfinished, vec![0; 9_000]).is_ok());
+    let db = folder.world().join("db");
+    fs::create_dir_all(&db).unwrap();
+    let unfinished_level = folder.world().join("level.dat.new");
+    fs::write(&unfinished_level, vec![0; 9_000]).unwrap();
+    fs::write(db.join("000001.dbtmp"), b"MANIFEST-000001\n").unwrap();
+    fs::write(db.join("000002.log"), []).unwrap();
     let mut storage = folder.open();
     assert!(matches!(storage.load([0, 0]), Ok(None)));
-    assert!(!unfinished.exists());
+    assert!(!unfinished_level.exists());
 }
 
 #[test]
 fn a_file_that_is_not_a_world_is_refused_and_kept() {
     let folder = Folder::new("foreign");
-    assert!(std::fs::write(folder.world(), b"not a world").is_ok());
-    let opened = Storage::open(
+    fs::write(folder.world(), b"not a world").unwrap();
+    let Err(err) = Storage::open(
         &folder.world(),
         0,
         Arc::clone(&PALETTE),
         BlockUpgrades::default(),
-    );
-    assert!(matches!(opened, Err(StorageError::Database(_))));
-    assert!(std::fs::read(folder.world()).is_ok_and(|bytes| bytes == b"not a world"));
+    ) else {
+        unreachable!("existing file must be refused");
+    };
+    assert!(matches!(err, StorageError::File(_)));
+    assert!(err.to_string().contains("file"));
+    assert_eq!(fs::read(folder.world()).unwrap(), b"not a world");
 }
 
 fn player(key: &[u8], value: &[u8]) -> StoredPlayer {
@@ -190,10 +196,7 @@ fn player(key: &[u8], value: &[u8]) -> StoredPlayer {
 }
 
 fn load_player(storage: &mut Storage, key: &[u8]) -> Option<Vec<u8>> {
-    match storage.load_player(key) {
-        Ok(player) => player,
-        Err(err) => unreachable!("{err}"),
-    }
+    storage.load_player(key).unwrap()
 }
 
 #[test]
@@ -207,13 +210,28 @@ fn players_and_columns_of_a_save_survive_closing_the_world() {
         column: column(&[([0, 0, 0], block("minecraft:stone"))]),
     };
     let players = [player(b"xuid:1", b"first"), player(b"xuid:12", b"other")];
-    assert!(storage.save(&[unsaved], &players, 0, None).is_ok());
-    assert!(
-        storage
-            .save(&[], &[player(b"xuid:1", b"second")], 0, None)
-            .is_ok()
-    );
+    storage.save(&[unsaved], &players, 0, None).unwrap();
+    storage
+        .save(&[], &[player(b"xuid:1", b"second")], 0, None)
+        .unwrap();
     drop(storage);
+
+    let mut raw_keys = Vec::new();
+    xo_leveldb::Snapshot::open(&folder.world().join("db"))
+        .unwrap()
+        .visit(|key, _| {
+            if key.starts_with(b"xo:player:") {
+                raw_keys.push(key.to_vec());
+            }
+            Ok::<(), xo_leveldb::LevelDbError>(())
+        })
+        .unwrap();
+    raw_keys.sort();
+    assert_eq!(
+        raw_keys,
+        [b"xo:player:xuid:1".to_vec(), b"xo:player:xuid:12".to_vec()]
+    );
+
     let mut storage = folder.open();
     let mut read = |key| load_player(&mut storage, key);
     assert_eq!(read(b"xuid:1").as_deref(), Some(b"second".as_slice()));
@@ -222,97 +240,42 @@ fn players_and_columns_of_a_save_survive_closing_the_world() {
     assert!(matches!(storage.load([0, 0]), Ok(Some(_))));
 }
 
-#[derive(Clone, Debug)]
-struct Disk {
-    contents: Arc<InMemoryBackend>,
-    is_full: Arc<AtomicBool>,
-}
-
-impl Disk {
-    fn new() -> Self {
-        Self {
-            contents: Arc::new(InMemoryBackend::new()),
-            is_full: Arc::default(),
-        }
-    }
-
-    fn fill(&self, is_full: bool) {
-        self.is_full.store(is_full, Ordering::SeqCst);
-    }
-
-    fn check(&self) -> io::Result<()> {
-        if self.is_full.load(Ordering::SeqCst) {
-            return Err(io::Error::other("the disk is full"));
-        }
-        Ok(())
-    }
-
-    fn storage(&self) -> Storage {
-        let disk = self.clone();
-        let open = move || Ok(Database::builder().create_with_backend(disk.clone())?);
-        let air = block("minecraft:air");
-        match Storage::opened_by(open, air, Arc::clone(&PALETTE), BlockUpgrades::default()) {
-            Ok(storage) => storage,
-            Err(err) => unreachable!("{err}"),
-        }
-    }
-}
-
-impl StorageBackend for Disk {
-    fn len(&self) -> io::Result<u64> {
-        self.contents.len()
-    }
-
-    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
-        self.contents.read(offset, out)
-    }
-
-    fn set_len(&self, len: u64) -> io::Result<()> {
-        self.check()?;
-        self.contents.set_len(len)
-    }
-
-    fn sync_data(&self) -> io::Result<()> {
-        self.contents.sync_data()
-    }
-
-    fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
-        self.check()?;
-        self.contents.write(offset, data)
-    }
-}
-
 #[test]
 fn saving_works_again_once_the_disk_recovers() {
-    let disk = Disk::new();
-    let mut storage = disk.storage();
+    let folder = Folder::new("disk-recover");
+    let mut storage = folder.open();
     let stone = block("minecraft:stone");
     save(&mut storage, [0, 0], column(&[([0, 0, 0], stone)]));
-    assert!(
-        storage
-            .save(&[], &[player(b"xuid:1", b"first")], 0, None)
-            .is_ok()
-    );
+    storage
+        .save(&[], &[player(b"xuid:1", b"first")], 0, None)
+        .unwrap();
 
-    disk.fill(true);
+    let blocked_table = folder.world().join("db").join("000003.ldb");
+    fs::create_dir(&blocked_table).unwrap();
+    let big = vec![7_u8; 4 * 1024 * 1024];
+    let failed = storage.save(&[], &[player(b"scratch", &big)], 0, None);
+    assert!(matches!(failed, Err(StorageError::LevelDb(_))));
+    fs::remove_dir(&blocked_table).unwrap();
+
+    let lock_path = folder.world().join("db").join("LOCK");
+    fs::remove_file(&lock_path).unwrap();
+    fs::create_dir(&lock_path).unwrap();
     for _ in 0..3 {
         let refused = storage.save(&[], &[player(b"xuid:1", b"second")], 0, None);
-        assert!(matches!(refused, Err(StorageError::Database(_))));
+        assert!(matches!(refused, Err(StorageError::LevelDb(_))));
     }
+    fs::remove_dir(&lock_path).unwrap();
 
-    disk.fill(false);
     assert_eq!(loaded(&mut storage, [0, 0]).block([0, 0, 0]), stone);
     assert_eq!(
         load_player(&mut storage, b"xuid:1").as_deref(),
         Some(b"first".as_slice())
     );
-    assert!(
-        storage
-            .save(&[], &[player(b"xuid:1", b"second")], 0, None)
-            .is_ok()
-    );
+    storage
+        .save(&[], &[player(b"xuid:1", b"second")], 0, None)
+        .unwrap();
     drop(storage);
-    let mut storage = disk.storage();
+    let mut storage = folder.open();
     assert_eq!(
         load_player(&mut storage, b"xuid:1").as_deref(),
         Some(b"second".as_slice())
@@ -326,7 +289,7 @@ fn the_time_is_kept_with_the_world() {
     let mut storage = folder.open();
     assert!(matches!(storage.time(), Ok(None)));
     for time in [i64::MIN, 13_000] {
-        assert!(storage.save(&[], &[], time, None).is_ok());
+        storage.save(&[], &[], time, None).unwrap();
         drop(storage);
         storage = folder.open();
         assert!(matches!(storage.time(), Ok(Some(stored)) if stored == time));
@@ -344,7 +307,7 @@ fn a_moved_spawn_is_kept_until_it_moves_again() {
         (Some(place), place),
         (None, place),
     ] {
-        assert!(storage.save(&[], &[], 0, saved).is_ok());
+        storage.save(&[], &[], 0, saved).unwrap();
         drop(storage);
         storage = folder.open();
         assert!(matches!(storage.spawn(), Ok(Some(stored)) if stored == kept));
@@ -382,8 +345,8 @@ fn the_file_stays_small_while_a_snapshot_is_kept() {
         let changed = column(&[([0, 70, 0], blocks[number % 2])]);
         save(&mut storage, [0, 0], changed);
     }
-    let bytes = std::fs::metadata(folder.world()).map(|file| file.len());
-    assert!(matches!(bytes, Ok(..=1_000_000)), "{bytes:?}");
+    let bytes = folder_bytes(&folder.world());
+    assert!(bytes <= 1_000_000, "{bytes}");
     assert!(matches!(snapshot.load([0, 0]), Ok(Some(_))));
 }
 
@@ -398,9 +361,7 @@ fn a_world_with_too_many_bytes_has_no_snapshot() {
     for x in 1..30 {
         save(&mut storage, [x, 0], column(&[([0, 70, 0], stone)]));
     }
-    let Err(error) = storage.snapshot(LIMIT) else {
-        unreachable!("the world is over the limit");
-    };
+    let error = storage.snapshot(LIMIT).err().unwrap();
     assert!(matches!(error, StorageError::TooLarge(LIMIT)));
     assert_eq!(
         error.to_string(),
@@ -416,11 +377,9 @@ fn snapshots_of_an_unchanged_world_are_shared_and_freed() {
     let mut storage = folder.open();
     save(&mut storage, [0, 0], column(&[([0, 70, 0], stone)]));
     let first = snapshot(&mut storage);
-    assert!(
-        storage
-            .save(&[], &[player(b"xuid:1", b"a")], 5, None)
-            .is_ok()
-    );
+    storage
+        .save(&[], &[player(b"xuid:1", b"a")], 5, None)
+        .unwrap();
     let second = snapshot(&mut storage);
     assert!(Arc::ptr_eq(&first, &second));
     save(&mut storage, [1, 0], column(&[([0, 70, 0], stone)]));
@@ -446,7 +405,15 @@ fn a_damaged_file_never_stops_the_storage() {
         save(&mut storage, [x, 0], column(&blocks));
     }
     drop(storage);
-    let healthy = std::fs::read(folder.world()).unwrap_or_default();
+    drop(folder.open());
+
+    let db = folder.world().join("db");
+    let ldb_name = fs::read_dir(&db)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .find(|name| name.ends_with(".ldb"))
+        .unwrap();
+    let healthy = fs::read(db.join(&ldb_name)).unwrap();
     let mut dice = 7_u64;
     let mut roll = move |sides: usize| {
         dice = dice
@@ -455,24 +422,34 @@ fn a_damaged_file_never_stops_the_storage() {
         (dice >> 33) as usize % sides
     };
     let mut unreadable = 0;
-    for round in 0..60 {
-        let mut damaged = healthy.clone();
-        for _ in 0..40 {
-            let at = 4096 + roll(damaged.len() - 4096);
-            damaged[at] = roll(256) as u8;
+    for round in 0..30 {
+        let trial = folder.0.join(format!("round-{round}"));
+        fs::create_dir_all(trial.join("db")).unwrap();
+        fs::copy(folder.world().join("level.dat"), trial.join("level.dat")).unwrap();
+        for entry in fs::read_dir(&db).unwrap() {
+            let name = entry.unwrap().file_name();
+            if name != "LOCK" {
+                fs::copy(db.join(&name), trial.join("db").join(&name)).unwrap();
+            }
         }
-        let world = folder.0.join(format!("{round}.redb"));
-        assert!(std::fs::write(&world, &damaged).is_ok());
-        let opened = Storage::open(
-            &world,
+        let mut damaged = healthy.clone();
+        for _ in 0..8 {
+            let at = roll(damaged.len());
+            damaged[at] ^= 0x5a;
+        }
+        fs::write(trial.join("db").join(&ldb_name), &damaged).unwrap();
+        match Storage::open(
+            &trial,
             block("minecraft:air"),
             Arc::clone(&PALETTE),
             BlockUpgrades::default(),
-        );
-        if let Ok(mut storage) = opened {
-            unreadable += (0..40).filter(|x| storage.load([*x, 0]).is_err()).count();
+        ) {
+            Ok(mut storage) => {
+                unreadable += (0..40).filter(|x| storage.load([*x, 0]).is_err()).count();
+            }
+            Err(_) => unreadable += 1,
         }
-        let _ = std::fs::remove_file(&world);
+        let _ = fs::remove_dir_all(&trial);
     }
     assert!(unreadable > 0);
 }

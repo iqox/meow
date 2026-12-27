@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use xo_config::{LandConfig, ServerConfig, WORLD_EXTENSION, WORLDS_FOLDER, WorldConfig, WorldName};
+use xo_config::{LandConfig, ServerConfig, WorldConfig, WorldName};
 use xo_player::{
     FLAT_GENERATOR, Generators, Level, LevelSettings, MAX_OTHER_WORLDS, Modules, RecipeBook, Setup,
     vanilla_commands,
@@ -14,6 +14,7 @@ use xo_world::{BlockUpgrades, Column, FlatGenerator, Generator, MAX_Y, MIN_Y, Wo
 
 use crate::CONFIG_PATH;
 use crate::storage::Loan;
+use crate::world_folder;
 
 const FIRST_LAYER_VERSION: i32 = 1 << 24 | 18 << 16;
 const OTHER_WORLD_CACHE_BYTES: usize = 16 * 1024 * 1024;
@@ -32,7 +33,7 @@ pub(crate) struct OpenWorld {
 }
 
 pub(crate) enum WorldStorage {
-    File(Storage),
+    Folder(Box<Storage>),
     Copy(Arc<Snapshot>),
 }
 
@@ -77,7 +78,7 @@ impl WorldOpener {
     }
 
     pub(crate) fn open_main(&self) -> Result<OpenWorld, io::Error> {
-        self.open_named(WorldName::main(), &self.config.world_file, CACHE_BYTES)
+        self.open_named(WorldName::main(), &self.config.world_folder, CACHE_BYTES)
     }
 
     pub(crate) fn open_known(&self) -> Result<Vec<OpenWorld>, io::Error> {
@@ -90,7 +91,7 @@ impl WorldOpener {
         for world in &self.config.worlds {
             open.push(self.open_other(&world.name)?);
         }
-        for name in worlds_in_folder()? {
+        for name in world_folder::names()? {
             if self.configured(&name).is_some() {
                 continue;
             }
@@ -107,29 +108,29 @@ impl WorldOpener {
     }
 
     pub(crate) fn open(&self, name: &WorldName, is_new: bool) -> Result<OpenWorld, io::Error> {
-        match (self.config.file_of(name).try_exists()?, is_new) {
+        match (world_folder::exists(&self.config.folder_of(name)), is_new) {
             (true, true) => Err(io::Error::other("it already exists, use load")),
             (false, false) => Err(io::Error::other("it does not exist, use create")),
             _ => self.open_other(name),
         }
     }
 
-    pub(crate) fn file_of(&self, name: &WorldName) -> PathBuf {
-        self.config.file_of(name)
+    pub(crate) fn folder_of(&self, name: &WorldName) -> PathBuf {
+        self.config.folder_of(name)
     }
 
-    pub(crate) fn files(&self) -> Result<BTreeMap<WorldName, PathBuf>, io::Error> {
+    pub(crate) fn folders(&self) -> Result<BTreeMap<WorldName, PathBuf>, io::Error> {
         let configured = self.config.worlds.iter().map(|world| world.name.clone());
-        let names = configured.chain(worlds_in_folder()?);
-        let files = names.map(|name| {
-            let file = self.file_of(&name);
-            (name, file)
+        let names = configured.chain(world_folder::names()?);
+        let folders = names.map(|name| {
+            let folder = self.folder_of(&name);
+            (name, folder)
         });
-        Ok(files.collect())
+        Ok(folders.collect())
     }
 
     fn open_other(&self, name: &WorldName) -> Result<OpenWorld, io::Error> {
-        let path = self.config.file_of(name);
+        let path = self.config.folder_of(name);
         self.open_named(name.clone(), &path, OTHER_WORLD_CACHE_BYTES)
     }
 
@@ -156,16 +157,15 @@ impl WorldOpener {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
+        world_folder::convert_old(path)?;
         let file = path.display();
         let blocks = Arc::clone(&self.catalog.blocks);
         let upgrades = BlockUpgrades::clone(&self.upgrades);
         let mut storage = Storage::open_with_cache(path, cache_bytes, self.air, blocks, upgrades)
             .map_err(io::Error::other)?;
         let level_data = storage.level().map_err(io::Error::other)?;
-        let time = storage.time().map_err(io::Error::other)?;
-        let spawn = storage.spawn().map_err(io::Error::other)?;
         let stored = storage.land().map_err(io::Error::other)?;
-        let is_new = time.is_none() && level_data.is_none() && stored.is_none();
+        let is_new = level_data.is_none() && stored.is_none();
         let known = stored.unwrap_or_else(|| StoredLand {
             generator: FLAT_GENERATOR.to_owned(),
             seed: 0,
@@ -173,13 +173,10 @@ impl WorldOpener {
         });
         let layers = level_data.as_ref().map(|level| level.layers.as_slice());
         let (land, generator) = self.land_of(&name, &known, layers)?;
-        let load = |position| storage.load(position);
-        let source = (land.seed, generator);
-        let level = self.level_from(name, level_data, (time, spawn), source, load)?;
         if land != known {
             if !is_new {
                 tracing::warn!(
-                    world = %level.name(),
+                    world = %name,
                     before = %described(&known),
                     now = %described(&land),
                     "the land changed: places that players changed stay as they are, and the new land around them does not fit"
@@ -187,13 +184,27 @@ impl WorldOpener {
             }
             storage.keep_land(&land).map_err(io::Error::other)?;
         }
+        let level_data = match level_data {
+            Some(level_data) => level_data,
+            None => {
+                let chosen = new_level_data(generator.as_ref(), land.seed);
+                let layers = FLAT_LAYERS.map(str::to_owned);
+                let layers = (land.generator == FLAT_GENERATOR).then_some(layers.as_slice());
+                let created = storage.create_level(&chosen, land.seed, layers);
+                created.map_err(io::Error::other)?;
+                chosen
+            }
+        };
+        let load = |position| storage.load(position);
+        let source = (land.seed, generator);
+        let level = self.level_from(name, level_data, source, load)?;
         tracing::info!(
             world = %level.name(),
             path = %file,
             land = %described(&land),
             "world opened"
         );
-        let storage = WorldStorage::File(storage);
+        let storage = WorldStorage::Folder(Box::new(storage));
         Ok(OpenWorld { level, storage })
     }
 
@@ -209,14 +220,11 @@ impl WorldOpener {
         }: Loan,
     ) -> Result<OpenWorld, io::Error> {
         let level_data = snapshot.level().cloned();
+        let mut level_data = level_data.unwrap_or_else(|| new_level_data(generator.as_ref(), seed));
+        level_data.time = time;
+        level_data.spawn = spawn.unwrap_or(level_data.spawn);
         let load = |position| snapshot.load(position);
-        let level = self.level_from(
-            name,
-            level_data,
-            (Some(time), spawn),
-            (seed, generator),
-            load,
-        )?;
+        let level = self.level_from(name, level_data, (seed, generator), load)?;
         tracing::info!(world = %level.name(), "copy opened");
         let storage = WorldStorage::Copy(snapshot);
         Ok(OpenWorld { level, storage })
@@ -261,28 +269,19 @@ impl WorldOpener {
     fn level_from(
         &self,
         name: WorldName,
-        level_data: Option<LevelData>,
-        (time, spawn): (Option<i64>, Option<[i32; 3]>),
+        level_data: LevelData,
         (seed, generator): (u64, Arc<dyn Generator>),
         load: impl FnOnce([i32; 2]) -> Result<Option<Column>, StorageError>,
     ) -> Result<Level, io::Error> {
-        let level_data = level_data.unwrap_or_else(|| LevelData {
-            name: "xo".to_owned(),
-            spawn: chosen_spawn(generator.as_ref(), seed),
-            layers: Vec::new(),
-            time: NOON,
-            daylight_cycle: true,
-        });
-        let time = time.unwrap_or(level_data.time);
         let world = World::new(self.air, seed, generator);
-        let spawn = spawn_position(load, &world, spawn.unwrap_or(level_data.spawn));
+        let spawn = spawn_position(load, &world, level_data.spawn);
         let template = name.template().unwrap_or_else(|| name.clone());
         let configured = self.configured(&template);
         let settings = LevelSettings {
             game_mode: configured.map_or(self.config.game_mode, |world| world.game_mode),
             position: spawn,
             world_name: level_data.name,
-            time,
+            time: level_data.time,
             daylight_cycle: level_data.daylight_cycle,
             max_chunk_radius: self.max_chunk_radius,
             max_players: self.max_players,
@@ -308,6 +307,16 @@ fn described(land: &StoredLand) -> String {
     format!("{generator}, seed {seed}, version {version}")
 }
 
+fn new_level_data(generator: &dyn Generator, seed: u64) -> LevelData {
+    LevelData {
+        name: "xo".to_owned(),
+        spawn: chosen_spawn(generator, seed),
+        layers: Vec::new(),
+        time: NOON,
+        daylight_cycle: true,
+    }
+}
+
 fn chosen_spawn(generator: &dyn Generator, seed: u64) -> [i32; 3] {
     let chosen = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| generator.spawn(seed)));
     chosen.unwrap_or_else(|_| {
@@ -317,34 +326,6 @@ fn chosen_spawn(generator: &dyn Generator, seed: u64) -> [i32; 3] {
         );
         [0, MAX_Y + 1, 0]
     })
-}
-
-fn worlds_in_folder() -> Result<Vec<WorldName>, io::Error> {
-    let entries = match std::fs::read_dir(WORLDS_FOLDER) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(err),
-    };
-    let mut names = Vec::new();
-    for entry in entries {
-        let path = entry?.path();
-        if path
-            .extension()
-            .is_none_or(|extension| extension != WORLD_EXTENSION)
-        {
-            continue;
-        }
-        let stem = path.file_stem().and_then(|stem| stem.to_str());
-        match WorldName::parse(stem.unwrap_or_default()) {
-            Ok(name) if name.is_main() => {}
-            Ok(name) => names.push(name),
-            Err(_) => {
-                tracing::warn!(path = %path.display(), "skipping a file without a world name")
-            }
-        }
-    }
-    names.sort_unstable();
-    Ok(names)
 }
 
 fn block_named(
