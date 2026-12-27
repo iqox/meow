@@ -143,9 +143,6 @@ impl TestServer {
         for level in self.worlds.values_mut() {
             level.teach(Arc::clone(&recipes));
         }
-        if let Some(ledger) = setup.take_ledger() {
-            self.ledger = ledger;
-        }
         for level in self.worlds.values_mut() {
             self.level.introduce(level);
         }

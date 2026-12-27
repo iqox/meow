@@ -8,7 +8,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 use xo_config::MAX_COPIES;
 use xo_player::{
-    DataAnswer, DataError, DataRequest, Ledger, MAX_OTHER_WORLDS, MAX_WAITING_DATA_REQUESTS,
+    DataAnswer, DataError, DataRequest, MAX_OTHER_WORLDS, MAX_WAITING_DATA_REQUESTS,
     answer_requests,
 };
 use xo_storage::{Backup, DataFile, StorageError};
@@ -26,7 +26,7 @@ pub enum LedgerOrder {
         request: DataRequest,
         answers: mpsc::Sender<(u64, DataAnswer)>,
     },
-    BackUp(oneshot::Sender<Result<Option<Backup>, StorageError>>),
+    BackUp(oneshot::Sender<Result<Backup, StorageError>>),
 }
 
 pub(crate) fn ask_ledger(
@@ -46,9 +46,11 @@ pub(crate) fn ask_ledger(
     })
 }
 
-enum Keeper {
-    File(DataFile),
-    Module(Box<dyn Ledger>),
+pub(crate) fn open_data(path: &Path) -> Result<DataFile, io::Error> {
+    let file = DataFile::open(path)
+        .map_err(|err| io::Error::other(format!("{} cannot be opened: {err}", path.display())))?;
+    private_file::protect(path)?;
+    Ok(file)
 }
 
 pub struct LedgerThread {
@@ -57,17 +59,7 @@ pub struct LedgerThread {
 }
 
 impl LedgerThread {
-    pub fn start(path: &Path, custom: Option<Box<dyn Ledger>>) -> Result<Self, io::Error> {
-        let mut keeper = match custom {
-            Some(ledger) => Keeper::Module(ledger),
-            None => {
-                let file = DataFile::open(path).map_err(|err| {
-                    io::Error::other(format!("{} cannot be opened: {err}", path.display()))
-                })?;
-                private_file::protect(path)?;
-                Keeper::File(file)
-            }
-        };
+    pub fn start(mut file: DataFile) -> Result<Self, io::Error> {
         let mut run = [0; 8];
         getrandom::fill(&mut run).map_err(io::Error::other)?;
         let (orders, mut received) = mpsc::channel(ASKERS * MAX_WAITING_DATA_REQUESTS);
@@ -85,9 +77,9 @@ impl LedgerThread {
                         id[8..].copy_from_slice(&changes.to_le_bytes());
                         id
                     };
-                    serve(&mut keeper, batch.drain(..), new_id);
+                    serve(&mut file, batch.drain(..), new_id);
                 }
-                drop(keeper);
+                drop(file);
                 let _ = end.send(());
             })?;
         Ok(Self { orders, ended })
@@ -107,7 +99,7 @@ impl LedgerThread {
 }
 
 fn serve(
-    keeper: &mut Keeper,
+    file: &mut DataFile,
     orders: impl Iterator<Item = LedgerOrder>,
     new_id: impl FnMut() -> [u8; 16],
 ) {
@@ -127,11 +119,7 @@ fn serve(
             LedgerOrder::BackUp(taker) => backups.push(taker),
         }
     }
-    let ledger: &mut dyn Ledger = match keeper {
-        Keeper::File(file) => file,
-        Keeper::Module(ledger) => ledger.as_mut(),
-    };
-    let work = AssertUnwindSafe(|| answer_requests(ledger, requests, new_id));
+    let work = AssertUnwindSafe(|| answer_requests(file, requests, new_id));
     let answers = if let Ok((answers, errors)) = catch_unwind(work) {
         for err in errors {
             tracing::error!(%err, "the data of the plugins could not be read or saved");
@@ -145,10 +133,6 @@ fn serve(
         let _ = asker.try_send((id, answer));
     }
     for taker in backups {
-        let backup = match keeper {
-            Keeper::File(file) => file.backup().map(Some),
-            Keeper::Module(_) => Ok(None),
-        };
-        let _ = taker.send(backup);
+        let _ = taker.send(file.backup());
     }
 }

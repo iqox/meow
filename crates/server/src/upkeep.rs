@@ -173,7 +173,7 @@ impl Copying {
         copied.map_err(io::Error::other).flatten()
     }
 
-    async fn back_up_data(&self) -> Result<Option<Backup>, io::Error> {
+    async fn back_up_data(&self) -> Result<Backup, io::Error> {
         let closed = || io::Error::other("the saved data does not answer");
         let (taker, data) = oneshot::channel();
         let ledger = self.ledger.upgrade().ok_or_else(closed)?;
@@ -189,7 +189,7 @@ impl Copying {
     fn copy(
         &self,
         mut worlds: Vec<(WorldName, Result<WorldBackup, String>)>,
-        data: Option<Backup>,
+        data: Backup,
     ) -> Result<BackupReport, io::Error> {
         for (name, folder) in self.opener.folders()? {
             let is_open = worlds.iter().any(|(open, _)| *open == name);
@@ -203,15 +203,13 @@ impl Copying {
         if access.try_exists()? {
             files.push(access.to_owned());
         }
-        if data.is_some() {
-            files.push(DATA_PATH.into());
-        }
+        files.push(DATA_PATH.into());
         let (settings, unread) = settings_to_copy()?;
         files.extend(settings.iter().map(|(file, _)| file.clone()));
         let folder = BackupFolder::new(BACKUPS_FOLDER.into());
         let backup = folder.begin(SystemTime::now(), &files)?;
         let filled = self
-            .fill(&backup, &worlds, data.as_ref())
+            .fill(&backup, &worlds, &data)
             .and_then(|missing| write_settings(&backup, &settings).map(|()| missing));
         let missing = match filled {
             Ok(missing) => missing,
@@ -236,7 +234,7 @@ impl Copying {
         &self,
         backup: &NewBackup,
         worlds: &[(WorldName, Result<WorldBackup, String>)],
-        data: Option<&Backup>,
+        data: &Backup,
     ) -> Result<Vec<(WorldName, String)>, io::Error> {
         let mut missing = Vec::new();
         for (name, world) in worlds {
@@ -259,11 +257,9 @@ impl Copying {
         if let Some((_, reason)) = missing.iter().find(|(name, _)| name.is_main()) {
             return Err(io::Error::other(format!("the main world: {reason}")));
         }
-        if let Some(data) = data {
-            let place = backup.place_for(Path::new(DATA_PATH))?;
-            data.write(&place, || *self.is_closing.borrow())
-                .map_err(|err| io::Error::other(format!("the saved data: {err}")))?;
-        }
+        let place = backup.place_for(Path::new(DATA_PATH))?;
+        data.write(&place, || *self.is_closing.borrow())
+            .map_err(|err| io::Error::other(format!("the saved data: {err}")))?;
         let access = Path::new(ACCESS_PATH);
         if access.try_exists()? {
             private_file::write(&backup.place_for(access)?, &std::fs::read(access)?)?;

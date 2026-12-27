@@ -1,7 +1,7 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
@@ -9,12 +9,13 @@ use redb::backends::InMemoryBackend;
 use redb::{Database, ReadableDatabase, StorageBackend, TableDefinition};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
 use xo_config::WorldName;
 use xo_player::{
     AccountKey, Change, ChangeAnswer, ChatLine, Control, DataAnswer, DataError, DataOutcome,
-    DataRequest, DataValue, Found, Key, Ledger, LedgerError, MAX_CHANGE_STEPS, MAX_RECORD_BYTES,
-    MAX_WAITING_DATA_REQUESTS, MAX_WORDS_BYTES, Module, Modules, Number, NumberedChange, Owner,
-    PlayerId, PlayerProfile, ReadAnswer, Record, Setup, SetupError, Standing, StoredValue, Words,
+    DataRequest, Found, Key, Ledger, MAX_CHANGE_STEPS, MAX_RECORD_BYTES, MAX_WAITING_DATA_REQUESTS,
+    MAX_WORDS_BYTES, Module, Modules, Number, NumberedChange, Owner, PlayerId, PlayerProfile,
+    Record, Setup, SetupError, Standing, Words,
 };
 use xo_protocol::GameMode;
 use xo_server::{LedgerOrder, LedgerThread};
@@ -298,6 +299,7 @@ fn one_unreadable_value_does_not_stop_the_others() {
 struct Disk {
     contents: Arc<InMemoryBackend>,
     until_failure: Arc<AtomicU64>,
+    is_slow: Arc<AtomicBool>,
     is_failing_forever: bool,
 }
 
@@ -306,6 +308,7 @@ impl Disk {
         Self {
             contents: Arc::new(InMemoryBackend::new()),
             until_failure: Arc::new(AtomicU64::new(NEVER)),
+            is_slow: Arc::default(),
             is_failing_forever,
         }
     }
@@ -317,6 +320,9 @@ impl Disk {
     }
 
     fn step(&self) -> io::Result<()> {
+        while self.is_slow.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         match self.until_failure.load(Ordering::SeqCst) {
             NEVER => Ok(()),
             0 => {
@@ -421,7 +427,7 @@ async fn ask(
 #[tokio::test]
 async fn two_worlds_changing_the_same_number_lose_nothing() {
     let folder = Folder::new("worlds");
-    let ledger = LedgerThread::start(&folder.data(), None).unwrap();
+    let ledger = LedgerThread::start(DataFile::open(&folder.data()).unwrap()).unwrap();
     let worlds = [ledger.orders(), ledger.orders()].map(|orders| {
         tokio::spawn(async move {
             let (sender, mut answers) = mpsc::channel(MAX_WAITING_DATA_REQUESTS);
@@ -452,7 +458,7 @@ async fn two_worlds_changing_the_same_number_lose_nothing() {
 #[tokio::test]
 async fn closing_saves_what_was_asked_before_and_a_backup_opens_by_itself() {
     let folder = Folder::new("closing");
-    let ledger = LedgerThread::start(&folder.data(), None).unwrap();
+    let ledger = LedgerThread::start(DataFile::open(&folder.data()).unwrap()).unwrap();
     let orders = ledger.orders();
     let (sender, answers) = mpsc::channel(1);
     drop(answers);
@@ -462,7 +468,7 @@ async fn closing_saves_what_was_asked_before_and_a_backup_opens_by_itself() {
     }
     let (taker, backup) = oneshot::channel();
     assert!(orders.send(LedgerOrder::BackUp(taker)).await.is_ok());
-    let backup = backup.await.unwrap().unwrap().unwrap();
+    let backup = backup.await.unwrap().unwrap();
     let add = Change::new().add(&player(1), &COINS, 1);
     ask(&orders, request(add), &sender).await;
     drop(orders);
@@ -481,39 +487,15 @@ async fn closing_saves_what_was_asked_before_and_a_backup_opens_by_itself() {
     assert!(revision(&mut file, &player(1), COINS.name()) > 100);
 }
 
-struct External {
-    work: Sender<()>,
-    may_go_on: Receiver<()>,
-}
-
-impl Ledger for External {
-    fn read(&mut self, _: &[(Owner, String)]) -> Result<Vec<ReadAnswer>, LedgerError> {
-        unreachable!("this ledger breaks when it reads")
-    }
-
-    fn change(&mut self, changes: &[NumberedChange]) -> Result<Vec<ChangeAnswer>, LedgerError> {
-        self.work.send(())?;
-        self.may_go_on.recv()?;
-        Ok(vec![Ok(vec![99]); changes.len()])
-    }
-
-    fn top(&mut self, _: &str, _: u8) -> Result<Vec<Standing>, LedgerError> {
-        Err("the connection was lost".into())
-    }
-}
-
 #[tokio::test]
-async fn a_slow_or_broken_external_ledger_only_delays_the_answers() {
-    let (work, has_work) = channel();
-    let (go_on, may_go_on) = channel();
-    let external = External { work, may_go_on };
-    let ledger = LedgerThread::start(Path::new("unused"), Some(Box::new(external))).unwrap();
-    assert!(!Path::new("unused").exists());
+async fn a_slow_or_broken_disk_only_delays_the_answers() {
+    let disk = Disk::new(true);
+    let ledger = LedgerThread::start(disk.file()).unwrap();
     let orders = ledger.orders();
     let (sender, mut answers) = mpsc::channel(MAX_WAITING_DATA_REQUESTS);
     let add = || request(Change::new().add(&player(1), &COINS, 1));
+    disk.is_slow.store(true, Ordering::SeqCst);
     ask(&orders, add(), &sender).await;
-    has_work.recv_timeout(Duration::from_secs(10)).unwrap();
     for _ in 1..MAX_WAITING_DATA_REQUESTS {
         let order = LedgerOrder::Answer {
             id: 8,
@@ -522,26 +504,25 @@ async fn a_slow_or_broken_external_ledger_only_delays_the_answers() {
         };
         assert!(orders.try_send(order).is_ok());
     }
-    assert!(answers.try_recv().is_err());
-    go_on.send(()).unwrap();
-    go_on.send(()).unwrap();
-    for _ in 0..MAX_WAITING_DATA_REQUESTS {
+    let early = timeout(Duration::from_millis(100), answers.recv()).await;
+    assert!(early.is_err());
+    disk.is_slow.store(false, Ordering::SeqCst);
+    for total in 1..=MAX_WAITING_DATA_REQUESTS {
         let (_, answer) = answers.recv().await.unwrap();
-        assert_eq!(answer, Ok(DataOutcome::Changed(vec![99])));
+        let total = i64::try_from(total).unwrap();
+        assert_eq!(answer, Ok(DataOutcome::Changed(vec![total])));
     }
-    let broken = [
-        DataRequest::Top(COINS.name().to_owned(), 5),
-        DataRequest::Read(player(1), COINS.name().to_owned()),
-        DataRequest::Top(COINS.name().to_owned(), 5),
-    ];
-    for request in broken {
-        ask(&orders, request, &sender).await;
+    disk.until_failure.store(0, Ordering::SeqCst);
+    for _ in 0..3 {
+        ask(&orders, add(), &sender).await;
         let (_, answer) = answers.recv().await.unwrap();
         assert_eq!(answer, Err(DataError::NotSaved));
     }
-    let (taker, backup) = oneshot::channel();
-    assert!(orders.send(LedgerOrder::BackUp(taker)).await.is_ok());
-    assert!(backup.await.unwrap().unwrap().is_none());
+    disk.until_failure.store(NEVER, Ordering::SeqCst);
+    ask(&orders, add(), &sender).await;
+    let (_, answer) = answers.recv().await.unwrap();
+    let total = i64::try_from(MAX_WAITING_DATA_REQUESTS).unwrap() + 1;
+    assert_eq!(answer, Ok(DataOutcome::Changed(vec![total])));
     drop(orders);
     ledger.close().await;
 }
@@ -669,16 +650,6 @@ fn an_answer_that_comes_late_does_no_harm() {
     assert!(events.try_recv().is_err());
 }
 
-struct Elsewhere;
-
-impl Module for Elsewhere {
-    type Player = ();
-
-    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
-        setup.keep_data_in(|| Ok(Box::new(MemoryLedger::new())))
-    }
-}
-
 struct Unready;
 
 impl Module for Unready {
@@ -690,24 +661,10 @@ impl Module for Unready {
 }
 
 #[test]
-fn a_module_is_prepared_once_and_its_failure_says_its_name() {
-    let mut setup = Modules::default().with(|| Elsewhere).prepare().unwrap();
-    let mut ledger = setup.take_ledger().unwrap();
-    let add = Change::new().add(&Owner::Server, &LIVES, 3);
-    assert_eq!(change(ledger.as_mut(), add), Ok(vec![3]));
-    let wanted = [(Owner::Server, LIVES.name().to_owned())];
-    let stored = StoredValue {
-        value: DataValue::Number(3),
-        revision: 1,
+fn a_module_that_is_not_ready_says_its_name() {
+    let Err(err) = Modules::default().with(|| Unready).prepare() else {
+        unreachable!("the module does not start");
     };
-    assert_eq!(ledger.read(&wanted).unwrap(), [Ok(Some(stored))]);
-
-    let failure = |modules: Modules| match modules.prepare() {
-        Ok(_) => unreachable!("one module does not start"),
-        Err(err) => err.to_string(),
-    };
-    let twice = failure(Modules::default().with(|| Elsewhere).with(|| Elsewhere));
-    assert!(twice.contains("Elsewhere"), "{twice}");
-    let unready = failure(Modules::default().with(|| Unready));
+    let unready = err.to_string();
     assert!(unready.contains("Unready") && unready.contains("no password"));
 }

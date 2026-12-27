@@ -60,6 +60,7 @@ use xo_raknet::{Connection, ListenerConfig, RakNetListener, ServerAdvertisement}
 
 pub use backup_folder::{BackupFolder, NewBackup};
 pub use generator::{GeneratorPool, MAX_GENERATOR_THREADS, MAX_PENDING_GENERATIONS};
+use ledger::open_data;
 pub use ledger::{DATA_PATH, LedgerOrder, LedgerThread};
 pub use logs::{LogFolder, MAX_LOG_BYTES, one_entry, start_logs};
 pub use packs::{MAX_PACKS_FOLDER_FILES, PACKS_FOLDER, read_packs};
@@ -301,7 +302,7 @@ async fn serve() -> Result<(), io::Error> {
         )?)
     });
     plugins.map_err(io::Error::other)?;
-    let ledger = LedgerThread::start(Path::new(DATA_PATH), setup.take_ledger())?;
+    let ledger = LedgerThread::start(open_data(Path::new(DATA_PATH))?)?;
     let option_files = Arc::new(setup.take_options());
     let (options_tx, options) = watch::channel(read_options(&option_files)?);
     let max_players = u32::from(config.max_players);

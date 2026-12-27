@@ -9,7 +9,6 @@ use xo_world::Generator;
 
 use crate::custom::{CustomContent, CustomItem};
 use crate::custom_block::CustomBlock;
-use crate::data::{Ledger, LedgerError};
 use crate::generators::{GeneratorBlocks, GeneratorPlans};
 use crate::options::OptionPlans;
 use crate::recipe::Recipe;
@@ -60,7 +59,6 @@ impl Feature {
 #[derive(Default)]
 pub struct Setup {
     turned_off: BTreeSet<Feature>,
-    ledger: Option<Box<dyn Ledger>>,
     packs: Vec<Pack>,
     are_packs_required: bool,
     content: CustomContent,
@@ -101,17 +99,6 @@ impl Setup {
 
     pub fn take_options(&mut self) -> OptionPlans {
         std::mem::take(&mut self.options)
-    }
-
-    pub fn keep_data_in(
-        &mut self,
-        connect: impl FnOnce() -> Result<Box<dyn Ledger>, LedgerError>,
-    ) -> Result<(), SetupError> {
-        if self.ledger.is_some() {
-            return Err("another module already chose where to keep the data".into());
-        }
-        self.ledger = Some(connect()?);
-        Ok(())
     }
 
     pub fn pack(&mut self, archive: &'static [u8]) -> Result<(), SetupError> {
@@ -195,10 +182,6 @@ impl Setup {
 
     pub fn take_recipes(&mut self) -> Vec<Recipe> {
         std::mem::take(&mut self.recipes)
-    }
-
-    pub fn take_ledger(&mut self) -> Option<Box<dyn Ledger>> {
-        self.ledger.take()
     }
 }
 
