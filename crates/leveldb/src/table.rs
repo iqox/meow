@@ -1,37 +1,45 @@
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::Path;
+use std::sync::Arc;
 
 use flate2::read::{DeflateDecoder, ZlibDecoder};
 use xo_binary::Reader;
 
+use crate::block::{BlockCursor, InternalKey, put_var_u64};
 use crate::checksum::masked_crc32c;
 use crate::error::{Damage, LevelDbError};
 
 pub const MAX_BLOCK_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_KEY_BYTES: usize = 4 * 1024;
 
-const FOOTER_BYTES: usize = 48;
-const TRAILER_BYTES: usize = 5;
-const MAGIC: u64 = 0xdb47_7524_8b80_fb57;
+pub(crate) const FOOTER_BYTES: usize = 48;
+pub(crate) const TRAILER_BYTES: usize = 5;
+pub(crate) const MAGIC: u64 = 0xdb47_7524_8b80_fb57;
 
-const UNCOMPRESSED: u8 = 0;
+pub(crate) const UNCOMPRESSED: u8 = 0;
 const ZLIB: u8 = 2;
-const RAW_DEFLATE: u8 = 4;
+pub(crate) const RAW_DEFLATE: u8 = 4;
 
 pub(crate) type VisitEntry<'a, E> = dyn FnMut(&[u8], u64, &[u8]) -> Result<(), E> + 'a;
 
-#[derive(Clone, Copy)]
-struct BlockHandle {
-    offset: u64,
-    length: u64,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BlockHandle {
+    pub(crate) offset: u64,
+    pub(crate) length: u64,
 }
 
 impl BlockHandle {
-    fn read(reader: &mut Reader<'_>) -> Result<Self, Damage> {
+    pub(crate) fn read(reader: &mut Reader<'_>) -> Result<Self, Damage> {
         Ok(Self {
             offset: reader.read_var_u64()?,
             length: reader.read_var_u64()?,
         })
+    }
+
+    pub(crate) fn write_to(self, out: &mut Vec<u8>) {
+        put_var_u64(out, self.offset);
+        put_var_u64(out, self.length);
     }
 }
 
@@ -133,14 +141,144 @@ impl Table {
     }
 }
 
-fn read_footer(footer: &[u8]) -> Result<BlockHandle, Damage> {
+fn read_footer_handles(footer: &[u8]) -> Result<(BlockHandle, BlockHandle), Damage> {
     let (handles, magic) = footer.split_last_chunk().ok_or(Damage::Footer)?;
     if u64::from_le_bytes(*magic) != MAGIC {
         return Err(Damage::Footer);
     }
     let mut reader = Reader::new(handles);
-    BlockHandle::read(&mut reader)?;
-    BlockHandle::read(&mut reader)
+    let meta = BlockHandle::read(&mut reader)?;
+    let index = BlockHandle::read(&mut reader)?;
+    Ok((meta, index))
+}
+
+fn read_footer(footer: &[u8]) -> Result<BlockHandle, Damage> {
+    Ok(read_footer_handles(footer)?.1)
+}
+
+pub(crate) struct OpenedTable {
+    name: String,
+    file: File,
+    size: u64,
+    index: Vec<(InternalKey, BlockHandle)>,
+}
+
+impl OpenedTable {
+    pub(crate) fn open(name: String, path: &Path) -> Result<Self, LevelDbError> {
+        let file = File::open(path).map_err(|s| LevelDbError::file(&name, s))?;
+        let size = file
+            .metadata()
+            .map_err(|s| LevelDbError::file(&name, s))?
+            .len();
+        let footer_at = size
+            .checked_sub(FOOTER_BYTES as u64)
+            .ok_or_else(|| Damage::Footer.of(&name))?;
+        let mut footer = [0_u8; FOOTER_BYTES];
+        read_at(&file, footer_at, &mut footer).map_err(|s| LevelDbError::file(&name, s))?;
+        let (meta_handle, index_handle) = read_footer_handles(&footer).map_err(|d| d.of(&name))?;
+        if meta_handle.offset != 0 || meta_handle.length != 0 {
+            let _ = read_block_at(&file, size, &name, meta_handle)?;
+        }
+        let index_bytes = read_block_at(&file, size, &name, index_handle)?;
+        let mut cursor = BlockCursor::new(name.clone(), Arc::from(index_bytes))?;
+        let mut index: Vec<(InternalKey, BlockHandle)> = Vec::new();
+        let mut free_from = 0_u64;
+        while let Some((user_key, tag, raw_handle)) = cursor.next_entry()? {
+            let mut reader = Reader::new(raw_handle);
+            let handle = BlockHandle::read(&mut reader).map_err(|d| d.of(&name))?;
+            if reader.remaining() != 0 {
+                return Err(Damage::Entry.of(&name));
+            }
+            if handle.offset < free_from {
+                return Err(Damage::BlockOrder.of(&name));
+            }
+            free_from = handle
+                .offset
+                .checked_add(handle.length)
+                .and_then(|end| end.checked_add(TRAILER_BYTES as u64))
+                .filter(|&end| end <= footer_at)
+                .ok_or_else(|| Damage::BlockRange.of(&name))?;
+            let separator = InternalKey::from_parts(user_key.to_vec(), tag);
+            if let Some((prev, _)) = index.last()
+                && separator <= *prev
+            {
+                return Err(Damage::BlockOrder.of(&name));
+            }
+            index.push((separator, handle));
+        }
+        Ok(Self {
+            name,
+            file,
+            size,
+            index,
+        })
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn index(&self) -> &[(InternalKey, BlockHandle)] {
+        &self.index
+    }
+
+    pub(crate) fn read_block(&self, handle: BlockHandle) -> Result<Arc<[u8]>, LevelDbError> {
+        read_block_at(&self.file, self.size, &self.name, handle).map(Arc::from)
+    }
+}
+
+fn read_block_at(
+    file: &File,
+    file_size: u64,
+    name: &str,
+    handle: BlockHandle,
+) -> Result<Vec<u8>, LevelDbError> {
+    let length = handle
+        .length
+        .checked_add(TRAILER_BYTES as u64)
+        .filter(|len| {
+            handle
+                .offset
+                .checked_add(*len)
+                .is_some_and(|end| end <= file_size)
+        })
+        .ok_or_else(|| Damage::BlockRange.of(name))?;
+    let length = usize::try_from(length)
+        .ok()
+        .filter(|&len| len <= MAX_BLOCK_BYTES)
+        .ok_or_else(|| Damage::BlockSize.of(name))?;
+    let mut stored = vec![0_u8; length];
+    read_at(file, handle.offset, &mut stored).map_err(|s| LevelDbError::file(name, s))?;
+    unpack(stored).map_err(|d| d.of(name))
+}
+
+#[cfg(unix)]
+fn read_at(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    file.read_exact_at(buf, offset)
+}
+
+#[cfg(windows)]
+fn read_at(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+    use std::os::windows::fs::FileExt;
+    let mut filled = 0;
+    while filled < buf.len() {
+        let Some(at) = offset.checked_add(filled as u64) else {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "offset overflow",
+            ));
+        };
+        let count = file.seek_read(&mut buf[filled..], at)?;
+        if count == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "unexpected end of file",
+            ));
+        }
+        filled += count;
+    }
+    Ok(())
 }
 
 fn unpack(mut stored: Vec<u8>) -> Result<Vec<u8>, Damage> {

@@ -12,6 +12,25 @@ pub enum LevelDbError {
     TooManyKeys,
     #[error("the database changed while it was being read")]
     Changed,
+    #[error("another open database holds the lock")]
+    Locked,
+    #[error("a previous write failed and the database must be reopened")]
+    WriteFailed,
+    #[error("key of {0} bytes exceeds the 4 KiB limit")]
+    KeyTooLarge(usize),
+    #[error("value of {0} bytes exceeds the 32 MiB limit")]
+    ValueTooLarge(usize),
+    #[error("batch of {0} bytes exceeds the 256 MiB limit")]
+    BatchTooLarge(usize),
+}
+
+impl LevelDbError {
+    pub(crate) fn file(file: impl Into<String>, source: io::Error) -> Self {
+        Self::File {
+            file: file.into(),
+            source,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -46,6 +65,8 @@ pub enum Damage {
     Incomplete,
     #[error("the file is larger than the limit")]
     FileSize,
+    #[error("tables in a level overlap or are out of order")]
+    LevelOrder,
     #[error(transparent)]
     Truncated(#[from] DecodeError),
 }

@@ -30,16 +30,7 @@ pub struct Snapshot {
 impl Snapshot {
     pub fn open(folder: &Path) -> Result<Self, LevelDbError> {
         let current = read(folder, CURRENT)?;
-        let manifest_name = std::str::from_utf8(&current)
-            .ok()
-            .and_then(|name| name.strip_suffix('\n'))
-            .map(|name| name.strip_suffix('\r').unwrap_or(name))
-            .filter(|name| {
-                name.strip_prefix(MANIFEST_PREFIX)
-                    .is_some_and(|number| number.parse::<u64>().is_ok())
-            })
-            .ok_or_else(|| Damage::Current.of(CURRENT))?
-            .to_owned();
+        let (manifest_name, _) = parse_current(&current)?;
         let manifest = read(folder, &manifest_name)?;
         let version = Manifest::read(&manifest).map_err(|damage| damage.of(&manifest_name))?;
         let tables = version
@@ -134,7 +125,20 @@ impl Snapshot {
     }
 }
 
-fn table_name(folder: &Path, number: u64) -> String {
+pub(crate) fn parse_current(current: &[u8]) -> Result<(String, u64), LevelDbError> {
+    let name = std::str::from_utf8(current)
+        .ok()
+        .and_then(|name| name.strip_suffix('\n'))
+        .map(|name| name.strip_suffix('\r').unwrap_or(name))
+        .ok_or_else(|| Damage::Current.of(CURRENT))?;
+    let number = name
+        .strip_prefix(MANIFEST_PREFIX)
+        .and_then(|digits| digits.parse::<u64>().ok())
+        .ok_or_else(|| Damage::Current.of(CURRENT))?;
+    Ok((name.to_owned(), number))
+}
+
+pub(crate) fn table_name(folder: &Path, number: u64) -> String {
     let [name, old_name] = TABLE_EXTENSIONS.map(|extension| format!("{number:06}.{extension}"));
     if !folder.join(&name).exists() && folder.join(&old_name).exists() {
         return old_name;
@@ -164,7 +168,7 @@ fn log_names(folder: &Path, manifest: &Manifest) -> Result<Vec<String>, LevelDbE
     Ok(names)
 }
 
-fn read(folder: &Path, name: &str) -> Result<Vec<u8>, LevelDbError> {
+pub(crate) fn read(folder: &Path, name: &str) -> Result<Vec<u8>, LevelDbError> {
     let mut bytes = Vec::new();
     File::open(folder.join(name))
         .and_then(|file| file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes))
