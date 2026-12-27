@@ -110,13 +110,16 @@ fn only_the_owner_reads_the_key_the_access_list_and_the_data() {
     let server = RunningServer::start("private");
     assert_eq!(server.mode("nethernet_identity.key"), 0o600);
     assert_eq!(server.mode("access.toml"), 0o600);
-    assert_eq!(server.mode("data.redb"), 0o600);
     assert_eq!(server.mode("worlds/main"), 0o700);
 }
 
 #[test]
 fn a_backup_is_made_while_the_server_runs() {
-    let mut server = RunningServer::start("backup");
+    let mut server = RunningServer::start_with("backup", |folder| {
+        let saved = folder.join("plugin_data/arena/saved");
+        std::fs::create_dir_all(&saved).unwrap();
+        std::fs::write(saved.join("coins.toml"), "[server]\nvalue = 5\n").unwrap();
+    });
     server.type_line("world create arena");
     loop {
         server.type_line("world list");
@@ -134,7 +137,7 @@ fn a_backup_is_made_while_the_server_runs() {
         "worlds/main/db/CURRENT",
         "worlds/arena/level.dat",
         "worlds/arena/db/CURRENT",
-        "data.redb",
+        "plugin_data/arena/saved/coins.toml",
         "access.toml",
         "config.toml",
         "config/combat.toml",
@@ -162,7 +165,7 @@ fn a_plugin_creates_its_options_file_and_reloads_changes() {
         std::fs::create_dir_all(folder.join("plugins")).unwrap();
         std::fs::write(folder.join("plugins/arena.wasm"), &plugin_wasm).unwrap();
     });
-    let options_path = server.folder.join("config/arena.toml");
+    let options_path = server.folder.join("plugin_data/arena/config.toml");
     let created = std::fs::read_to_string(&options_path).unwrap();
     assert_eq!(created, "# Seconds\ncountdown = 5\n");
 
@@ -177,7 +180,7 @@ fn a_plugin_creates_its_options_file_and_reloads_changes() {
     server.type_line("reload");
     let refused = server.wait_for("Nothing changed");
     assert!(
-        refused.contains("config/arena.toml") && refused.contains("countdown"),
+        refused.contains("plugin_data/arena/config.toml") && refused.contains("countdown"),
         "{refused}"
     );
 }

@@ -2,12 +2,12 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
-use xo_storage::put_in_place;
+use crate::put_in_place;
 
 #[cfg(unix)]
 const OWNER_ONLY: u32 = 0o600;
 
-pub(crate) fn write(path: &Path, content: &[u8]) -> Result<(), io::Error> {
+pub fn write(path: &Path, content: &[u8]) -> Result<(), io::Error> {
     let mut unfinished = path.as_os_str().to_owned();
     unfinished.push(".new");
     let unfinished = Path::new(&unfinished);
@@ -28,7 +28,7 @@ fn create(path: &Path) -> Result<File, io::Error> {
 }
 
 #[cfg(unix)]
-pub(crate) fn protect(path: &Path) -> Result<(), io::Error> {
+pub fn protect(path: &Path) -> Result<(), io::Error> {
     use std::os::unix::fs::PermissionsExt;
 
     match std::fs::set_permissions(path, std::fs::Permissions::from_mode(OWNER_ONLY)) {
@@ -38,6 +38,6 @@ pub(crate) fn protect(path: &Path) -> Result<(), io::Error> {
 }
 
 #[cfg(not(unix))]
-pub(crate) fn protect(_: &Path) -> Result<(), io::Error> {
+pub fn protect(_: &Path) -> Result<(), io::Error> {
     Ok(())
 }

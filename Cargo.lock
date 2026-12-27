@@ -2998,8 +2998,10 @@ version = "0.1.1"
 dependencies = [
  "bytes",
  "redb",
+ "serde",
  "serde_json",
  "thiserror",
+ "toml",
  "xo-binary",
  "xo-config",
  "xo-leveldb",

@@ -5,17 +5,18 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use xo_config::MAX_COPIES;
 use xo_player::{
     DataAnswer, DataError, DataRequest, MAX_OTHER_WORLDS, MAX_WAITING_DATA_REQUESTS,
     answer_requests,
 };
-use xo_storage::{Backup, DataFile, StorageError};
+use xo_storage::{SavedData, StorageError};
 
-use crate::private_file;
-
-pub const DATA_PATH: &str = "data.redb";
+pub(crate) const PLUGIN_DATA_FOLDER: &str = "plugin_data";
+const OLD_DATA_PATH: &str = "data.redb";
+const SAVE_PAUSE: Duration = Duration::from_secs(1);
+const PAUSE_PER_SAVE_TIME: u32 = 20;
 const BATCH: usize = 256;
 const ASKERS: usize = 1 + MAX_OTHER_WORLDS + MAX_COPIES as usize;
 const CLOSING_GRACE: Duration = Duration::from_secs(5);
@@ -26,7 +27,7 @@ pub enum LedgerOrder {
         request: DataRequest,
         answers: mpsc::Sender<(u64, DataAnswer)>,
     },
-    BackUp(oneshot::Sender<Result<Backup, StorageError>>),
+    Save(oneshot::Sender<Result<(), StorageError>>),
 }
 
 pub(crate) fn ask_ledger(
@@ -46,11 +47,26 @@ pub(crate) fn ask_ledger(
     })
 }
 
-pub(crate) fn open_data(path: &Path) -> Result<DataFile, io::Error> {
-    let file = DataFile::open(path)
-        .map_err(|err| io::Error::other(format!("{} cannot be opened: {err}", path.display())))?;
-    private_file::protect(path)?;
-    Ok(file)
+pub(crate) fn open_data() -> Result<SavedData, io::Error> {
+    let (folder, old) = (Path::new(PLUGIN_DATA_FOLDER), Path::new(OLD_DATA_PATH));
+    let mut data = SavedData::open(folder).map_err(io::Error::other)?;
+    if !old.try_exists()? {
+        return Ok(data);
+    }
+    let unreadable = data
+        .import(old)
+        .map_err(|err| io::Error::other(format!("{OLD_DATA_PATH} was not converted: {err}")))?;
+    if unreadable > 0 {
+        tracing::warn!(unreadable, "values of {OLD_DATA_PATH} that cannot be read");
+    }
+    let kept = format!("{OLD_DATA_PATH}.old");
+    std::fs::rename(old, &kept)?;
+    tracing::info!(
+        kept,
+        new = PLUGIN_DATA_FOLDER,
+        "the data of the plugins has new files"
+    );
+    Ok(data)
 }
 
 pub struct LedgerThread {
@@ -59,27 +75,16 @@ pub struct LedgerThread {
 }
 
 impl LedgerThread {
-    pub fn start(mut file: DataFile) -> Result<Self, io::Error> {
-        let mut run = [0; 8];
-        getrandom::fill(&mut run).map_err(io::Error::other)?;
-        let (orders, mut received) = mpsc::channel(ASKERS * MAX_WAITING_DATA_REQUESTS);
+    pub fn start(data: SavedData) -> Result<Self, io::Error> {
+        let (orders, received) = mpsc::channel(ASKERS * MAX_WAITING_DATA_REQUESTS);
         let (end, ended) = oneshot::channel();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()?;
         std::thread::Builder::new()
             .name("ledger".to_owned())
             .spawn(move || {
-                let mut changes = 0_u64;
-                let mut batch = Vec::with_capacity(BATCH);
-                while received.blocking_recv_many(&mut batch, BATCH) > 0 {
-                    let new_id = || {
-                        changes += 1;
-                        let mut id = [0; 16];
-                        id[..8].copy_from_slice(&run);
-                        id[8..].copy_from_slice(&changes.to_le_bytes());
-                        id
-                    };
-                    serve(&mut file, batch.drain(..), new_id);
-                }
-                drop(file);
+                runtime.block_on(keep(data, received));
                 let _ = end.send(());
             })?;
         Ok(Self { orders, ended })
@@ -98,14 +103,50 @@ impl LedgerThread {
     }
 }
 
-fn serve(
-    file: &mut DataFile,
-    orders: impl Iterator<Item = LedgerOrder>,
-    new_id: impl FnMut() -> [u8; 16],
-) {
+async fn keep(mut data: SavedData, mut orders: mpsc::Receiver<LedgerOrder>) {
+    let mut batch = Vec::with_capacity(BATCH);
+    let mut next_save = None;
+    let mut pause = SAVE_PAUSE;
+    let mut is_failing = false;
+    loop {
+        let receive = orders.recv_many(&mut batch, BATCH);
+        let received = match next_save {
+            Some(moment) => timeout_at(moment, receive).await.ok(),
+            None => Some(receive.await),
+        };
+        serve(&mut data, batch.drain(..));
+        let is_closing = received == Some(0);
+        if is_closing || next_save.is_some_and(|moment| moment <= Instant::now()) {
+            let began = Instant::now();
+            is_failing = save(&mut data, is_failing);
+            pause = SAVE_PAUSE.max(began.elapsed() * PAUSE_PER_SAVE_TIME);
+            next_save = data.has_changes().then(|| Instant::now() + pause);
+        }
+        if is_closing {
+            return;
+        }
+        if next_save.is_none() && data.has_changes() {
+            next_save = Some(Instant::now() + pause);
+        }
+    }
+}
+
+fn save(data: &mut SavedData, was_failing: bool) -> bool {
+    match data.save() {
+        Ok(()) if was_failing => tracing::info!("the data of the plugins is saved again"),
+        Err(err) if !was_failing => {
+            tracing::error!(%err, "the data of the plugins was not saved, trying again soon");
+        }
+        Ok(()) => {}
+        Err(_) => return true,
+    }
+    data.has_changes()
+}
+
+fn serve(data: &mut SavedData, orders: impl Iterator<Item = LedgerOrder>) {
     let mut askers = Vec::new();
     let mut requests = Vec::new();
-    let mut backups = Vec::new();
+    let mut savers = Vec::new();
     for order in orders {
         match order {
             LedgerOrder::Answer {
@@ -116,13 +157,13 @@ fn serve(
                 askers.push((id, answers));
                 requests.push(request);
             }
-            LedgerOrder::BackUp(taker) => backups.push(taker),
+            LedgerOrder::Save(saver) => savers.push(saver),
         }
     }
-    let work = AssertUnwindSafe(|| answer_requests(file, requests, new_id));
+    let work = AssertUnwindSafe(|| answer_requests(data, requests));
     let answers = if let Ok((answers, errors)) = catch_unwind(work) {
         for err in errors {
-            tracing::error!(%err, "the data of the plugins could not be read or saved");
+            tracing::error!(%err, "the data of the plugins could not be read");
         }
         answers
     } else {
@@ -132,7 +173,7 @@ fn serve(
     for ((id, asker), answer) in askers.into_iter().zip(answers) {
         let _ = asker.try_send((id, answer));
     }
-    for taker in backups {
-        let _ = taker.send(file.backup());
+    for saver in savers {
+        let _ = saver.send(data.save());
     }
 }

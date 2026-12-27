@@ -424,18 +424,12 @@ impl Change {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct NumberedChange {
-    pub id: [u8; 16],
-    pub change: Change,
-}
-
 pub type ReadAnswer = Result<Option<StoredValue>, DataError>;
 pub type ChangeAnswer = Result<Vec<i64>, DataError>;
 
 pub trait Ledger: Send + 'static {
     fn read(&mut self, wanted: &[(Owner, String)]) -> Result<Vec<ReadAnswer>, LedgerError>;
-    fn change(&mut self, changes: &[NumberedChange]) -> Result<Vec<ChangeAnswer>, LedgerError>;
+    fn change(&mut self, changes: &[Change]) -> Result<Vec<ChangeAnswer>, LedgerError>;
     fn top(&mut self, key: &str, count: u8) -> Result<Vec<Standing>, LedgerError>;
 }
 
@@ -503,7 +497,6 @@ impl DataOutcome {
 pub fn answer_requests(
     ledger: &mut dyn Ledger,
     requests: Vec<DataRequest>,
-    mut new_id: impl FnMut() -> [u8; 16],
 ) -> (Vec<DataAnswer>, Vec<LedgerError>) {
     let mut answers = vec![Err(DataError::NotSaved); requests.len()];
     let mut errors = Vec::new();
@@ -514,8 +507,7 @@ pub fn answer_requests(
         match request {
             DataRequest::Change(change) => {
                 changed.push(answer);
-                let id = new_id();
-                changes.push(NumberedChange { id, change });
+                changes.push(change);
             }
             DataRequest::Read(owner, key) => {
                 read.push(answer);

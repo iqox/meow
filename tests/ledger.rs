@@ -1,34 +1,29 @@
-use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use redb::backends::InMemoryBackend;
-use redb::{Database, ReadableDatabase, StorageBackend, TableDefinition};
+use redb::{Database, TableDefinition};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::timeout;
 use xo_config::WorldName;
 use xo_player::{
     AccountKey, Change, ChangeAnswer, ChatLine, Control, DataAnswer, DataError, DataOutcome,
     DataRequest, Found, Key, Ledger, MAX_CHANGE_STEPS, MAX_RECORD_BYTES, MAX_WAITING_DATA_REQUESTS,
-    MAX_WORDS_BYTES, Module, Modules, Number, NumberedChange, Owner, PlayerId, PlayerProfile,
-    Record, Setup, SetupError, Standing, Words,
+    MAX_WORDS_BYTES, MemoryLedger, Module, Modules, Number, Owner, PlayerId, PlayerProfile, Record,
+    Setup, SetupError, Standing, Words,
 };
 use xo_protocol::GameMode;
 use xo_server::{LedgerOrder, LedgerThread};
-use xo_storage::DataFile;
-use xo_testing::{MemoryLedger, TestServer};
+use xo_storage::SavedData;
+use xo_testing::TestServer;
 
 const COINS: Number = Number::ranked("test:coins");
 const LIVES: Number = Number::new("test:lives");
 const TITLE: Words = Words::new("test:title");
 const PROFILE: Record = Record::new("test:profile");
 const KITS: Record<Vec<String>> = Record::new("test:kits");
-const DATA: TableDefinition<&[u8], &[u8]> = TableDefinition::new("data");
-const NEVER: u64 = u64::MAX;
+const OLD_VALUES: TableDefinition<&[u8], &[u8]> = TableDefinition::new("data");
+const OLD_RANKS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("ranks");
 
 struct Folder(PathBuf);
 
@@ -40,8 +35,12 @@ impl Folder {
         Self(path)
     }
 
-    fn data(&self) -> PathBuf {
-        self.0.join("data.redb")
+    fn data(&self) -> SavedData {
+        SavedData::open(&self.0).unwrap()
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.0.join("test/saved").join(name)
     }
 }
 
@@ -56,10 +55,7 @@ fn player(number: u8) -> Owner {
 }
 
 fn change(ledger: &mut dyn Ledger, change: Change) -> ChangeAnswer {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let mut id = [0; 16];
-    id[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    ledger.change(&[NumberedChange { id, change }]).unwrap()[0].clone()
+    ledger.change(&[change]).unwrap()[0].clone()
 }
 
 fn read<K: Key>(ledger: &mut dyn Ledger, owner: &Owner, key: &K) -> Option<K::Value> {
@@ -77,7 +73,7 @@ fn revision(ledger: &mut dyn Ledger, owner: &Owner, key: &str) -> u64 {
 
 fn on_both_ledgers(name: &str, check: impl Fn(&mut dyn Ledger)) {
     let folder = Folder::new(name);
-    check(&mut DataFile::open(&folder.data()).unwrap());
+    check(&mut folder.data());
     check(&mut MemoryLedger::new());
 }
 
@@ -92,11 +88,11 @@ fn every_kind_of_value_survives_a_restart() {
         .set(&arena, &TITLE, "Año 1".to_owned())
         .set(&arena, &KITS, kits.clone())
         .set(&Owner::Server, &PROFILE, json!({"season": 4}));
-    let mut file = DataFile::open(&folder.data()).unwrap();
-    assert_eq!(change(&mut file, written), Ok(vec![42, i64::MIN]));
-    drop(file);
+    let mut data = folder.data();
+    assert_eq!(change(&mut data, written), Ok(vec![42, i64::MIN]));
+    data.save().unwrap();
 
-    let file = &mut DataFile::open(&folder.data()).unwrap();
+    let file = &mut folder.data();
     assert_eq!(read(file, &player(1), &COINS), Some(42));
     assert_eq!(read(file, &player(2), &COINS), Some(i64::MIN));
     assert_eq!(read(file, &arena, &TITLE), Some("Año 1".to_owned()));
@@ -214,7 +210,7 @@ fn what_is_too_large_or_badly_named_never_reaches_a_ledger() {
 fn the_highest_numbers_come_first_and_follow_every_change() {
     let mut server = TestServer::new(GameMode::Survival).unwrap();
     let folder = Folder::new("top");
-    server.keep_data_in(DataFile::open(&folder.data()).unwrap());
+    server.keep_data_in(folder.data());
     let (bank, events) = Bank::new();
     server.level_mut().install(bank).unwrap();
     for (name, coins) in [("Ana", -10), ("Luis", 0), ("Eva", 50), ("Zoe", 50)] {
@@ -252,158 +248,161 @@ fn the_highest_numbers_come_first_and_follow_every_change() {
 }
 
 #[test]
-fn one_unreadable_value_does_not_stop_the_others() {
-    let folder = Folder::new("unreadable");
-    let mut file = DataFile::open(&folder.data()).unwrap();
+fn an_owner_can_read_and_edit_the_file_of_a_value() {
+    let folder = Folder::new("readable");
+    let mut data = folder.data();
+    let uuid = Owner::Player(AccountKey::Uuid([7; 16]));
+    let written = Change::new()
+        .add(&player(1), &LIVES, 3)
+        .add(&uuid, &LIVES, 4)
+        .add(&Owner::Server, &LIVES, 5)
+        .set(&player(1), &TITLE, "\"King\"\n\\ of \u{7f}ñ".to_owned());
+    change(&mut data, written).unwrap();
+    data.save().unwrap();
+    let source = std::fs::read_to_string(folder.file("lives.toml")).unwrap();
+    let expected = "# The server writes this file. Stop it before you edit the values.
+
+[offline_players]
+\"07070707070707070707070707070707\" = { value = 4 }
+
+[players]
+\"1\" = { value = 3 }
+
+[server]
+value = 5
+";
+    assert_eq!(source, expected);
+    let edited = source.replace("value = 3", "value = 30");
+    std::fs::write(folder.file("lives.toml"), edited).unwrap();
+    let mut data = folder.data();
+    assert_eq!(read(&mut data, &player(1), &LIVES), Some(30));
+    assert_eq!(read(&mut data, &uuid, &LIVES), Some(4));
+    let title = "\"King\"\n\\ of \u{7f}ñ".to_owned();
+    assert_eq!(read(&mut data, &player(1), &TITLE), Some(title));
+}
+
+#[test]
+fn a_file_with_a_mistake_is_named_and_not_touched() {
+    let folder = Folder::new("mistake");
+    std::fs::create_dir_all(folder.0.join("test/saved")).unwrap();
+    for wrong in [
+        "[players]\n1 = { value = 3",
+        "[players]\n1 = { value = 1.5 }",
+        "[players]\n1 = { valeu = 1 }",
+        "[offline_players]\nAna = { value = 1 }",
+    ] {
+        std::fs::write(folder.file("coins.toml"), wrong).unwrap();
+        let told = SavedData::open(&folder.0).err().unwrap().to_string();
+        assert!(told.contains("coins.toml"), "{told}");
+        let kept = std::fs::read_to_string(folder.file("coins.toml")).unwrap();
+        assert_eq!(kept, wrong);
+    }
+}
+
+#[test]
+fn strange_names_stay_inside_the_folder_and_apart() {
+    let folder = Folder::new("names");
+    let inside = folder.0.join("plugin_data");
+    let names = [
+        "test:con",
+        "test:Con",
+        "test:com1",
+        "test:a/b",
+        "test:a%2fb",
+        "..:..",
+        "a:b:c",
+        "a:b.c",
+    ];
+    let mut data = SavedData::open(&inside).unwrap();
+    for (number, name) in names.iter().enumerate() {
+        let amount = i64::try_from(number).unwrap();
+        let add = Change::new().add(&Owner::Server, &Number::owned(*name), amount);
+        change(&mut data, add).unwrap();
+    }
+    data.save().unwrap();
+    assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 1);
+    let mut data = SavedData::open(&inside).unwrap();
+    for (number, name) in names.iter().enumerate() {
+        let found = read(&mut data, &Owner::Server, &Number::owned(*name));
+        assert_eq!(found, Some(i64::try_from(number).unwrap()), "{name}");
+    }
+}
+
+#[test]
+fn a_disk_that_fails_loses_nothing_once_it_works_again() {
+    let folder = Folder::new("disk");
+    let blocked = folder.0.join("test");
+    std::fs::write(&blocked, "not a folder").unwrap();
+    let mut data = folder.data();
     let both = Change::new()
-        .add(&player(1), &COINS, 1)
-        .add(&player(2), &COINS, 2);
-    change(&mut file, both).unwrap();
-    drop(file);
-    let database = Database::open(folder.data()).unwrap();
-    let place = [[2, 1].as_slice(), b"1test:coins"].concat();
-    let read_only = database.begin_read().unwrap();
-    let table = read_only.open_table(DATA).unwrap();
-    let mut bytes = table
-        .get(place.as_slice())
-        .unwrap()
-        .unwrap()
-        .value()
-        .to_vec();
-    bytes[0] = 9;
-    drop((table, read_only));
+        .add(&player(1), &COINS, 5)
+        .add(&player(1), &LIVES, 2);
+    assert_eq!(change(&mut data, both), Ok(vec![5, 2]));
+    assert!(data.save().is_err());
+    assert!(data.has_changes());
+    assert_eq!(read(&mut data, &player(1), &COINS), Some(5));
+    std::fs::remove_file(&blocked).unwrap();
+    data.save().unwrap();
+    assert!(!data.has_changes());
+    let mut data = folder.data();
+    assert_eq!(read(&mut data, &player(1), &COINS), Some(5));
+    assert_eq!(read(&mut data, &player(1), &LIVES), Some(2));
+    let gone = Change::new().remove(&player(1), &LIVES);
+    change(&mut data, gone).unwrap();
+    data.save().unwrap();
+    assert!(!folder.file("lives.toml").exists());
+}
+
+#[test]
+fn the_values_and_the_list_of_an_old_file_are_kept() {
+    let folder = Folder::new("old");
+    let old = folder.0.join("data.redb");
+    let place = |owner: &[u8], key: &str| [owner, key.as_bytes()].concat();
+    let value = |kind: u8, content: &[u8]| [&[1, kind], [9; 8].as_slice(), content].concat();
+    let database = Database::create(&old).unwrap();
     let transaction = database.begin_write().unwrap();
-    let mut table = transaction.open_table(DATA).unwrap();
-    table.insert(place.as_slice(), bytes.as_slice()).unwrap();
-    drop(table);
+    {
+        let mut values = transaction.open_table(OLD_VALUES).unwrap();
+        let mut put = |place: Vec<u8>, value: Vec<u8>| {
+            values.insert(place.as_slice(), value.as_slice()).unwrap();
+        };
+        let uuid = [[3, 16].as_slice(), &[7; 16]].concat();
+        put(
+            place(&[2, 1, b'1'], "test:coins"),
+            value(1, &(-40_i64).to_le_bytes()),
+        );
+        put(
+            place(&[2, 1, b'1'], "test:title"),
+            value(2, "Año".as_bytes()),
+        );
+        put(place(&uuid, "test:lives"), value(1, &3_i64.to_le_bytes()));
+        put(place(&[0, 0], "test:kits"), value(3, b"[\"archer\"]"));
+        put(place(&[2, 1, b'2'], "test:coins"), vec![9, 9]);
+        let mut ranks = transaction.open_table(OLD_RANKS).unwrap();
+        let order = !((-40_i64).cast_unsigned() ^ (1 << 63));
+        let rank = [
+            b"test:coins\0".as_slice(),
+            &order.to_be_bytes(),
+            &[2, 1, b'1'],
+        ]
+        .concat();
+        ranks.insert(rank.as_slice(), b"Ana".as_slice()).unwrap();
+    }
     transaction.commit().unwrap();
     drop(database);
 
-    let mut file = DataFile::open(&folder.data()).unwrap();
-    let wanted = [
-        (player(1), COINS.name().to_owned()),
-        (player(2), COINS.name().to_owned()),
-    ];
-    let found = file.read(&wanted).unwrap();
-    assert_eq!(found[0], Err(DataError::WrongType));
-    assert!(found[1].is_ok());
-    let numbered = |id, owner| NumberedChange {
-        id: [id; 16],
-        change: Change::new().add(&player(owner), &COINS, 1),
-    };
-    let answers = file.change(&[numbered(1, 1), numbered(2, 2)]).unwrap();
-    assert_eq!(answers, [Err(DataError::WrongType), Ok(vec![3])]);
-}
-
-#[derive(Clone, Debug)]
-struct Disk {
-    contents: Arc<InMemoryBackend>,
-    until_failure: Arc<AtomicU64>,
-    is_slow: Arc<AtomicBool>,
-    is_failing_forever: bool,
-}
-
-impl Disk {
-    fn new(is_failing_forever: bool) -> Self {
-        Self {
-            contents: Arc::new(InMemoryBackend::new()),
-            until_failure: Arc::new(AtomicU64::new(NEVER)),
-            is_slow: Arc::default(),
-            is_failing_forever,
-        }
-    }
-
-    fn file(&self) -> DataFile {
-        let disk = self.clone();
-        let open = move || Ok(Database::builder().create_with_backend(disk.clone())?);
-        DataFile::opened_by(open).unwrap()
-    }
-
-    fn step(&self) -> io::Result<()> {
-        while self.is_slow.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        match self.until_failure.load(Ordering::SeqCst) {
-            NEVER => Ok(()),
-            0 => {
-                if !self.is_failing_forever {
-                    self.until_failure.store(NEVER, Ordering::SeqCst);
-                }
-                Err(io::Error::other("the disk failed"))
-            }
-            left => {
-                self.until_failure.store(left - 1, Ordering::SeqCst);
-                Ok(())
-            }
-        }
-    }
-}
-
-impl StorageBackend for Disk {
-    fn len(&self) -> io::Result<u64> {
-        self.contents.len()
-    }
-
-    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
-        self.contents.read(offset, out)
-    }
-
-    fn set_len(&self, len: u64) -> io::Result<()> {
-        self.step()?;
-        self.contents.set_len(len)
-    }
-
-    fn sync_data(&self) -> io::Result<()> {
-        self.step()
-    }
-
-    fn write(&self, offset: u64, data: &[u8]) -> io::Result<()> {
-        self.step()?;
-        self.contents.write(offset, data)
-    }
-}
-
-fn five_and_five() -> Change {
-    Change::new()
-        .add(&player(1), &COINS, 5)
-        .add(&player(2), &COINS, 5)
-}
-
-#[test]
-fn a_change_the_disk_interrupts_once_is_never_applied_twice() {
-    for step in 0..100 {
-        let disk = Disk::new(false);
-        let mut file = disk.file();
-        change(&mut file, five_and_five()).unwrap();
-        disk.until_failure.store(step, Ordering::SeqCst);
-        assert_eq!(change(&mut file, five_and_five()), Ok(vec![10, 10]));
-        if disk.until_failure.load(Ordering::SeqCst) != NEVER {
-            assert!(step > 3, "only {step} failures were tried");
-            return;
-        }
-        assert_eq!(read(&mut file, &player(1), &COINS), Some(10));
-        assert_eq!(file.top(COINS.name(), 9).unwrap().len(), 2);
-    }
-    unreachable!("a change takes fewer steps");
-}
-
-#[test]
-fn a_dead_disk_refuses_changes_and_keeps_whole_ones() {
-    for step in 0..12 {
-        let disk = Disk::new(true);
-        let mut file = disk.file();
-        change(&mut file, five_and_five()).unwrap();
-        disk.until_failure.store(step, Ordering::SeqCst);
-        let numbered = NumberedChange {
-            id: [9; 16],
-            change: five_and_five(),
-        };
-        let answer = file.change(&[numbered]);
-        disk.until_failure.store(NEVER, Ordering::SeqCst);
-        let one = read(&mut file, &player(1), &COINS);
-        assert_eq!(one, read(&mut file, &player(2), &COINS));
-        assert!(one == Some(10) || (one == Some(5) && answer.is_err()));
-    }
+    assert_eq!(folder.data().import(&old).unwrap(), 1);
+    let mut data = folder.data();
+    let uuid = Owner::Player(AccountKey::Uuid([7; 16]));
+    assert_eq!(read(&mut data, &player(1), &COINS), Some(-40));
+    assert_eq!(read(&mut data, &player(1), &TITLE), Some("Año".to_owned()));
+    assert_eq!(read(&mut data, &uuid, &LIVES), Some(3));
+    let kits = read(&mut data, &Owner::Server, &KITS);
+    assert_eq!(kits, Some(vec!["archer".to_owned()]));
+    assert_eq!(read(&mut data, &player(2), &COINS), None);
+    let top = data.top(COINS.name(), 9).unwrap();
+    assert_eq!(top.len(), 1);
+    assert_eq!((top[0].name.as_str(), top[0].value), ("Ana", -40));
 }
 
 fn request(change: Change) -> DataRequest {
@@ -427,7 +426,7 @@ async fn ask(
 #[tokio::test]
 async fn two_worlds_changing_the_same_number_lose_nothing() {
     let folder = Folder::new("worlds");
-    let ledger = LedgerThread::start(DataFile::open(&folder.data()).unwrap()).unwrap();
+    let ledger = LedgerThread::start(folder.data()).unwrap();
     let worlds = [ledger.orders(), ledger.orders()].map(|orders| {
         tokio::spawn(async move {
             let (sender, mut answers) = mpsc::channel(MAX_WAITING_DATA_REQUESTS);
@@ -451,80 +450,35 @@ async fn two_worlds_changing_the_same_number_lose_nothing() {
     let expected: Vec<i64> = (1..=500).map(|count| count * 40).collect();
     assert_eq!(totals, expected);
     ledger.close().await;
-    let mut file = DataFile::open(&folder.data()).unwrap();
-    assert_eq!(read(&mut file, &player(1), &COINS), Some(20_000));
+    assert_eq!(read(&mut folder.data(), &player(1), &COINS), Some(20_000));
 }
 
 #[tokio::test]
-async fn closing_saves_what_was_asked_before_and_a_backup_opens_by_itself() {
+async fn changes_reach_the_disk_soon_when_asked_and_when_closing() {
     let folder = Folder::new("closing");
-    let ledger = LedgerThread::start(DataFile::open(&folder.data()).unwrap()).unwrap();
+    let ledger = LedgerThread::start(folder.data()).unwrap();
     let orders = ledger.orders();
-    let (sender, answers) = mpsc::channel(1);
-    drop(answers);
-    for _ in 0..100 {
-        let add = Change::new().add(&player(1), &COINS, 1);
-        ask(&orders, request(add), &sender).await;
-    }
-    let (taker, backup) = oneshot::channel();
-    assert!(orders.send(LedgerOrder::BackUp(taker)).await.is_ok());
-    let backup = backup.await.unwrap().unwrap();
-    let add = Change::new().add(&player(1), &COINS, 1);
-    ask(&orders, request(add), &sender).await;
-    drop(orders);
-    let copy = folder.0.join("copy.redb");
-    backup.write(&copy, || false).unwrap();
-    drop(backup);
-    ledger.close().await;
-
-    let mut file = DataFile::open(&folder.data()).unwrap();
-    assert_eq!(read(&mut file, &player(1), &COINS), Some(101));
-    let mut file = DataFile::open(&copy).unwrap();
-    assert_eq!(read(&mut file, &player(1), &COINS), Some(100));
-    assert_eq!(file.top(COINS.name(), 1).unwrap()[0].value, 100);
-    let late = Change::new().set(&player(1), &COINS, 1);
-    assert_eq!(change(&mut file, late), Ok(vec![]));
-    assert!(revision(&mut file, &player(1), COINS.name()) > 100);
-}
-
-#[tokio::test]
-async fn a_slow_or_broken_disk_only_delays_the_answers() {
-    let disk = Disk::new(true);
-    let ledger = LedgerThread::start(disk.file()).unwrap();
-    let orders = ledger.orders();
-    let (sender, mut answers) = mpsc::channel(MAX_WAITING_DATA_REQUESTS);
-    let add = || request(Change::new().add(&player(1), &COINS, 1));
-    disk.is_slow.store(true, Ordering::SeqCst);
-    ask(&orders, add(), &sender).await;
-    for _ in 1..MAX_WAITING_DATA_REQUESTS {
-        let order = LedgerOrder::Answer {
-            id: 8,
-            request: add(),
-            answers: sender.clone(),
-        };
-        assert!(orders.try_send(order).is_ok());
-    }
-    let early = timeout(Duration::from_millis(100), answers.recv()).await;
-    assert!(early.is_err());
-    disk.is_slow.store(false, Ordering::SeqCst);
-    for total in 1..=MAX_WAITING_DATA_REQUESTS {
-        let (_, answer) = answers.recv().await.unwrap();
-        let total = i64::try_from(total).unwrap();
-        assert_eq!(answer, Ok(DataOutcome::Changed(vec![total])));
-    }
-    disk.until_failure.store(0, Ordering::SeqCst);
-    for _ in 0..3 {
-        ask(&orders, add(), &sender).await;
-        let (_, answer) = answers.recv().await.unwrap();
-        assert_eq!(answer, Err(DataError::NotSaved));
-    }
-    disk.until_failure.store(NEVER, Ordering::SeqCst);
-    ask(&orders, add(), &sender).await;
+    let (sender, mut answers) = mpsc::channel(1);
+    let add = |count| request(Change::new().add(&player(1), &COINS, count));
+    let on_disk = || read(&mut folder.data(), &player(1), &COINS);
+    ask(&orders, add(1), &sender).await;
     let (_, answer) = answers.recv().await.unwrap();
-    let total = i64::try_from(MAX_WAITING_DATA_REQUESTS).unwrap() + 1;
-    assert_eq!(answer, Ok(DataOutcome::Changed(vec![total])));
+    assert_eq!(answer, Ok(DataOutcome::Changed(vec![1])));
+    let mut waits = 0;
+    while on_disk().is_none() {
+        waits += 1;
+        assert!(waits < 200, "the change never reaches the disk");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    ask(&orders, add(2), &sender).await;
+    let (saver, saved) = oneshot::channel();
+    assert!(orders.send(LedgerOrder::Save(saver)).await.is_ok());
+    saved.await.unwrap().unwrap();
+    assert_eq!(on_disk(), Some(3));
+    ask(&orders, add(4), &sender).await;
     drop(orders);
     ledger.close().await;
+    assert_eq!(on_disk(), Some(7));
 }
 
 #[derive(Debug, PartialEq)]

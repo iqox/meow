@@ -111,9 +111,9 @@ The server creates these files in the folder you run it from:
 | --- | --- |
 | `config.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
-| `data.redb` | What the plugins save, such as coins. It is empty without plugins that use it. |
+| `plugin_data` | One folder for each plugin: its options in `config.toml` and what it saves, such as coins, in `saved`. Edit the options and type `reload`; stop the server before you edit what is in `saved`. |
 | `worlds` | The worlds, one Minecraft folder for each. `main` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
-| `config` | The options of the plugins, one file for each. Edit them and type `reload`. |
+| `config` | The options of the parts of the server, such as `combat.toml`. Edit them and type `reload`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
 | `logs` | What the terminal shows, one file for each day in UTC. The last 14 days are kept. They hold names and addresses of players, so do not publish them. |
@@ -145,19 +145,19 @@ A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it 
 
 ### Backups
 
-While it runs, the server copies every world, `data.redb`, `access.toml`, and the settings (`config.toml` and the `.toml` files of `config`) into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `config.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
+While it runs, the server copies every world, `access.toml`, the settings (`config.toml` and the `.toml` files of `config`), and the `.toml`, `.json`, `.yml`, and `.yaml` files of `plugin_data` into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `config.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
 
 The game does not stop meanwhile. The players and the main world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
 
 To restore a backup:
 
 1. Stop the server.
-2. Move the files `data.redb`, `access.toml`, and the folder `worlds` of the server to another place.
+2. Move the file `access.toml` and the folders `worlds` and `plugin_data` of the server to another place.
 3. Copy the ones of the backup to where they were. The file `xo-backup.txt` is only a list and is not needed.
 4. If you lost your settings too, copy `config.toml` and the folder `config` of the backup.
 5. Start the server.
 
-To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the main one, and what the plugins save is in `data.redb`.
+To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the main one, and what the plugins save is in `plugin_data`.
 
 Old backups are removed by themselves, but never the last copy of a world that newer backups do not have, nor files that you put there. The key `nethernet_identity.key` and the folders `plugins` and `packs` are not copied. The backups are on the same disk as the worlds, so copy them to another computer from time to time.
 

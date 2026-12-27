@@ -6,6 +6,8 @@ modules
 worlds
 *.redb
 *.redb.new
+*.redb.old
+/plugin_data
 *.key
 xo.toml
 configuration.toml

@@ -9,11 +9,11 @@ use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout, timeout_at};
 use xo_config::{ServerConfig, WorldName};
 use xo_player::{Caller, ModuleOptions, OptionPlans, Reply, ServerRequest};
-use xo_storage::{Backup, StorageError, WorldBackup};
+use xo_storage::{StorageError, WorldBackup};
 
 use crate::access::ACCESS_PATH;
 use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed, wait_after_failures};
-use crate::ledger::{DATA_PATH, LedgerOrder};
+use crate::ledger::{LedgerOrder, PLUGIN_DATA_FOLDER};
 use crate::level::{Answers, LevelCommand};
 use crate::options::{OPTIONS_FOLDER, read_options};
 use crate::world_folder;
@@ -28,6 +28,8 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const SAVE_PATIENCE: Duration = Duration::from_secs(60);
 const STATUS_PATIENCE: Duration = Duration::from_secs(3);
 const LISTED_WORLDS: usize = 10;
+const PLUGIN_FILES: [&str; 4] = ["toml", "json", "yml", "yaml"];
+const PLUGIN_FOLDERS: usize = 2;
 const NEEDS_RESTART: &str = "The name, the description, the player limit, the backups, the logs, and the options of the plugins are applied. The other changes need a restart";
 const NO_ANSWER: &str = "it does not answer";
 
@@ -175,28 +177,27 @@ impl Copying {
             };
             worlds.push((name, world));
         }
-        let data = self.back_up_data().await?;
-        let copied = spawn_blocking(move || self.copy(worlds, data)).await;
+        self.save_data().await?;
+        let copied = spawn_blocking(move || self.copy(worlds)).await;
         copied.map_err(io::Error::other).flatten()
     }
 
-    async fn back_up_data(&self) -> Result<Backup, io::Error> {
+    async fn save_data(&self) -> Result<(), io::Error> {
         let closed = || io::Error::other("the saved data does not answer");
-        let (taker, data) = oneshot::channel();
+        let (saver, saved) = oneshot::channel();
         let ledger = self.ledger.upgrade().ok_or_else(closed)?;
         ledger
-            .try_send(LedgerOrder::BackUp(taker))
+            .try_send(LedgerOrder::Save(saver))
             .map_err(|_| closed())?;
         drop(ledger);
-        let data = timeout(SAVE_PATIENCE, data).await;
-        let data = data.map_err(|_| closed())?.map_err(|_| closed())?;
-        data.map_err(io::Error::other)
+        let saved = timeout(SAVE_PATIENCE, saved).await;
+        let saved = saved.map_err(|_| closed())?.map_err(|_| closed())?;
+        saved.map_err(|err| io::Error::other(format!("the data of the plugins: {err}")))
     }
 
     fn copy(
         &self,
         mut worlds: Vec<(WorldName, Result<WorldBackup, String>)>,
-        data: Backup,
     ) -> Result<BackupReport, io::Error> {
         for (name, folder) in self.opener.folders()? {
             let is_open = worlds.iter().any(|(open, _)| *open == name);
@@ -210,13 +211,15 @@ impl Copying {
         if access.try_exists()? {
             files.push(access.to_owned());
         }
-        files.push(DATA_PATH.into());
+        let mut plugin_files = Vec::new();
+        find_plugin_files(Path::new(PLUGIN_DATA_FOLDER), 0, &mut plugin_files)?;
+        files.extend(plugin_files.iter().cloned());
         let (settings, unread) = settings_to_copy()?;
         files.extend(settings.iter().map(|(file, _)| file.clone()));
         let folder = BackupFolder::new(BACKUPS_FOLDER.into());
         let backup = folder.begin(SystemTime::now(), &files)?;
         let filled = self
-            .fill(&backup, &worlds, &data)
+            .fill(&backup, &worlds, &plugin_files)
             .and_then(|missing| write_settings(&backup, &settings).map(|()| missing));
         let missing = match filled {
             Ok(missing) => missing,
@@ -241,7 +244,7 @@ impl Copying {
         &self,
         backup: &NewBackup,
         worlds: &[(WorldName, Result<WorldBackup, String>)],
-        data: &Backup,
+        plugin_files: &[PathBuf],
     ) -> Result<Vec<(WorldName, String)>, io::Error> {
         let mut missing = Vec::new();
         for (name, world) in worlds {
@@ -264,9 +267,13 @@ impl Copying {
         if let Some((_, reason)) = missing.iter().find(|(name, _)| name.is_main()) {
             return Err(io::Error::other(format!("the main world: {reason}")));
         }
-        let place = backup.place_for(Path::new(DATA_PATH))?;
-        data.write(&place, || *self.is_closing.borrow())
-            .map_err(|err| io::Error::other(format!("the saved data: {err}")))?;
+        for file in plugin_files {
+            match std::fs::read(file) {
+                Ok(content) => private_file::write(&backup.place_for(file)?, &content)?,
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
         let access = Path::new(ACCESS_PATH);
         if access.try_exists()? {
             private_file::write(&backup.place_for(access)?, &std::fs::read(access)?)?;
@@ -282,6 +289,33 @@ impl Copying {
             PathBuf::from(format!("{name}.world"))
         }
     }
+}
+
+fn find_plugin_files(
+    folder: &Path,
+    depth: usize,
+    found: &mut Vec<PathBuf>,
+) -> Result<(), io::Error> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            if depth < PLUGIN_FOLDERS {
+                find_plugin_files(&path, depth + 1, found)?;
+            }
+            continue;
+        }
+        let end = path.extension().and_then(|end| end.to_str());
+        if end.is_some_and(|end| PLUGIN_FILES.contains(&end)) && can_be_listed(&path) {
+            found.push(path);
+        }
+    }
+    Ok(())
 }
 
 type Settings = Vec<(PathBuf, String)>;

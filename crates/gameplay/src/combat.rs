@@ -10,6 +10,7 @@ const FIRE_PER_LEVEL: u64 = seconds(4);
 const THORNS_PER_LEVEL: f64 = 0.15;
 const MOST_THORNS: f64 = 4.0;
 const THORNS: Cause = Cause::Other("thorns");
+pub const COMBAT_OPTIONS: &str = "combat";
 const DEFAULT_OPTIONS: &str = include_str!("../data/combat.toml");
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -51,7 +52,7 @@ impl Module for Fighting {
     type Player = ();
 
     fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
-        setup.options::<Options>("combat", DEFAULT_OPTIONS)
+        setup.options::<Options>(COMBAT_OPTIONS, DEFAULT_OPTIONS)
     }
 
     fn started(&mut self, level: &mut Control<'_, Self>) {

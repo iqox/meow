@@ -431,7 +431,7 @@ fn join(player: Player) {
 }
 ```
 
-The text before each option becomes its comment in `config/<plugin>.toml` when
+The text before each option becomes its comment in `plugin_data/<plugin>/config.toml` when
 the file is missing; an existing file is never changed. The allowed types are
 `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, and `String`.
 
@@ -475,7 +475,7 @@ fn buy(player: Player) {
   `remove` deletes one, and `add` and `take` change a `Saved<i64>`.
 - `ranked` makes a `Saved<i64>` whose highest values can be listed with
   `top(count)` (up to 100 `Place { name, value }` entries).
-- `then` runs later, when the value was read or is already on disk.
+- `then` runs later, when the value was read or changed.
   `then_with(|total, game: &mut Match| ...)` also gives what the plugin
   remembers. For `take` it runs with `false` when there is not enough. Without
   `then`, nothing is kept waiting.
@@ -483,6 +483,20 @@ fn buy(player: Player) {
 - If a request fails (such as a bad key, a player who already left, or more than 128
   requests waiting in one world), the server writes why in the log with the name
   of the plugin and forgets the work.
+
+Each key is a file that you can read, `plugin_data/<plugin>/saved/<key>.toml`,
+with players named by their Xbox id:
+
+```toml
+[players]
+"2535400000000000" = { value = 55, name = "Ana" }
+```
+
+Stop the server before you edit it: a running server does not read the file
+again, and writes over it. A mistake in the file stops the start and says where
+it is. Changes reach the disk about a second later, and at once with `stop` or
+`backup now`, so a power cut can lose the last second. Make related changes to
+values that must never disagree in one key, because each key is its own file.
 
 ## Items, blocks and packs
 

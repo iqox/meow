@@ -6,9 +6,9 @@ use xo_command::CommandSetError;
 use xo_config::{ConfigError, WorldName};
 use xo_player::{
     AccountKey, Caller, DataAnswer, DataRequest, Dispatch, Ledger, Level, LevelEvent,
-    LevelSettings, LoadedPlayer, ModuleOptions, Modules, OptionPlans, Order, PlaySession, PlayerId,
-    PlayerProfile, PlayerRecord, RecipeBook, Report, ServerRequest, Setup, SetupError,
-    UnsavedPlayer, answer_requests, vanilla_commands,
+    LevelSettings, LoadedPlayer, MemoryLedger, ModuleOptions, Modules, OptionPlans, Order,
+    PlaySession, PlayerId, PlayerProfile, PlayerRecord, RecipeBook, Report, ServerRequest, Setup,
+    SetupError, UnsavedPlayer, answer_requests, vanilla_commands,
 };
 use xo_protocol::{
     Disconnect, GameMode, GamePacket, PackResponse, RequestChunkRadius, ResourcePackClientResponse,
@@ -16,8 +16,6 @@ use xo_protocol::{
 };
 use xo_vanilla::VanillaError;
 use xo_world::{BlockUpgrades, Column, MIN_Y, UnsavedColumn, UpgradeError, World};
-
-use crate::ledger::MemoryLedger;
 
 pub const SPAWN: [f32; 3] = [0.5, 64.0, 0.5];
 pub const GROUND: i32 = 63;
@@ -75,7 +73,6 @@ pub struct TestServer {
     copying: Vec<WorldName>,
     ending: Vec<WorldName>,
     ledger: Box<dyn Ledger>,
-    changes: u128,
     ticks: u64,
     option_plans: OptionPlans,
     written_options: BTreeMap<String, String>,
@@ -126,7 +123,6 @@ impl TestServer {
             copying: Vec::new(),
             ending: Vec::new(),
             ledger: Box::new(MemoryLedger::new()),
-            changes: 0,
             ticks: 0,
             option_plans: OptionPlans::default(),
             written_options: BTreeMap::new(),
@@ -492,7 +488,7 @@ impl TestServer {
             if requests.is_empty() {
                 continue;
             }
-            let answers = answer_all(self.ledger.as_mut(), &mut self.changes, requests);
+            let answers = answer_all(self.ledger.as_mut(), requests);
             level.answer_data_requests(answers, &mut out);
         }
         let reports = level.take_reports();
@@ -587,14 +583,10 @@ impl TestServer {
 
 fn answer_all(
     ledger: &mut dyn Ledger,
-    changes: &mut u128,
     requests: Vec<(u64, DataRequest)>,
 ) -> Vec<(u64, DataAnswer)> {
     let (ids, requests): (Vec<u64>, _) = requests.into_iter().unzip();
-    let (answers, _) = answer_requests(ledger, requests, || {
-        *changes += 1;
-        changes.to_le_bytes()
-    });
+    let (answers, _) = answer_requests(ledger, requests);
     ids.into_iter().zip(answers).collect()
 }
 

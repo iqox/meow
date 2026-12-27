@@ -5,8 +5,8 @@
 /nethernet_identity.key
 /world.redb*
 /world/
-/data.redb
-/data.redb.new
+/data.redb*
+/plugin_data/
 /xo.toml
 /configuration.toml
 /config.toml

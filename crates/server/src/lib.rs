@@ -12,7 +12,6 @@ mod logs;
 mod options;
 mod packs;
 mod plugins;
-mod private_file;
 mod shutdown;
 mod stamp;
 mod status;
@@ -37,7 +36,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use xo_auth::{OidcKeys, RefresherConfig, spawn_key_refresher};
 use xo_config::{DEFAULT_FILE, GameplayConfig, ServerConfig};
-use xo_gameplay::with_features;
+use xo_gameplay::{combat::COMBAT_OPTIONS, with_features};
 use xo_nethernet::{
     DISCOVERY_PORT, LanConfig, MAX_PEERS, NetherNetConnection, ServerIdentity, ServerStatus,
     Signaling, bind_lan, serve_lan,
@@ -57,14 +56,15 @@ use xo_protocol::{
     public_key_spki_from_scalar,
 };
 use xo_raknet::{Connection, ListenerConfig, RakNetListener, ServerAdvertisement};
+use xo_storage::private_file;
 
 pub use backup_folder::{BackupFolder, NewBackup, wait_after_failures};
 pub use generator::{GeneratorPool, MAX_GENERATOR_THREADS, MAX_PENDING_GENERATIONS};
-use ledger::open_data;
-pub use ledger::{DATA_PATH, LedgerOrder, LedgerThread};
+pub use ledger::{LedgerOrder, LedgerThread};
+use ledger::{PLUGIN_DATA_FOLDER, open_data};
 pub use logs::{LogFolder, MAX_LOG_BYTES, one_entry, start_logs};
 pub use packs::{MAX_PACKS_FOLDER_FILES, PACKS_FOLDER, read_packs};
-pub use plugins::{PLUGINS_FOLDER, read_plugins, reload_plugins};
+pub use plugins::{PLUGINS_FOLDER, move_old_options, read_plugins, reload_plugins};
 pub use status::{TickSummary, TickTimes, WorldStatus, uptime};
 
 use crate::import::WorldToImport;
@@ -261,7 +261,7 @@ fn serve_boxed() -> Serving {
 async fn serve() -> Result<(), io::Error> {
     let world_to_import = WorldToImport::from_arguments()?;
     for old in OLD_CONFIG_PATHS {
-        rename_old_settings(Path::new(old), Path::new(CONFIG_PATH))?;
+        move_old_file(Path::new(old), Path::new(CONFIG_PATH))?;
     }
     let config = read_config(Path::new(CONFIG_PATH))?;
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
@@ -281,12 +281,9 @@ async fn serve() -> Result<(), io::Error> {
     }
     let modules = Modules::default();
     let mut setup = modules.prepare().map_err(io::Error::other)?;
-    let taken_options = setup.option_names();
-    let initial_plugins = read_plugins(
-        Path::new(PLUGINS_FOLDER),
-        Path::new(OPTIONS_FOLDER),
-        &taken_options,
-    )?;
+    let data_folder = Path::new(PLUGIN_DATA_FOLDER);
+    move_old_options(Path::new(OPTIONS_FOLDER), data_folder, &[COMBAT_OPTIONS])?;
+    let initial_plugins = read_plugins(Path::new(PLUGINS_FOLDER), data_folder)?;
     initial_plugins
         .prepare_in(&mut setup)
         .map_err(io::Error::other)?;
@@ -298,13 +295,12 @@ async fn serve() -> Result<(), io::Error> {
     let plugins = setup.options_from(move || {
         Ok(reload_plugins(
             Path::new(PLUGINS_FOLDER),
-            Path::new(OPTIONS_FOLDER),
-            &taken_options,
+            Path::new(PLUGIN_DATA_FOLDER),
             &initial_plugins,
         )?)
     });
     plugins.map_err(io::Error::other)?;
-    let ledger = LedgerThread::start(open_data(Path::new(DATA_PATH))?)?;
+    let ledger = LedgerThread::start(open_data()?)?;
     let option_files = Arc::new(setup.take_options());
     let (options_tx, options) = watch::channel(read_options(&option_files)?);
     let max_players = u32::from(config.max_players);
@@ -616,7 +612,7 @@ async fn serve() -> Result<(), io::Error> {
     outcome
 }
 
-fn rename_old_settings(old: &Path, new: &Path) -> Result<(), io::Error> {
+fn move_old_file(old: &Path, new: &Path) -> Result<(), io::Error> {
     if new.try_exists()? || !old.try_exists()? {
         return Ok(());
     }

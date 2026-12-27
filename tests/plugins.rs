@@ -1390,7 +1390,7 @@ fn plugin_options_errors_name_file_option_and_expected() {
     for (input, option, expected) in cases {
         let err = base.with_options(input).err().unwrap().to_string();
         assert!(
-            err.contains("config/configured.toml")
+            err.contains("plugin_data/configured/config.toml")
                 && err.contains(option)
                 && err.contains(expected),
             "{input} -> {err}"
@@ -1399,11 +1399,16 @@ fn plugin_options_errors_name_file_option_and_expected() {
     let long_text = format!("note = \"{}\"", "a".repeat(4_097));
     let err = base.with_options(&long_text).err().unwrap().to_string();
     assert!(
-        err.contains("config/configured.toml") && err.contains("note") && err.contains("4096"),
+        err.contains("plugin_data/configured/config.toml")
+            && err.contains("note")
+            && err.contains("4096"),
         "{err}"
     );
     let syntax = base.with_options("countdown = ").err().unwrap().to_string();
-    assert!(syntax.contains("config/configured.toml"), "{syntax}");
+    assert!(
+        syntax.contains("plugin_data/configured/config.toml"),
+        "{syntax}"
+    );
 }
 
 static CONFIGURED_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
@@ -1541,23 +1546,23 @@ fn untrusted_plugin_option_descriptions_are_checked() {
 }
 
 #[test]
-fn plugin_options_files_are_created_kept_and_checked_against_modules() {
+fn plugin_options_files_are_created_and_kept() {
     let root = std::env::temp_dir().join(format!("xo-plugin-opts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins_dir = root.join("plugins");
-    let config_dir = root.join("config");
+    let data_dir = root.join("plugin_data");
     std::fs::create_dir_all(&plugins_dir).unwrap();
     std::fs::write(plugins_dir.join("configured.wasm"), configured()).unwrap();
 
-    let loaded = xo_server::read_plugins(&plugins_dir, &config_dir, &["combat"]).unwrap();
+    let loaded = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
     assert_eq!(loaded.iter().count(), 1);
-    let file = config_dir.join("configured.toml");
+    let file = data_dir.join("configured/config.toml");
     let created = std::fs::read_to_string(&file).unwrap();
     assert!(created.contains("# Seconds before a match begins\ncountdown = 5\n"));
 
     let edited = "# owned by server\ncountdown = 42\n";
     std::fs::write(&file, edited).unwrap();
-    let reloaded = xo_server::read_plugins(&plugins_dir, &config_dir, &["combat"]).unwrap();
+    let reloaded = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), edited);
     let mut world = server(GameMode::Creative, reloaded.iter().cloned());
     let ana = world.join("Ana");
@@ -1566,12 +1571,30 @@ fn plugin_options_files_are_created_kept_and_checked_against_modules() {
         ["true|7|500|42|-12|1.5|Line 1\nLine \"2\" \\ tab\there|1,1"]
     );
 
-    let collision = xo_server::read_plugins(&plugins_dir, &config_dir, &["configured"])
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(collision.contains("configured"), "{collision}");
+    let _ = std::fs::remove_dir_all(&root);
+}
 
+#[test]
+fn old_options_move_to_the_folder_of_their_plugin() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("old_options");
+    let _ = std::fs::remove_dir_all(&root);
+    let (old, new) = (root.join("config"), root.join("plugin_data"));
+    std::fs::create_dir_all(&old).unwrap();
+    for name in ["arena.toml", "lobby.toml", "combat.toml", "notes.txt"] {
+        std::fs::write(old.join(name), name).unwrap();
+    }
+    std::fs::create_dir_all(new.join("lobby")).unwrap();
+    std::fs::write(new.join("lobby/config.toml"), "present").unwrap();
+    for _ in 0..2 {
+        xo_server::move_old_options(&old, &new, &[xo_gameplay::combat::COMBAT_OPTIONS]).unwrap();
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+        assert_eq!(read(new.join("arena/config.toml")), "arena.toml");
+        assert_eq!(read(new.join("lobby/config.toml")), "present");
+        assert_eq!(read(old.join("lobby.toml")), "lobby.toml");
+        assert_eq!(read(old.join("combat.toml")), "combat.toml");
+        assert!(old.join("notes.txt").exists() && !old.join("arena.toml").exists());
+        assert!(!new.join("combat").exists());
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -1581,7 +1604,7 @@ fn starting_creates_the_plugins_folder() {
     let _ = std::fs::remove_dir_all(&root);
     let folder = root.join("plugins");
     for _ in 0..2 {
-        let loaded = xo_server::read_plugins(&folder, &root.join("config"), &[]).unwrap();
+        let loaded = xo_server::read_plugins(&folder, &root.join("plugin_data")).unwrap();
         assert_eq!(loaded.iter().count(), 0);
         assert!(folder.is_dir());
     }
@@ -2123,12 +2146,12 @@ fn two_worlds_add_to_the_same_saved_key() {
 
 #[test]
 fn saved_data_survives_a_new_server() {
-    let path = std::env::temp_dir().join(format!("xo-plugin-saved-{}.redb", std::process::id()));
-    let _ = std::fs::remove_file(&path);
+    let path = std::env::temp_dir().join(format!("xo-plugin-saved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
     let a_plugin = plugin("a", saved_a());
     {
         let mut server = server(GameMode::Survival, [a_plugin.clone()]);
-        server.keep_data_in(xo_storage::DataFile::open(&path).unwrap());
+        server.keep_data_in(xo_storage::SavedData::open(&path).unwrap());
         let ana = server.join("Ana");
         server.messages(ana);
         assert!(server.run(ana, "/add-coins 42").is_empty());
@@ -2140,7 +2163,7 @@ fn saved_data_survives_a_new_server() {
         );
     }
     let mut server = server(GameMode::Survival, [a_plugin]);
-    server.keep_data_in(xo_storage::DataFile::open(&path).unwrap());
+    server.keep_data_in(xo_storage::SavedData::open(&path).unwrap());
     let ana = server.join("Ana");
     server.messages(ana);
     assert!(server.run(ana, "/check-saved").is_empty());
@@ -2156,7 +2179,7 @@ fn saved_data_survives_a_new_server() {
         ]
     );
     drop(server);
-    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&path);
 }
 
 #[test]
@@ -3287,7 +3310,7 @@ fn say_version() -> &'static str {{
     let root = std::env::temp_dir().join(format!("xo-plugin-reload-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins_dir = root.join("plugins");
-    let config_dir = root.join("config");
+    let data_dir = root.join("plugin_data");
     std::fs::create_dir_all(&plugins_dir).unwrap();
 
     let v1 = make(
@@ -3296,7 +3319,7 @@ fn say_version() -> &'static str {{
         "v1",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v1).unwrap();
-    let opened = xo_server::read_plugins(&plugins_dir, &config_dir, &[]).unwrap();
+    let opened = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
 
     let v2_same = make(
         "itemed",
@@ -3304,7 +3327,7 @@ fn say_version() -> &'static str {{
         "v2",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v2_same).unwrap();
-    let reloaded = xo_server::reload_plugins(&plugins_dir, &config_dir, &[], &opened).unwrap();
+    let reloaded = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened).unwrap();
     assert_eq!(reloaded.iter().count(), 1);
 
     let plain = build(
@@ -3320,7 +3343,7 @@ fn extra() -> &'static str {
         "plain_extra",
     );
     std::fs::write(plugins_dir.join("plain_extra.wasm"), &plain).unwrap();
-    assert!(xo_server::reload_plugins(&plugins_dir, &config_dir, &[], &opened).is_ok());
+    assert!(xo_server::reload_plugins(&plugins_dir, &data_dir, &opened).is_ok());
 
     let v3_changed = make(
         "itemed",
@@ -3328,7 +3351,7 @@ fn extra() -> &'static str {
         "v3",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v3_changed).unwrap();
-    let err = xo_server::reload_plugins(&plugins_dir, &config_dir, &[], &opened)
+    let err = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened)
         .err()
         .unwrap()
         .to_string();
@@ -3355,7 +3378,7 @@ fn prepare() {
         "late_item",
     );
     std::fs::write(plugins_dir.join("late_item.wasm"), &new_with_item).unwrap();
-    let err = xo_server::reload_plugins(&plugins_dir, &config_dir, &[], &opened)
+    let err = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened)
         .err()
         .unwrap()
         .to_string();
@@ -3363,7 +3386,7 @@ fn prepare() {
         err.contains("late_item") && err.contains("opened again"),
         "{err}"
     );
-    assert!(!config_dir.join("late_item.toml").exists());
+    assert!(!data_dir.join("late_item").exists());
 
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -8553,7 +8576,7 @@ impl PluginFolder {
     }
 
     fn options(&self) -> PathBuf {
-        self.0.join("config")
+        self.0.join("plugin_data")
     }
 
     fn write(&self, file: &str, bytes: &[u8]) {
@@ -8573,19 +8596,14 @@ impl Drop for PluginFolder {
 fn an_empty_file_in_plugins_says_it_is_not_a_plugin() {
     let folder = PluginFolder::new("empty");
     folder.write("empty.wasm", b"");
-    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+    let start_err = read_plugins(&folder.plugins(), &folder.options())
         .err()
         .unwrap()
         .to_string();
-    let reload_err = reload_plugins(
-        &folder.plugins(),
-        &folder.options(),
-        &[],
-        &Plugins::default(),
-    )
-    .err()
-    .unwrap()
-    .to_string();
+    let reload_err = reload_plugins(&folder.plugins(), &folder.options(), &Plugins::default())
+        .err()
+        .unwrap()
+        .to_string();
     assert!(start_err.contains("empty.wasm"), "{start_err}");
     assert!(
         start_err.contains("it is not a plugin: the file is empty"),
@@ -8598,19 +8616,14 @@ fn an_empty_file_in_plugins_says_it_is_not_a_plugin() {
 fn a_non_wasm_file_in_plugins_says_it_is_not_a_plugin() {
     let folder = PluginFolder::new("non-wasm");
     folder.write("notes.wasm", b"not a plugin");
-    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+    let start_err = read_plugins(&folder.plugins(), &folder.options())
         .err()
         .unwrap()
         .to_string();
-    let reload_err = reload_plugins(
-        &folder.plugins(),
-        &folder.options(),
-        &[],
-        &Plugins::default(),
-    )
-    .err()
-    .unwrap()
-    .to_string();
+    let reload_err = reload_plugins(&folder.plugins(), &folder.options(), &Plugins::default())
+        .err()
+        .unwrap()
+        .to_string();
     assert!(start_err.contains("notes.wasm"), "{start_err}");
     assert!(
         start_err.contains("it is not a plugin: the file is not WebAssembly"),
@@ -8628,19 +8641,14 @@ fn a_foreign_wasm_file_in_plugins_says_it_is_not_a_plugin() {
     )
     .unwrap();
     folder.write("foreign.wasm", &code);
-    let start_err = read_plugins(&folder.plugins(), &folder.options(), &[])
+    let start_err = read_plugins(&folder.plugins(), &folder.options())
         .err()
         .unwrap()
         .to_string();
-    let reload_err = reload_plugins(
-        &folder.plugins(),
-        &folder.options(),
-        &[],
-        &Plugins::default(),
-    )
-    .err()
-    .unwrap()
-    .to_string();
+    let reload_err = reload_plugins(&folder.plugins(), &folder.options(), &Plugins::default())
+        .err()
+        .unwrap()
+        .to_string();
     assert!(start_err.contains("foreign.wasm"), "{start_err}");
     assert!(
         start_err.contains("it is not a plugin: the file was not made with xo"),

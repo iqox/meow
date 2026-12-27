@@ -37,6 +37,7 @@ mod interaction;
 mod inventory;
 mod level;
 mod map_picture;
+mod memory_ledger;
 mod menu_window;
 mod mining;
 mod module;
@@ -94,8 +95,8 @@ pub use custom_block::{BlockLook, BlockValue, CustomBlock, MAX_BLOCK_STATES};
 pub use data::{
     Action, Applied, Change, ChangeAnswer, DataAnswer, DataError, DataOutcome, DataRequest,
     DataValue, Edit, Found, Key, Ledger, LedgerError, MAX_CHANGE_STEPS, MAX_KEY_BYTES,
-    MAX_RECORD_BYTES, MAX_WORDS_BYTES, Number, NumberedChange, Owner, ReadAnswer, Record, Standing,
-    Step, StoredValue, Words, answer_requests,
+    MAX_RECORD_BYTES, MAX_WORDS_BYTES, Number, Owner, ReadAnswer, Record, Standing, Step,
+    StoredValue, Words, answer_requests,
 };
 pub use display::{
     Display, FIRST_DISPLAY_ID, MAX_DISPLAY_SCALE, MAX_DISPLAY_TEXT_BYTES, MAX_DISPLAYS, Touch,
@@ -141,6 +142,7 @@ pub use level::{
     UnsavedPlayer, VOID_DEPTH, join_packets, keep_last_movements,
 };
 pub use map_picture::{MAX_MAP_PICTURES, MapPicture};
+pub use memory_ledger::{KeptValue, MemoryLedger};
 pub use mining::{
     MAX_BLOCKS_PER_INPUT, MAX_LATE_INPUTS, MiningConditions, TICKS_BETWEEN_HITS, progress_per_tick,
 };

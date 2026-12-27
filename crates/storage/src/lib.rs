@@ -5,8 +5,10 @@ mod backup;
 mod convert;
 mod database_file;
 mod import;
-mod ledger;
 mod level_data;
+mod old_data;
+pub mod private_file;
+mod saved;
 mod snapshot;
 mod world_folder;
 
@@ -18,13 +20,12 @@ use xo_leveldb::{Database as LevelDb, LevelDbError, View};
 use xo_protocol::BlockPalette;
 use xo_world::{BlockUpgrades, Column, DiskError, MAX_Y, MIN_Y, SavedColumn, UnsavedColumn};
 
-pub use backup::{Backup, WorldBackup};
+pub use backup::WorldBackup;
 pub use convert::convert;
 pub use database_file::put_in_place;
 pub use import::{ImportError, ImportReport, import};
-pub use ledger::DataFile;
-
 pub use level_data::{LevelData, LevelDataError, MAX_LEVEL_DATA_BYTES};
+pub use saved::SavedData;
 pub use snapshot::{MAX_SNAPSHOT_BYTES, Snapshot};
 pub use world_folder::{is_world, remove_world};
 

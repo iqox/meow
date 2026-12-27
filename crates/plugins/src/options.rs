@@ -13,26 +13,30 @@ pub const MAX_OPTIONS_FILE_BYTES: usize = 64 * 1_024;
 
 #[derive(Debug, Error)]
 pub enum OptionError {
-    #[error("config/{plugin}.toml: {error}")]
+    #[error("plugin_data/{plugin}/config.toml: {error}")]
     Syntax {
         plugin: String,
         error: toml::de::Error,
     },
-    #[error("config/{plugin}.toml: unknown option `{option}`, expected one of: {expected}")]
+    #[error(
+        "plugin_data/{plugin}/config.toml: unknown option `{option}`, expected one of: {expected}"
+    )]
     Unknown {
         plugin: String,
         option: String,
         expected: String,
     },
-    #[error("config/{plugin}.toml: unknown option `{option}`, this plugin has no options")]
+    #[error(
+        "plugin_data/{plugin}/config.toml: unknown option `{option}`, this plugin has no options"
+    )]
     NoOptions { plugin: String, option: String },
-    #[error("config/{plugin}.toml: `{option}` must be {expected}")]
+    #[error("plugin_data/{plugin}/config.toml: `{option}` must be {expected}")]
     WrongKind {
         plugin: String,
         option: String,
         expected: &'static str,
     },
-    #[error("config/{plugin}.toml: `{option}` is {value}, but it must be {expected}")]
+    #[error("plugin_data/{plugin}/config.toml: `{option}` is {value}, but it must be {expected}")]
     OutOfRange {
         plugin: String,
         option: String,
@@ -40,14 +44,14 @@ pub enum OptionError {
         expected: &'static str,
     },
     #[error(
-        "config/{plugin}.toml: `{option}` is {length} bytes, but it can be at most {MAX_OPTION_TEXT_BYTES} bytes"
+        "plugin_data/{plugin}/config.toml: `{option}` is {length} bytes, but it can be at most {MAX_OPTION_TEXT_BYTES} bytes"
     )]
     TextTooLong {
         plugin: String,
         option: String,
         length: usize,
     },
-    #[error("config/{plugin}.toml: the options together are too large")]
+    #[error("plugin_data/{plugin}/config.toml: the options together are too large")]
     TooLarge { plugin: String },
 }
 

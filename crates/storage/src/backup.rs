@@ -1,62 +1,14 @@
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io;
 use std::path::Path;
 
-use redb::backends::FileBackend;
-use redb::{Database, ReadTransaction, ReadableTable, TableDefinition, WriteTransaction};
 use xo_leveldb::{Database as LevelDb, View};
 
-use crate::database_file::{BatchWriter, Tables, prepare_unfinished_folder, put_in_place};
+use crate::database_file::{BatchWriter, prepare_unfinished_folder, put_in_place};
 use crate::level_data::{LevelDataError, open_kept_level, write_fresh_level_files};
 use crate::{StorageError, view_has_world_records};
 
 pub(crate) const COPY_CACHE_BYTES: usize = 16 * 1024 * 1024;
-
-pub struct Backup {
-    pub(crate) world: ReadTransaction,
-    pub(crate) tables: Tables,
-}
-
-impl Backup {
-    pub fn write(&self, path: &Path, should_stop: impl Fn() -> bool) -> Result<(), StorageError> {
-        let mut options = OpenOptions::new();
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let file = options.read(true).write(true).create_new(true).open(path)?;
-        let mut database = Database::builder()
-            .set_cache_size(COPY_CACHE_BYTES)
-            .create_with_backend(FileBackend::new(file).map_err(redb::Error::from)?)
-            .map_err(redb::Error::from)?;
-        let mut transaction = database.begin_write().map_err(redb::Error::from)?;
-        transaction.set_quick_repair(true);
-        for table in self.tables {
-            if !self.copy(*table, &transaction, &should_stop)? {
-                return Err(StorageError::Interrupted);
-            }
-        }
-        transaction.commit().map_err(redb::Error::from)?;
-        database.compact().map_err(redb::Error::from)?;
-        Ok(database.close().map_err(redb::Error::from)?)
-    }
-
-    fn copy(
-        &self,
-        table: TableDefinition<&[u8], &[u8]>,
-        transaction: &WriteTransaction,
-        should_stop: impl Fn() -> bool,
-    ) -> Result<bool, redb::Error> {
-        let source = self.world.open_table(table)?;
-        let mut copy = transaction.open_table(table)?;
-        for entry in source.iter()? {
-            if should_stop() {
-                return Ok(false);
-            }
-            let (key, value) = entry?;
-            copy.insert(key.value(), value.value())?;
-        }
-        Ok(true)
-    }
-}
 
 pub struct WorldBackup {
     _database: Option<LevelDb>,
