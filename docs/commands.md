@@ -48,13 +48,13 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `allowlist add <player>`, `allowlist remove <player>` | Changes the list |
 | `op <player>`, `deop <player>` | Gives or takes the operator permission |
 | `world ...` | See [worlds and copies](worlds.md) |
-| `backup now` | Copies every world, the data of the modules, and the settings into the folder `backups` |
+| `backup now` | Copies every world, the data of the plugins, and the settings into the folder `backups` |
 | `status` | Shows the memory in use, and the players and speed of each world. A healthy world runs at 20 ticks per second |
-| `reload` | Reads `xo.toml` and the [options of the modules](modules.md#texts-and-options) again. The name, the description, the player limit, the backups, the logs, and what the modules read change at once |
+| `reload` | Reads `xo.toml`, the folder `plugins`, and the [options of the plugins](plugins.md) again. The name, the description, the player limit, the backups, the logs, and the plugins change at once |
 | `stop` | Saves and stops the server |
 
 A place is three numbers: `10 64 -5`. `~` counts from where you are, as in `~ ~5 ~` for 5 blocks up. A player is a name, `@s` for yourself, or `@a` for everyone.
 
-There are two permissions, everyone and operators. To give some players only part of the commands, use a [module](modules.md#commands).
+There are two permissions, everyone and operators. To give some players only part of the commands, use a [plugin](plugins.md).
 
-[Modules](first-module.md) can add more commands.
+[Plugins](plugins.md) can add more commands.

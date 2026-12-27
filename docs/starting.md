@@ -4,11 +4,13 @@
 
 There are three ways to run it.
 
-| Way | You need | Can add modules |
-| --- | --- | --- |
-| Download | Nothing | No |
-| From source | Git, Rust, a C compiler | Yes |
-| Docker | Docker | No |
+| Way | You need |
+| --- | --- |
+| Download | Nothing |
+| From source | Git, Rust, a C compiler |
+| Docker | Docker |
+
+All of them can use [plugins](plugins.md).
 
 ## Download
 
@@ -63,14 +65,14 @@ To use NetherNet without `--network host`, set `public_address` and `peer_ports`
 
 ## Update to a newer version
 
-Your worlds, players, settings, and modules are not part of the program, so an update does not touch them.
+Your worlds, players, settings, and plugins are not part of the program, so an update does not touch them.
 
 1. Type `backup now`, wait for `finished`, and then `stop`.
 2. Get the new version:
    - Download: unpack it and replace only the program, `xo.exe` or `xo`.
    - From source: type `git pull` in the folder of `xo`.
    - Docker: type `git pull`, build the image again, `docker rm xo`, and start it with the same `docker run`. The volume keeps everything.
-3. Start the server and read the first lines. If a [module](first-module.md) does not compile, update it too, or take its name out of `modules.toml`.
+3. Start the server and read the first lines. They say if a [plugin](plugins.md) could not be used.
 
 New options do not appear in your `xo.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
 
@@ -82,4 +84,4 @@ The server needs the internet so players can join, because it downloads the keys
 
 Press `Ctrl+C` to save the world and stop.
 
-Next: [settings](settings.md), [operators and commands](commands.md), [your first module](first-module.md).
+Next: [settings](settings.md), [operators and commands](commands.md), [plugins](plugins.md).

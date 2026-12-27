@@ -1,6 +1,6 @@
+use xo_command::{Access, Call, Command};
 use xo_player::{Caller, Control, Module, PlayerId, Reply};
 use xo_protocol::{GameMode, GamePacket};
-use xo_server::api::{Access, Call, Command};
 use xo_testing::TestServer;
 
 struct Dresser;

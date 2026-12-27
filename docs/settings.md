@@ -29,10 +29,10 @@ Keep `xbox_auth = true`. With `false` anyone can join under any name, and there 
 | --- | --- | --- |
 | `file` | `"world.redb"` | File with the main world and the players. Write folders with `/` |
 | `game_mode` | `"creative"` | `"creative"`, `"survival"`, `"adventure"`, or `"spectator"` |
-| `generator` | the one the world had, or `"flat"` | What makes the land nobody has changed yet: `"flat"`, or a name that a [module](modules.md#land-of-your-own) brings |
+| `generator` | the one the world had, or `"flat"` | What makes the land nobody has changed yet: `"flat"` or `"terrain"` |
 | `seed` | the one the world had, or `0` | Whole number that decides the shape of the land. `"flat"` does not use it |
 
-The server does not start if no module brings that generator. See [the land of a world](worlds.md#the-land-of-a-world) before you change it in a world you already use.
+The server does not start if there is no generator with that name. See [the land of a world](worlds.md#the-land-of-a-world) before you change it in a world you already use.
 
 ## [[worlds]]
 
@@ -70,7 +70,7 @@ Parts of the game that come with the server. All of them are on. `false` turns o
 | `frames` | Item frames and glow item frames show an item, turn it, and give it back |
 | `paintings` | Paintings hang on walls and break when hit |
 
-Levels come from `experience`. Without it, only creative players can use the enchanting table and the anvil, unless a module gives levels.
+Levels come from `experience`. Without it, only creative players can use the enchanting table and the anvil, unless a plugin gives levels.
 
 ## [view]
 
@@ -121,9 +121,9 @@ Players download from the server at up to 640 KiB per second, so a pack of 10 Mi
 | File | Contents |
 | --- | --- |
 | `access.toml` | Operators, bans, and allowlist. Stop the server before you edit it |
-| `modules.toml` | The [modules](first-module.md) in use |
+| `plugins` | The [plugins](plugins.md) in use, one `.wasm` file each |
 | `config/combat.toml` | How many blocks a player can fall unhurt, and how much each block beyond them hurts. It starts at 4, one more than the game. Type `reload` after changing it |
-| `config/<name>.toml` | The texts and options of each module that has them. The server creates the file the first time; edit it and type `reload` |
+| `config/<name>.toml` | The texts and options of each plugin that has them. The server creates the file the first time; edit it and type `reload` |
 | `nethernet_identity.key` | The private key of your server. Never share it |
 
 To see more detail in the log, set the environment variable `RUST_LOG` to `debug`.

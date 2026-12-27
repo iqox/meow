@@ -16,11 +16,7 @@ Read the last lines of the server window first. The server usually says what is 
 - `cannot find the path specified`: `file` in `[world]` names a drive or a folder that does not exist. Write folders with `/`.
 - `TOML parse error`: the line and the mark `^` show the place. Texts go between quotes, and numbers, `true`, and `false` without them.
 - The allowlist needs `xbox_auth = true`: turn `xbox_auth` on, or set `allowlist_enabled = false` in `access.toml`.
-- `modules.toml names ...`: the folder name in the list must be exactly the folder name in `modules`.
-- `modules are built with the source code of xo`: you listed a module in a downloaded server. Remove it, or [build from source](starting.md#from-source).
-- The server could not be built with its modules: the error above names the module. Update it, or remove it from `modules.toml`.
-
-- `the first time takes minutes` stays for long: it is building. The first server with modules takes about as long as the first build, and the next ones much less.
+- A plugin is not used: its file must end in `.wasm` and be in the folder `plugins`. The log says why a plugin was refused.
 
 ## Players cannot join
 

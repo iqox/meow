@@ -13,42 +13,19 @@ fn words(text: &str) -> BTreeSet<&str> {
 }
 
 #[test]
-fn the_guide_names_everything_a_module_hears() {
-    let source = read("crates/player/src/module.rs");
-    let guide = read("docs/modules.md");
-    let (_, methods) = source.split_once("pub trait Module:").unwrap();
-    let (methods, _) = methods.split_once("\ntype ").unwrap();
-    let known = words(&guide);
-    let methods: Vec<&str> = methods
-        .lines()
-        .filter_map(|line| line.strip_prefix("    fn "))
-        .filter_map(|line| line.split('(').next())
-        .collect();
-    assert!(methods.len() > 50, "{methods:?}");
-    let missing: Vec<&&str> = methods
+fn the_guide_names_every_event_of_a_plugin() {
+    let source = read("crates/plugins/src/plugin.rs");
+    let guide = read("docs/plugins.md");
+    let (_, events) = source.split_once("const EVENTS:").unwrap();
+    let (events, _) = events.split_once("];").unwrap();
+    let events: Vec<&str> = events.split('"').skip(1).step_by(2).collect();
+    assert!(events.len() > 30, "{events:?}");
+    let known: BTreeSet<&str> = guide.split('`').skip(1).step_by(2).collect();
+    let missing: Vec<&&str> = events
         .iter()
         .filter(|name| !known.contains(**name))
         .collect();
-    assert!(missing.is_empty(), "not in docs/modules.md: {missing:?}");
-}
-
-#[test]
-fn modules_can_use_every_constant_the_guide_names() {
-    let guide = read("docs/modules.md");
-    let api = read("crates/server/src/api.rs");
-    let exported = words(&api);
-    let spans = guide.split('`').skip(1).step_by(2);
-    let is_constant = |word: &&str| {
-        word.trim_matches('_').contains('_')
-            && word
-                .chars()
-                .all(|letter| letter.is_ascii_uppercase() || letter == '_')
-    };
-    let missing: Vec<&str> = spans
-        .filter(is_constant)
-        .filter(|name| !exported.contains(name))
-        .collect();
-    assert!(missing.is_empty(), "not in xo_server::api: {missing:?}");
+    assert!(missing.is_empty(), "not in docs/plugins.md: {missing:?}");
 }
 
 #[test]

@@ -2,7 +2,6 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod access;
-pub mod api;
 mod backup_folder;
 mod console;
 mod generator;
@@ -238,9 +237,9 @@ impl Wire {
     }
 }
 
-pub async fn run(modules: Modules) -> ExitCode {
+pub async fn run() -> ExitCode {
     start_logs();
-    let code = match serve_boxed(modules).await {
+    let code = match serve_boxed().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             tracing::error!("{err}");
@@ -254,11 +253,11 @@ pub async fn run(modules: Modules) -> ExitCode {
 type Serving = Pin<Box<dyn Future<Output = Result<(), io::Error>>>>;
 
 #[inline(never)]
-fn serve_boxed(modules: Modules) -> Serving {
-    Box::pin(serve(modules))
+fn serve_boxed() -> Serving {
+    Box::pin(serve())
 }
 
-async fn serve(modules: Modules) -> Result<(), io::Error> {
+async fn serve() -> Result<(), io::Error> {
     let world_to_import = WorldToImport::from_arguments()?;
     let config = read_config(Path::new(CONFIG_PATH))?;
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
@@ -276,6 +275,7 @@ async fn serve(modules: Modules) -> Result<(), io::Error> {
             "xbox_auth is off: anyone can join under any name, without operators or bans, and use the saved data of any other player"
         );
     }
+    let modules = Modules::default();
     let mut setup = modules.prepare().map_err(io::Error::other)?;
     let taken_options = setup.option_names();
     let initial_plugins = read_plugins(

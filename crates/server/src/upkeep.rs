@@ -23,12 +23,11 @@ use crate::{
 
 pub(crate) const WAITING_REQUESTS: usize = 8;
 const BACKUPS_FOLDER: &str = "backups";
-const MODULES_PATH: &str = "modules.toml";
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const SAVE_PATIENCE: Duration = Duration::from_secs(60);
 const STATUS_PATIENCE: Duration = Duration::from_secs(3);
 const LISTED_WORLDS: usize = 10;
-const NEEDS_RESTART: &str = "The name, the description, the player limit, the backups, the logs, and the options of the modules are applied. The other changes need a restart";
+const NEEDS_RESTART: &str = "The name, the description, the player limit, the backups, the logs, and the options of the plugins are applied. The other changes need a restart";
 const NO_ANSWER: &str = "it does not answer";
 
 pub(crate) type Request = (Option<Caller>, ServerRequest);
@@ -174,7 +173,7 @@ impl Copying {
     }
 
     async fn back_up_data(&self) -> Result<Option<Backup>, io::Error> {
-        let closed = || io::Error::other("the data of the modules does not answer");
+        let closed = || io::Error::other("the saved data does not answer");
         let (taker, data) = oneshot::channel();
         let ledger = self.ledger.upgrade().ok_or_else(closed)?;
         ledger
@@ -267,7 +266,7 @@ impl Copying {
         if let Some(data) = data {
             let place = backup.place_for(Path::new(DATA_PATH))?;
             data.write(&place, || *self.is_closing.borrow())
-                .map_err(|err| io::Error::other(format!("the data of the modules: {err}")))?;
+                .map_err(|err| io::Error::other(format!("the saved data: {err}")))?;
         }
         let access = Path::new(ACCESS_PATH);
         if access.try_exists()? {
@@ -289,7 +288,7 @@ impl Copying {
 type Settings = Vec<(PathBuf, String)>;
 
 fn settings_to_copy() -> Result<(Settings, Vec<io::Error>), io::Error> {
-    let mut files = vec![PathBuf::from(CONFIG_PATH), PathBuf::from(MODULES_PATH)];
+    let mut files = vec![PathBuf::from(CONFIG_PATH)];
     match std::fs::read_dir(OPTIONS_FOLDER) {
         Ok(entries) => {
             for entry in entries {

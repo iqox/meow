@@ -860,7 +860,7 @@ impl LevelTask {
                 }
                 JournalEntry::Answered(replies) => log_replies(&replies),
                 JournalEntry::ModuleFailed { name } => {
-                    tracing::error!(%world, name, "a module failed, saving and closing its world");
+                    tracing::error!(%world, name, "a part of the game failed, saving and closing its world");
                 }
                 JournalEntry::CommandsRefused { reason } => {
                     tracing::error!(%world, reason, "the new commands of the plugins do not fit");
@@ -869,7 +869,7 @@ impl LevelTask {
                     tracing::warn!(%name, reason, "copy not opened");
                 }
                 JournalEntry::BlocksBusy => {
-                    tracing::warn!(%world, "modules change blocks faster than the world can follow");
+                    tracing::warn!(%world, "plugins change blocks faster than the world can follow");
                 }
             }
         }

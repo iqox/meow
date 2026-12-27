@@ -54,9 +54,9 @@ This project is not driven by money. Nothing is being sold here, and there is no
 - Beds, where everyone sleeping skips the night and where players appear after dying
 - Item frames, glow item frames, and paintings
 - Flat land, or mountains, forests, deserts, snow, and seas with `generator = "terrain"`
-- Fireballs, explosions, floating texts, and the weather, for the modules that use them
-- Modules in Rust that change the rules, react to what players do, and add commands, timers, protected zones, menus, forms, scoreboards, and players controlled by code
-- Coins, records, and top lists that modules save apart from the worlds, and halls: parts of a module that live once for the whole server
+- Fireballs, explosions, floating texts, and the weather, for the plugins that use them
+- Plugins in Rust, one `.wasm` file each, that change the rules, react to what players do, and add commands, timers, protected zones, menus, forms, scoreboards, and players controlled by code
+- Coins, records, and top lists that plugins save apart from the worlds
 - Saving the world and the players every 30 seconds and on shutdown
 - Backups of every world while the server runs
 - A log file for each day, and `status` with the memory in use and the speed of each world
@@ -82,10 +82,7 @@ Short pages in simple English:
 - [Settings](docs/settings.md)
 - [Worlds and copies](docs/worlds.md)
 - [Operators and commands](docs/commands.md)
-- [Plugins](docs/plugins.md): the new and simplest way to add something to a server
-- [Your first module](docs/first-module.md)
-- [Publishing a module](docs/publishing.md)
-- [Writing a module](docs/modules.md): everything a module can do
+- [Plugins](docs/plugins.md): using them, writing the first one, and everything they can do
 - [Common problems](docs/problems.md)
 
 ## Getting Started
@@ -112,12 +109,11 @@ The server creates these files in the folder you run it from:
 | --- | --- |
 | `xo.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
-| `data.redb` | What the modules save, such as coins. It is empty without modules that use it. |
+| `data.redb` | What the plugins save, such as coins. It is empty without plugins that use it. |
 | `world.redb` | The world and its players. Do not copy it while the server runs, use `backup now`. |
 | `worlds` | The other worlds, one file for each. The players are always in the main one. |
-| `config` | The options of the modules, one file for each. Edit them and type `reload`. |
+| `config` | The options of the plugins, one file for each. Edit them and type `reload`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
-| `modules.toml` | The modules in use. |
 | `backups` | The copies of the worlds, one folder for each backup. |
 | `logs` | What the terminal shows, one file for each day in UTC. The last 14 days are kept. They hold names and addresses of players, so do not publish them. |
 | `nethernet_identity.key` | The private key that identifies the server. Never share it. |
@@ -144,11 +140,11 @@ An operator, or the terminal without the `/`, can open more worlds while the ser
 | `/world unload <name>` | Saves and closes a world, and sends its players to the main one |
 | `/world load <name>` | Opens a world that was closed |
 
-A name such as `arena#3` is a temporary copy of `arena`, opened by a module: it can be visited and unloaded, but never loaded or saved. Unloading a world leaves its copies open. The main world is called `main`. Players keep their items when they change world, and return to the one they left when they join again. The worlds of the folder are opened every time the server starts.
+A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it can be visited and unloaded, but never loaded or saved. Unloading a world leaves its copies open. The main world is called `main`. Players keep their items when they change world, and return to the one they left when they join again. The worlds of the folder are opened every time the server starts.
 
 ### Backups
 
-While it runs, the server copies every world, `data.redb`, `access.toml`, and the settings (`xo.toml`, `modules.toml`, and the `.toml` files of `config`) into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `xo.toml`. Type `backup now` to make one at once, for example before trying a new module.
+While it runs, the server copies every world, `data.redb`, `access.toml`, and the settings (`xo.toml` and the `.toml` files of `config`) into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `xo.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
 
 The game does not stop meanwhile. The players and the main world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
 
@@ -157,12 +153,12 @@ To restore a backup:
 1. Stop the server.
 2. Move the files `world.redb`, `data.redb`, `access.toml`, and the folder `worlds` of the server to another place.
 3. Copy the ones of the backup to where they were. The file `xo-backup.txt` is only a list and is not needed.
-4. If you lost your settings too, copy `xo.toml`, `modules.toml`, and the folder `config` of the backup.
+4. If you lost your settings too, copy `xo.toml` and the folder `config` of the backup.
 5. Start the server.
 
-To restore one world only, replace only its file. The players are in the main one, and what the modules save is in `data.redb`.
+To restore one world only, replace only its file. The players are in the main one, and what the plugins save is in `data.redb`.
 
-Old backups are removed by themselves, but never the last copy of a world that newer backups do not have, nor files that you put there. The key `nethernet_identity.key` and the folders `modules` and `packs` are not copied. The backups are on the same disk as the worlds, so copy them to another computer from time to time.
+Old backups are removed by themselves, but never the last copy of a world that newer backups do not have, nor files that you put there. The key `nethernet_identity.key` and the folders `plugins` and `packs` are not copied. The backups are on the same disk as the worlds, so copy them to another computer from time to time.
 
 ### Importing a World
 
@@ -172,45 +168,44 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the world file named in `xo.toml`, so the command refuses to run if that file already exists. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the file as they were, and are only broken in creative mode or by a module. Player inventories, mobs, and other dimensions are not used yet, and a world cannot be exported back to the game.
+The original is only read. The copy becomes the world file named in `xo.toml`, so the command refuses to run if that file already exists. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the file as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are not used yet, and a world cannot be exported back to the game.
 
 ### Settings
 
-Edit `xo.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Modules keep their texts and options in the folder `config`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
+Edit `xo.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Plugins keep their texts and options in the folder `config`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
 
-### Installing Modules
+### Installing Plugins
 
-A module adds a game or a feature to the whole server. To install one, copy its folder into `modules`:
+A plugin adds a game or a feature to the whole server. It is one `.wasm` file. Copy it into the folder `plugins` and type `reload`:
 
 ```text
-xo/
-  modules.toml
-  modules/
-    xo-bots/
-      Cargo.toml
+plugins/
+  xo_bots.wasm
 ```
 
-Write the name of the folder in `modules.toml`, which is created the first time the server starts, and start the server as always:
+To update a plugin, replace its file. To stop using it, remove the file. Type `reload` after each change; nobody has to leave the server.
 
-```toml
-modules = ["xo-bots"]
+Plugins work in all the worlds, also in those created later. A plugin cannot read your files or use the network, and it has limits of time and memory: one that fails three times is turned off, and the server goes on.
+
+### Making Your Own Game
+
+This is a complete plugin:
+
+```rust
+use xo::*;
+
+#[event]
+fn join(player: Player) {
+    player.message(format!("Welcome, {}!", player.name()));
+}
+
+#[command("Heals you")]
+fn heal(player: Player, amount: Option<u8>) {
+    player.heal(amount.unwrap_or(20));
+}
 ```
 
-```sh
-cargo run --release
-```
-
-`xo` builds a server with the modules of the list and starts it. This takes a while the first time and a few seconds later. A folder that is not in the list is not even built, so removing its name is enough to stop using it. To update a module, replace its folder. Restart the server after each change. To update `xo` itself, see [starting a server](docs/starting.md#update-to-a-newer-version).
-
-Modules work in all the worlds, also in those created later. When two modules answer the same thing, the one written first is asked first.
-
-If a module is missing or does not compile, the server does not start, and says which one. A module is a program with full access to your computer, so install only those you trust.
-
-### Making Your Own Server
-
-Games are written in Rust as modules. The [guide](docs/modules.md) starts with a small one, and the folder `examples` has complete modules that are installed like any other module: copy `examples/spleef` into `modules`, write `"spleef"` in `modules.toml`, start the server, and type `/spleef`. `examples/duel` shows combat between two players: type `/duel` in both games. `examples/arsenal` has snowballs, pearls, fireballs, and a bow: type `/arsenal`. `examples/ruby` adds an item and two blocks with their own pictures: look for them in the creative menu.
-
-Modules can be [tested in milliseconds](docs/modules.md#testing-a-module) with simulated players, without opening the game.
+`cargo run -- new greeter` creates it, and `cargo run -- build greeter` builds it and puts it in `plugins`. The [guide](docs/plugins.md) explains the rest, and the folder `examples` has whole games: `spleef` is a minigame with a menu and an arena, `duel` is a fight between two players that remembers the wins, `ruby` adds an item and two blocks with their own pictures, and `demo` shows almost everything a plugin can do. Build one with `cargo run -- build examples/spleef`.
 
 ## Project Structure
 
@@ -230,10 +225,15 @@ The program starts in [`main.rs`](main.rs), next to the workspace file. Everythi
 | [`vanilla`](crates/vanilla) | Items, blocks, and other data of the game |
 | [`command`](crates/command) | Defining, reading, and completing commands |
 | [`player`](crates/player) | Players, inventories, and everything they do in the level |
-| [`testing`](crates/testing) | A server with simulated players, to test modules |
+| [`testing`](crates/testing) | A server with simulated players, to test plugins and the game |
 | [`config`](crates/config) | The format of the settings and access files |
 | [`server`](crates/server) | The server as a library: startup, connections, saving, and shutdown |
-| [`launcher`](crates/launcher) | Finding the modules in `modules` and building the server that has them |
+| [`gameplay`](crates/gameplay) | The rules of the game: combat, hunger, crafting, liquids, farming, and more |
+| [`plugins`](crates/plugins) | Running the plugins, each one apart from the server and with limits |
+| [`plugin`](crates/plugin) | What a plugin uses: events, commands, players, blocks, and screens |
+| [`plugin-macros`](crates/plugin-macros) | The marks `#[event]` and `#[command]` |
+| [`contract`](crates/contract) | The messages between a plugin and the server |
+| [`workshop`](crates/workshop) | Creating and building plugins with `xo new` and `xo build` |
 
 ## Community
 

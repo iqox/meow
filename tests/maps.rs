@@ -273,9 +273,7 @@ fn protocol_decodes_map_info_request_and_rejects_hostile_inputs() {
 
 #[test]
 fn picture_rejects_wrong_sizes_and_updates_pixels() {
-    assert_eq!(xo_server::api::MAP_SIDE, MAP_SIDE);
-    assert_eq!(xo_server::api::MAX_MAP_PICTURES, MAX_MAP_PICTURES);
-    let full = xo_server::api::MapPicture::filled([1, 2, 3, 4]);
+    let full = MapPicture::filled([1, 2, 3, 4]);
     assert_eq!((full.width(), full.height()), (MAP_SIDE, MAP_SIDE));
     assert_eq!(full.pixel(MAP_SIDE - 1, MAP_SIDE - 1), Some([1, 2, 3, 4]));
     assert_eq!(MapPicture::from_rgba(0, 1, &[]), None);

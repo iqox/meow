@@ -3,13 +3,11 @@
 A plugin is one `.wasm` file in the `plugins/` folder. xo loads every file of
 that folder when it starts, and each world runs its own copy of the plugin.
 
-Plugins are new. For now they know players, chat, commands, screens, items and
-blocks; what is missing here can still be done with a [module](modules.md).
-
-`examples/spleef-plugin` is a whole minigame in fewer than 200 lines: a menu, a
+`examples/spleef` is a whole minigame in fewer than 200 lines: a menu, a
 countdown, an arena, winners, and texts that the owner can edit.
-`examples/duel-plugin` is a 1v1 duel in fewer than 160 lines that keeps wins
-with `Saved` and shows them in the player list.
+`examples/duel` is a 1v1 duel in fewer than 160 lines that keeps wins
+with `Saved` and shows them in the player list. `examples/demo` shows almost
+everything a plugin can do, one thing at a time.
 
 ## Your first plugin
 
@@ -438,7 +436,7 @@ the file is missing; an existing file is never changed. The allowed types are
 An option missing from the file keeps its default. An unknown name, a wrong
 type, or a number out of range stops the server from starting, or is refused on
 `reload` without changing anything. A `reload` that changes a value restarts
-only that plugin. A plugin cannot use the same options name as a module.
+only that plugin.
 
 ## Saved data
 

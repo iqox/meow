@@ -1,18 +1,18 @@
+use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 use xo_plugins::Plugin;
 
-use crate::build::cargo;
-use crate::error::LaunchError;
-use crate::installed::file_error;
+use crate::error::WorkshopError;
 
 const PLUGINS_FOLDER: &str = "plugins";
 const TARGET: &str = "wasm32-wasip1";
 const LOCAL_KIT: &str = "crates/plugin/Cargo.toml";
+const OUTER_PACKAGE: [&str; 2] = ["CARGO_MANIFEST_", "CARGO_PKG_"];
 const MAX_NAME_BYTES: usize = 64;
 const EXAMPLE: &str = r#"use xo::*;
 
@@ -27,11 +27,11 @@ fn heal(player: Player, amount: Option<u8>) {
 }
 "#;
 
-pub fn create_plugin(place: &Path, name: &str) -> Result<PathBuf, LaunchError> {
+pub fn create_plugin(place: &Path, name: &str) -> Result<PathBuf, WorkshopError> {
     let is_plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
     let starts_well = name.starts_with(|first: char| first.is_ascii_lowercase());
     if !starts_well || name.len() > MAX_NAME_BYTES || !name.bytes().all(is_plain) {
-        return Err(LaunchError::InvalidPluginName(name.to_owned()));
+        return Err(WorkshopError::InvalidPluginName(name.to_owned()));
     }
     let kit = if place.join(LOCAL_KIT).is_file() {
         r#"path = "../crates/plugin""#
@@ -74,20 +74,21 @@ panic = "abort"
     Ok(folder)
 }
 
-pub fn build_plugin(place: &Path, folder: &Path) -> Result<PathBuf, LaunchError> {
+pub fn build_plugin(place: &Path, folder: &Path) -> Result<PathBuf, WorkshopError> {
     let manifest = place.join(folder).join("Cargo.toml");
     if !manifest.is_file() {
-        return Err(LaunchError::NoPlugin(folder.to_owned()));
+        return Err(WorkshopError::NoPlugin(folder.to_owned()));
     }
-    let mut build = cargo("build");
+    let mut build = cargo();
     build
+        .arg("build")
         .args(["--release", "--target", TARGET])
         .arg("--message-format=json-render-diagnostics")
         .arg("--manifest-path")
         .arg(&manifest)
         .stdin(Stdio::null())
         .stderr(Stdio::inherit());
-    let output = build.output().map_err(|source| LaunchError::NoCargo {
+    let output = build.output().map_err(|source| WorkshopError::NoCargo {
         cargo: build.get_program().to_string_lossy().into_owned(),
         source,
     })?;
@@ -98,7 +99,7 @@ pub fn build_plugin(place: &Path, folder: &Path) -> Result<PathBuf, LaunchError>
         message.filenames.into_iter().find(is_plugin)
     });
     let built = files.next_back().filter(|_| output.status.success());
-    let built = built.ok_or(LaunchError::PluginNotBuilt)?;
+    let built = built.ok_or(WorkshopError::PluginNotBuilt)?;
     let name = built.file_stem().unwrap_or_default().to_string_lossy();
     let name = name.replace('_', "-");
     let code = fs::read(&built).map_err(|err| file_error(&built, err))?;
@@ -110,6 +111,24 @@ pub fn build_plugin(place: &Path, folder: &Path) -> Result<PathBuf, LaunchError>
     let written = fs::write(&unfinished, code).and_then(|()| fs::rename(&unfinished, &file));
     written.map_err(|err: io::Error| file_error(&file, err))?;
     Ok(file)
+}
+
+fn cargo() -> Command {
+    let mut command = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    for (name, _) in env::vars_os() {
+        let text = name.to_string_lossy();
+        if OUTER_PACKAGE.iter().any(|prefix| text.starts_with(prefix)) {
+            command.env_remove(&name);
+        }
+    }
+    command
+}
+
+fn file_error(path: &Path, source: io::Error) -> WorkshopError {
+    WorkshopError::File {
+        path: path.to_owned(),
+        source,
+    }
 }
 
 #[derive(Deserialize)]

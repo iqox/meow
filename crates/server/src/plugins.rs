@@ -108,7 +108,7 @@ fn check_options_name(name: &str, module_options: &[&str]) -> Result<(), String>
         return Err(format!("`{name}` cannot be the name of a file of options"));
     }
     if module_options.contains(&name) {
-        return Err(format!("a module already has the options `{name}`"));
+        return Err(format!("the server already has the options `{name}`"));
     }
     Ok(())
 }

@@ -3,12 +3,13 @@ use std::sync::mpsc;
 
 use bytes::BytesMut;
 use xo_binary::{Reader, Writer};
+use xo_command::{Access, Call, Command};
 use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::{BlockPalette, GameMode};
-use xo_server::api::{
-    Access, Call, Caller, Command, Control, EditError, MAX_FILLED_BLOCKS, MAX_STRUCTURE_BYTES,
-    MAX_STRUCTURE_PALETTE, Mirror, Module, Reply, Structure, StructureError, Zone,
+use xo_player::{
+    Caller, Control, EditError, MAX_FILLED_BLOCKS, MAX_STRUCTURE_BYTES, MAX_STRUCTURE_PALETTE,
+    Mirror, Module, Reply, Structure, StructureError, Zone,
 };
+use xo_protocol::{BlockPalette, GameMode};
 use xo_testing::{TestServer, catalog};
 use xo_world::{MAX_Y, MIN_Y, WorldError};
 

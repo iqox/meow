@@ -1,10 +1,18 @@
 [package]
 name = "spleef"
 version = "0.0.1"
-license = "MIT"
 edition = "2024"
-rust-version = "1.100"
+
+[lib]
+crate-type = ["cdylib"]
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
-xo-server = { path = "../../crates/server" }
+xo = { package = "xo-plugin", path = "../../crates/plugin" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+
+[workspace]

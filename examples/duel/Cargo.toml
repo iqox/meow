@@ -1,9 +1,18 @@
 [package]
 name = "duel"
 version = "0.0.1"
-license = "MIT"
 edition = "2024"
-rust-version = "1.100"
+
+[lib]
+crate-type = ["cdylib"]
 
 [dependencies]
-xo-server = { path = "../../crates/server" }
+xo = { package = "xo-plugin", path = "../../crates/plugin" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+
+[workspace]

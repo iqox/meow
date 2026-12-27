@@ -18,7 +18,7 @@ fn plugin() -> Plugin {
             .args(["build", "--release", "--locked"])
             .args(["--target", "wasm32-wasip1"])
             .arg("--manifest-path")
-            .arg(root.join("examples/duel-plugin/Cargo.toml"))
+            .arg(root.join("examples/duel/Cargo.toml"))
             .arg("--target-dir")
             .arg(&target)
             .status();
@@ -29,12 +29,9 @@ fn plugin() -> Plugin {
     PLUGIN.get_or_init(load).clone()
 }
 
-fn both() -> [Modules; 2] {
+fn modules() -> Modules {
     let plugins: Plugins = [plugin()].into_iter().collect();
-    [
-        Modules::default().with(duel::module),
-        plugins.add_to(Modules::default()),
-    ]
+    plugins.add_to(Modules::default())
 }
 
 fn server(modules: &Modules) -> (TestServer, PlayerId, PlayerId) {
@@ -80,75 +77,72 @@ fn health(server: &TestServer, id: PlayerId) -> f32 {
 
 #[test]
 fn a_duel_has_a_winner_and_gives_everything_back() {
-    for modules in both() {
-        let (mut server, ana, luis) = server(&modules);
-        assert!(server.hold(luis, "dirt", 40));
+    let modules = modules();
+    let (mut server, ana, luis) = server(&modules);
+    assert!(server.hold(luis, "dirt", 40));
+    server.attack(ana, luis);
+    assert_eq!(health(&server, luis), 20.0);
+    meet(&mut server, ana, luis);
+    server.attack(ana, luis);
+    assert_eq!(health(&server, luis), 20.0);
+    server.ticks(20 * 4);
+    let eva = server.join("Eva");
+    assert_eq!(server.run(eva, "/duel"), ["Wait for the end of this duel"]);
+    server.messages(ana);
+    let mut hits = 0;
+    while server.messages(ana).last().map(String::as_str) != Some("Ana wins the duel") {
         server.attack(ana, luis);
-        assert_eq!(health(&server, luis), 20.0);
-        meet(&mut server, ana, luis);
-        server.attack(ana, luis);
-        assert_eq!(health(&server, luis), 20.0);
-        server.ticks(20 * 4);
-        let eva = server.join("Eva");
-        assert_eq!(server.run(eva, "/duel"), ["Wait for the end of this duel"]);
-        server.messages(ana);
-        let mut hits = 0;
-        while server.messages(ana).last().map(String::as_str) != Some("Ana wins the duel") {
-            server.attack(ana, luis);
-            server.ticks(10);
-            hits += 1;
-            assert!(hits < 40);
-        }
-        assert!(hits > 5);
-        let luis_now = server.player(luis);
-        let held = luis_now.and_then(|session| session.inventory().held());
-        assert_eq!(held.map(|held| held.count), Some(40));
-        assert_eq!(luis_now.map(|session| session.position()), Some(SPAWN));
-        assert_eq!(health(&server, luis), 20.0);
-        assert_eq!(server.level().dropped_items().iter().count(), 0);
-        assert_eq!(server.run(eva, "/duel"), ["Waiting for a rival"]);
+        server.ticks(10);
+        hits += 1;
+        assert!(hits < 40);
     }
+    assert!(hits > 5);
+    let luis_now = server.player(luis);
+    let held = luis_now.and_then(|session| session.inventory().held());
+    assert_eq!(held.map(|held| held.count), Some(40));
+    assert_eq!(luis_now.map(|session| session.position()), Some(SPAWN));
+    assert_eq!(health(&server, luis), 20.0);
+    assert_eq!(server.level().dropped_items().iter().count(), 0);
+    assert_eq!(server.run(eva, "/duel"), ["Waiting for a rival"]);
 }
 
 #[test]
 fn leaving_loses_the_duel_and_the_queue_can_be_left() {
-    for modules in both() {
-        let (mut server, ana, luis) = server(&modules);
-        server.run(ana, "/duel");
-        assert_eq!(server.run(ana, "/duel"), ["You left the queue"]);
-        meet(&mut server, ana, luis);
-        server.messages(ana);
-        server.leave(luis);
-        server.tick();
-        assert!(
-            server
-                .messages(ana)
-                .contains(&"Ana wins the duel".to_owned())
-        );
-        let place = server.player(ana).map(|session| session.position());
-        assert_eq!(place, Some(SPAWN));
-    }
+    let modules = modules();
+    let (mut server, ana, luis) = server(&modules);
+    server.run(ana, "/duel");
+    assert_eq!(server.run(ana, "/duel"), ["You left the queue"]);
+    meet(&mut server, ana, luis);
+    server.messages(ana);
+    server.leave(luis);
+    server.tick();
+    assert!(
+        server
+            .messages(ana)
+            .contains(&"Ana wins the duel".to_owned())
+    );
+    let place = server.player(ana).map(|session| session.position());
+    assert_eq!(place, Some(SPAWN));
 }
 
 #[test]
 fn other_worlds_have_no_duels() {
-    for modules in both() {
-        let (mut server, ana, _) = server(&modules);
-        let opened =
-            server.add_world_with("sky", GameMode::Survival, |level| modules.install_in(level));
-        assert!(opened.is_ok());
-        server.start();
-        server.console("world tp sky Ana");
-        server.ticks(5);
-        assert_eq!(server.whereabouts(ana), Some("sky"));
-        let refusal = "Duels are played in the main world";
-        assert_eq!(server.run(ana, "/duel"), [refusal]);
-        let sky = server.world("sky").map(|level| level.world());
-        assert!(sky.is_some_and(|sky| {
-            let block = sky.block([80, 121, 90]);
-            block.is_none_or(|block| block == sky.air())
-        }));
-    }
+    let modules = modules();
+    let (mut server, ana, _) = server(&modules);
+    let opened =
+        server.add_world_with("sky", GameMode::Survival, |level| modules.install_in(level));
+    assert!(opened.is_ok());
+    server.start();
+    server.console("world tp sky Ana");
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("sky"));
+    let refusal = "Duels are played in the main world";
+    assert_eq!(server.run(ana, "/duel"), [refusal]);
+    let sky = server.world("sky").map(|level| level.world());
+    assert!(sky.is_some_and(|sky| {
+        let block = sky.block([80, 121, 90]);
+        block.is_none_or(|block| block == sky.air())
+    }));
 }
 
 fn has_score(server: &mut TestServer, id: PlayerId, expected: i32) -> bool {

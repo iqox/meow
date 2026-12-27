@@ -1,5 +1,5 @@
 [package]
-name = "xo-launcher"
+name = "xo-workshop"
 version = "0.0.1"
 license = "MIT"
 edition.workspace = true
@@ -9,8 +9,5 @@ rust-version.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "process", "signal"] }
-toml = { version = "0.8", default-features = false, features = ["parse"] }
 tracing = "0.1"
 xo-plugins = { path = "../plugins" }
-xo-server = { path = "../server" }

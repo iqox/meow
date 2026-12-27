@@ -101,7 +101,7 @@ impl LedgerThread {
     pub async fn close(self) {
         drop(self.orders);
         if !matches!(timeout(CLOSING_GRACE, self.ended).await, Ok(Ok(()))) {
-            tracing::error!("closing before the data of the modules was saved");
+            tracing::error!("closing before the data of the plugins was saved");
         }
     }
 }
@@ -134,11 +134,11 @@ fn serve(
     let work = AssertUnwindSafe(|| answer_requests(ledger, requests, new_id));
     let answers = if let Ok((answers, errors)) = catch_unwind(work) {
         for err in errors {
-            tracing::error!(%err, "the data of the modules could not be read or saved");
+            tracing::error!(%err, "the data of the plugins could not be read or saved");
         }
         answers
     } else {
-        tracing::error!("the ledger of a module failed");
+        tracing::error!("the ledger failed");
         vec![Err(DataError::NotSaved); askers.len()]
     };
     for ((id, asker), answer) in askers.into_iter().zip(answers) {

@@ -94,5 +94,5 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) extra=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" *.zip *.tar.gz SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "xo $GITHUB_REF_NAME" \
-            --notes "The plain server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs without Rust. Adding modules needs the source code. Check your download with SHA256SUMS. License: MIT." \
+            --notes "The server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs without Rust. Put plugins, one .wasm file each, in the folder plugins. Check your download with SHA256SUMS. License: MIT." \
             "${extra[@]}"

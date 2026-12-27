@@ -70,6 +70,7 @@ fn build(folder: &Path, name: &str) -> Vec<u8> {
         .arg(folder.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(&target)
+        .env("CARGO_PROFILE_RELEASE_LTO", "off")
         .status();
     assert!(
         built.is_ok_and(|status| status.success()),

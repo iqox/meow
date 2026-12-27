@@ -53,13 +53,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
-name = "arsenal"
-version = "0.0.1"
-dependencies = [
- "xo-server",
-]
-
-[[package]]
 name = "asn1-rs"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -525,13 +518,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "duel"
-version = "0.0.1"
-dependencies = [
- "xo-server",
 ]
 
 [[package]]
@@ -1649,13 +1635,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruby"
-version = "0.0.1"
-dependencies = [
- "xo-server",
-]
-
-[[package]]
 name = "rustc-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1934,14 +1913,6 @@ checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
 dependencies = [
  "base64ct",
  "der",
-]
-
-[[package]]
-name = "spleef"
-version = "0.0.1"
-dependencies = [
- "serde",
- "xo-server",
 ]
 
 [[package]]
@@ -2769,21 +2740,18 @@ dependencies = [
 name = "xo"
 version = "0.0.1"
 dependencies = [
- "arsenal",
  "base64 0.22.1",
  "bytes",
- "duel",
  "flate2",
  "p384",
  "redb",
- "ruby",
  "serde",
  "serde_json",
  "sha2",
- "spleef",
  "str0m",
  "tokio",
  "toml",
+ "tracing",
  "wat",
  "xo-auth",
  "xo-binary",
@@ -2791,7 +2759,6 @@ dependencies = [
  "xo-config",
  "xo-contract",
  "xo-gameplay",
- "xo-launcher",
  "xo-leveldb",
  "xo-nbt",
  "xo-nethernet",
@@ -2804,6 +2771,7 @@ dependencies = [
  "xo-storage",
  "xo-testing",
  "xo-vanilla",
+ "xo-workshop",
  "xo-world",
 ]
 
@@ -2865,20 +2833,6 @@ dependencies = [
  "xo-player",
  "xo-protocol",
  "xo-world",
-]
-
-[[package]]
-name = "xo-launcher"
-version = "0.0.1"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "toml",
- "tracing",
- "xo-plugins",
- "xo-server",
 ]
 
 [[package]]
@@ -3078,6 +3032,17 @@ dependencies = [
  "xo-binary",
  "xo-nbt",
  "xo-protocol",
+]
+
+[[package]]
+name = "xo-workshop"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
+ "xo-plugins",
 ]
 
 [[package]]

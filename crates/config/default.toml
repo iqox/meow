@@ -28,7 +28,7 @@ lan = true
 # Connections allowed from one IP address, from 1 to 256.
 # Raise it if players reach the server through a proxy.
 max_connections_per_address = 8
-# Temporary copies of worlds that modules can keep open at the same time,
+# Temporary copies of worlds that plugins can keep open at the same time,
 # from 0 to 512. Each one needs about 1 MB of memory, or more if its map is big.
 max_copies = 128
 
@@ -38,8 +38,8 @@ file = "world.redb"
 # "creative", "survival", "adventure", or "spectator".
 # A player whose mode was changed with /gamemode keeps it.
 game_mode = "creative"
-# Land of the places nobody has changed yet: "flat", or the name of one that a
-# module brings. A world remembers the one it had, so this line can be missing.
+# Land of the places nobody has changed yet: "flat" or "terrain".
+# A world remembers the one it had, so this line can be missing.
 # generator = "terrain"
 # Whole number that decides the shape of the land. 0 if it was never written.
 # seed = 1234
@@ -55,7 +55,7 @@ game_mode = "creative"
 
 [gameplay]
 # Parts of the game that come with the server. false turns one off in every
-# world. A module can also change them or bring its own.
+# world.
 # Falls, the void, and other players hurt.
 combat = true
 # Bows, crossbows, tridents, pearls, and splash potions.

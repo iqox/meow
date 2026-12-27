@@ -158,9 +158,7 @@ fn show(player: Player, thing: &str) {
                 [-14.0, 5.0, -14.0],
                 [-14.0, 4.0, 14.0],
             ]
-            .map(|[right, up, front]| {
-                View::at([x + right, y + up, z + front]).looking_at(centre)
-            });
+            .map(|[right, up, front]| View::at([x + right, y + up, z + front]).looking_at(centre));
             let scene = Scene::new()
                 .fade(Fade::black().times(10, 10, 20))
                 .wait(10)
