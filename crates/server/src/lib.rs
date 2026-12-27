@@ -74,7 +74,8 @@ use crate::worlds::WorldOpener;
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(15);
 const SPAWN_TIMEOUT: Duration = Duration::from_secs(30);
-const DISCONNECT_FLUSH_DELAY: Duration = Duration::from_millis(250);
+const FAREWELL_DELAY: Duration = Duration::from_millis(250);
+pub const LONGEST_FAREWELL: Duration = Duration::from_millis(1_750);
 const LAST_WORLDS_GRACE: Duration = Duration::from_secs(10);
 const UPKEEP_GRACE: Duration = Duration::from_secs(5);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
@@ -835,7 +836,7 @@ async fn serve_connection(
             let _ = level.send(LevelCommand::Leave { id }).await;
             tracing::info!(%peer, %name, "player left");
         }
-        Ok(Ok(None)) => sleep(DISCONNECT_FLUSH_DELAY).await,
+        Ok(Ok(None)) => wait_until_delivered(&mut wire.link.delivered(), wire.sent).await,
         Ok(Err(err)) => {
             tracing::warn!(%peer, %err, "login failed");
             kick(
@@ -1132,6 +1133,14 @@ fn server_closed() -> Disconnect {
     Disconnect::new(DISCONNECT_SHUTDOWN, MESSAGE_SHUTDOWN)
 }
 
+pub async fn wait_until_delivered(delivered: &mut watch::Receiver<u64>, sent: u64) {
+    let wait = async {
+        sleep(FAREWELL_DELAY).await;
+        let _ = delivered.wait_for(|delivered| *delivered >= sent).await;
+    };
+    let _ = timeout(LONGEST_FAREWELL, wait).await;
+}
+
 async fn kick(wire: &mut Wire, reason: Disconnect) {
     tracing::warn!(peer = %wire.link.peer(), %reason, "kicking player");
     if wire
@@ -1139,6 +1148,6 @@ async fn kick(wire: &mut Wire, reason: Disconnect) {
         .await
         .is_ok()
     {
-        sleep(DISCONNECT_FLUSH_DELAY).await;
+        wait_until_delivered(&mut wire.link.delivered(), wire.sent).await;
     }
 }

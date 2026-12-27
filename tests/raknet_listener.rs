@@ -5,6 +5,7 @@ use bytes::{Bytes, BytesMut};
 use tokio::net::UdpSocket;
 use tokio::time::{sleep, timeout};
 use xo_binary::Writer;
+use xo_protocol::{BatchCodec, BatchLimits, BatchMode, Disconnect, HandshakePacket};
 use xo_raknet::{
     AckKind, COOKIE_ROTATION_MS, ConnectedPacket, CookieJar, DATAGRAM_VALID_FLAG, Datagram, Frame,
     ListenerConfig, MAX_ORDER_PENDING_BYTES, OfflinePacket, RAKNET_MAGIC, RAKNET_PROTOCOL_VERSION,
@@ -12,6 +13,7 @@ use xo_raknet::{
     SplitHeader, decode_connected, decode_datagram, decode_offline, default_system_addresses,
     encode_ack, encode_connected, encode_datagram, encode_offline, split_payload,
 };
+use xo_server::{LONGEST_FAREWELL, wait_until_delivered};
 
 fn sample_advertisement(online: u32) -> ServerAdvertisement {
     ServerAdvertisement {
@@ -820,5 +822,153 @@ async fn a_flood_of_pings_gets_few_answers() {
     }
     let windows = start.elapsed().as_millis() / 10 + 1;
     assert!((1..=windows * 4).contains(&answers));
+    listener.close().await;
+}
+
+fn disconnect_frame(message: &str) -> Bytes {
+    let mut raw = BytesMut::new();
+    HandshakePacket::Disconnect(Disconnect::new(0, message))
+        .encode(&mut raw)
+        .unwrap();
+    let mut frame = BytesMut::new();
+    BatchCodec::new(BatchMode::RakNet, BatchLimits::default())
+        .encode(&[&raw], &mut frame)
+        .unwrap();
+    frame.freeze()
+}
+
+#[tokio::test]
+async fn a_late_acknowledgement_still_delivers_disconnect_before_closing() {
+    let config = ListenerConfig::new(sample_advertisement(0));
+    let mut listener = RakNetListener::bind(loopback(), config).await.unwrap();
+    let addr = listener.local_addr();
+
+    let mut client = TestClient::connect(addr, 7001, true).await;
+    let conn = timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let started = Instant::now();
+    let frame = disconnect_frame("slow connection");
+    let expected = frame.clone();
+    let mut delivered = conn.delivered();
+    let server_close = tokio::spawn(async move {
+        conn.send_reliable(frame).await.unwrap();
+        wait_until_delivered(&mut delivered, 1).await;
+        let closed_at = started.elapsed();
+        conn.close().await;
+        closed_at
+    });
+
+    let mut buf = [0_u8; 2048];
+    let mut sequences = Vec::new();
+    let mut got_disconnect_packet = false;
+    let ack_at = Instant::now() + Duration::from_millis(600);
+    while Instant::now() < ack_at {
+        let left = ack_at.saturating_duration_since(Instant::now());
+        if let Ok(Ok((len, _))) = timeout(left, client.socket.recv_from(&mut buf)).await {
+            let flags = buf[0];
+            if (flags & DATAGRAM_VALID_FLAG) == 0 || (flags & 0x60) != 0 {
+                continue;
+            }
+            let datagram = decode_datagram(Bytes::copy_from_slice(&buf[..len])).unwrap();
+            sequences.push(datagram.sequence);
+            for frame in datagram.frames {
+                if frame.split.is_none() {
+                    assert_ne!(
+                        decode_connected(&frame.payload),
+                        Ok(ConnectedPacket::DisconnectNotification)
+                    );
+                    if frame.payload == expected {
+                        got_disconnect_packet = true;
+                    }
+                }
+            }
+        }
+    }
+    assert!(got_disconnect_packet);
+    assert!(!sequences.is_empty());
+
+    let mut ack_buf = BytesMut::new();
+    encode_ack(
+        AckKind::Ack,
+        &sequences,
+        client.mtu,
+        &mut Writer::new(&mut ack_buf),
+    );
+    client
+        .socket
+        .send_to(&ack_buf, client.server)
+        .await
+        .unwrap();
+
+    recv_until_disconnect(&mut client).await;
+    let closed_at = timeout(Duration::from_secs(2), server_close)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(closed_at >= Duration::from_millis(550));
+    assert!(closed_at < LONGEST_FAREWELL);
+
+    listener.close().await;
+}
+
+#[tokio::test]
+async fn a_peer_that_never_acknowledges_closes_within_the_disconnect_limit() {
+    let config = ListenerConfig::new(sample_advertisement(0));
+    let mut listener = RakNetListener::bind(loopback(), config).await.unwrap();
+    let addr = listener.local_addr();
+
+    let client = TestClient::connect(addr, 7002, true).await;
+    let conn = timeout(Duration::from_secs(2), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let started = Instant::now();
+    let frame = disconnect_frame("lost peer");
+    let mut delivered = conn.delivered();
+    let server_close = tokio::spawn(async move {
+        conn.send_reliable(frame).await.unwrap();
+        wait_until_delivered(&mut delivered, 1).await;
+        let closed_at = started.elapsed();
+        conn.close().await;
+        closed_at
+    });
+
+    let mut buf = [0_u8; 2048];
+    let mut saw_notification = false;
+    let deadline = Instant::now() + LONGEST_FAREWELL + Duration::from_secs(1);
+    while Instant::now() < deadline {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let Ok(Ok((len, _))) = timeout(left, client.socket.recv_from(&mut buf)).await else {
+            break;
+        };
+        let flags = buf[0];
+        if (flags & DATAGRAM_VALID_FLAG) == 0 || (flags & 0x60) != 0 {
+            continue;
+        }
+        let datagram = decode_datagram(Bytes::copy_from_slice(&buf[..len])).unwrap();
+        for frame in datagram.frames {
+            if frame.split.is_none()
+                && decode_connected(&frame.payload) == Ok(ConnectedPacket::DisconnectNotification)
+            {
+                saw_notification = true;
+            }
+        }
+        if saw_notification {
+            break;
+        }
+    }
+    assert!(saw_notification);
+
+    let closed_at = timeout(Duration::from_secs(1), server_close)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(closed_at >= LONGEST_FAREWELL - Duration::from_millis(50));
+    assert!(closed_at < LONGEST_FAREWELL + Duration::from_millis(500));
+
     listener.close().await;
 }
