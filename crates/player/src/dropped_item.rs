@@ -354,8 +354,11 @@ impl DroppedItems {
         if !world.is_editable(chunk) {
             return 0;
         }
-        let used = self.chunks.get(&chunk).map_or(0, BTreeSet::len);
-        MAX_DROPPED_ITEMS_PER_CHUNK.saturating_sub(used)
+        MAX_DROPPED_ITEMS_PER_CHUNK.saturating_sub(self.used(chunk))
+    }
+
+    fn used(&self, chunk: [i32; 2]) -> usize {
+        self.chunks.get(&chunk).map_or(0, BTreeSet::len)
     }
 
     pub(crate) fn throw(
@@ -465,8 +468,17 @@ impl DroppedItems {
         f64::from(u32::from_le_bytes([a, b, c, d])) / (f64::from(u32::MAX) + 1.0)
     }
 
-    fn add(&mut self, item: DroppedItem) {
-        self.unsaved.insert(item.chunk());
+    fn add(&mut self, mut item: DroppedItem) {
+        let chunk = item.chunk();
+        self.unsaved.insert(chunk);
+        let most = u16::from(self.catalog.stack_sizes.max(item.stack.network_id)).max(1);
+        while item.stack.count > most && self.used(chunk) + 1 < MAX_DROPPED_ITEMS_PER_CHUNK {
+            let mut part = item.clone();
+            part.stack.count = most;
+            item.stack.count -= most;
+            let id = self.place(part);
+            self.changes.push(ItemChange::Added(id));
+        }
         let id = self.place(item);
         self.changes.push(ItemChange::Added(id));
     }

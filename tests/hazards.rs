@@ -1,9 +1,10 @@
 use xo_gameplay::hazards;
 use xo_player::{
-    Cause, Combat, Control, Effect, FULL_AIR, Module, PlaySession, PlayerControl, PlayerId, seconds,
+    Cause, Combat, Control, Effect, FULL_AIR, Module, PlaySession, PlayerControl, PlayerId,
+    PlayerRecord, seconds,
 };
 use xo_protocol::{Enchantment, GameMode};
-use xo_testing::{SPAWN, TestServer};
+use xo_testing::{SPAWN, TestServer, catalog};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Once>, PlayerId) + Send>;
 
@@ -323,4 +324,43 @@ fn a_death_puts_the_fire_out_and_gives_the_air_back() {
     assert_eq!(health(&server, ana), Some(20.0));
     assert_eq!(burns(&server, ana), Some(false));
     assert_eq!(air(&server, ana), Some(FULL_AIR));
+}
+
+#[test]
+fn fire_and_air_survive_a_restart() {
+    let (mut server, ana) = field(GameMode::Survival);
+    put(&mut server, ana, 0, "minecraft:water");
+    put(&mut server, ana, 1, "minecraft:water");
+    server.ticks(80);
+    let air_left = air(&server, ana).unwrap();
+    assert!(air_left < FULL_AIR);
+    let profile = server.level().profile(ana).unwrap().clone();
+    server.leave(ana);
+    server.save();
+    let stored = server.stored(&profile.account()).unwrap().clone();
+    let bytes = stored.to_disk(catalog().unwrap()).unwrap();
+    let reloaded = PlayerRecord::from_disk(&bytes, catalog().unwrap()).unwrap();
+    server.store(profile.account(), reloaded);
+    let ana = server.join_as(profile);
+    assert_eq!(air(&server, ana), Some(air_left));
+
+    let (mut server, ana) = field(GameMode::Survival);
+    change(&mut server, ana, |player| {
+        player.ignite(seconds(8));
+    });
+    server.ticks(25);
+    let fire_left = server.player(ana).unwrap().fire_ticks();
+    assert!(fire_left > 0 && fire_left < 160);
+    let profile = server.level().profile(ana).unwrap().clone();
+    server.leave(ana);
+    server.save();
+    let stored = server.stored(&profile.account()).unwrap().clone();
+    let bytes = stored.to_disk(catalog().unwrap()).unwrap();
+    let reloaded = PlayerRecord::from_disk(&bytes, catalog().unwrap()).unwrap();
+    server.store(profile.account(), reloaded);
+    let ana = server.join_as(profile);
+    assert_eq!(server.player(ana).unwrap().fire_ticks(), fire_left);
+    assert_eq!(burns(&server, ana), Some(true));
+    server.ticks(10);
+    assert_eq!(server.player(ana).unwrap().fire_ticks(), fire_left - 10);
 }

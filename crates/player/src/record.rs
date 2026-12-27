@@ -13,6 +13,7 @@ use crate::experience::{Experience, HIGHEST_LEVEL};
 use crate::health::{DEFAULT_MAX_HEALTH, HIGHEST_ABSORPTION, HIGHEST_MAX_HEALTH};
 use crate::hunger::{FULL_FOOD, HIGHEST_EXHAUSTION, Hunger};
 use crate::inventory::{HOTBAR_SLOTS, InventoryItems};
+use crate::session::{FULL_AIR, MAX_AIR_SUPPLY, MAX_FIRE_TICKS};
 
 pub const RECORD_VERSION: i32 = 2;
 const FIRST_RECORD_VERSION: i32 = 1;
@@ -45,6 +46,8 @@ const EFFECTS: &str = "ActiveEffects";
 const EFFECT_ID: &str = "Id";
 const AMPLIFIER: &str = "Amplifier";
 const DURATION: &str = "Duration";
+const FIRE: &str = "Fire";
+const AIR: &str = "Air";
 pub(crate) const SLOT: &str = "Slot";
 pub(crate) const NAME: &str = "Name";
 pub(crate) const COUNT: &str = "Count";
@@ -108,6 +111,8 @@ pub struct PlayerRecord {
     pub absorption: Option<f32>,
     pub hunger: Option<Hunger>,
     pub experience: Option<Experience>,
+    pub fire_ticks: u32,
+    pub air: Option<u16>,
     pub effects: Vec<ActiveEffect>,
     pub home: Option<Home>,
 }
@@ -158,6 +163,14 @@ impl PlayerRecord {
             });
             let has_grid = items.grid.iter().any(Option::is_some);
             let grid = has_grid.then(|| write_stacks(&items.grid, catalog));
+            let fire = (self.fire_ticks > 0).then(|| {
+                let ticks = self.fire_ticks.min(MAX_FIRE_TICKS);
+                NbtTag::Int(i32::try_from(ticks).unwrap_or_default())
+            });
+            let air = self.air.map(|air| {
+                let air = i16::try_from(air.min(FULL_AIR)).unwrap_or(MAX_AIR_SUPPLY);
+                NbtTag::Short(air)
+            });
             for (name, value) in [
                 (GRID, grid.transpose()?),
                 (WORLD, world),
@@ -169,6 +182,8 @@ impl PlayerRecord {
                 (ABSORPTION, self.absorption.map(NbtTag::Float)),
                 (HUNGER, self.hunger.map(write_hunger)),
                 (EXPERIENCE, self.experience.map(write_experience)),
+                (FIRE, fire),
+                (AIR, air),
             ] {
                 fields.extend(value.map(|value| (name.to_owned(), value)));
             }
@@ -259,6 +274,8 @@ impl PlayerRecord {
             absorption,
             hunger: root.get(HUNGER).map(read_hunger).transpose()?,
             experience: root.get(EXPERIENCE).map(read_experience).transpose()?,
+            fire_ticks: read_fire(&root)?,
+            air: read_air(&root)?,
             effects: read_effects(&root)?,
             home: root.get(HOME).map(read_home).transpose()?,
         })
@@ -353,6 +370,29 @@ fn read_amount(stored: &NbtTag, name: &'static str, most: f32) -> Result<f32, Re
     match stored.get(name) {
         Some(NbtTag::Float(value)) if (0.0..=most).contains(value) => Ok(*value),
         _ => Err(RecordError::InvalidField(name)),
+    }
+}
+
+fn read_fire(root: &NbtTag) -> Result<u32, RecordError> {
+    match root.get(FIRE) {
+        None => Ok(0),
+        Some(NbtTag::Int(ticks)) => u32::try_from(*ticks)
+            .ok()
+            .filter(|ticks| *ticks <= MAX_FIRE_TICKS)
+            .ok_or(RecordError::InvalidField(FIRE)),
+        Some(_) => Err(RecordError::InvalidField(FIRE)),
+    }
+}
+
+fn read_air(root: &NbtTag) -> Result<Option<u16>, RecordError> {
+    match root.get(AIR) {
+        None => Ok(None),
+        Some(NbtTag::Short(air)) => u16::try_from(*air)
+            .ok()
+            .filter(|air| *air <= FULL_AIR)
+            .map(Some)
+            .ok_or(RecordError::InvalidField(AIR)),
+        Some(_) => Err(RecordError::InvalidField(AIR)),
     }
 }
 
@@ -495,7 +535,7 @@ fn read_stack(stored: &NbtTag, catalog: &SpawnCatalog) -> Result<Option<ItemStac
     let name = field(stored, NAME, NbtTag::as_str)?;
     let damage = field(stored, DAMAGE, NbtTag::as_i32)?;
     let count = field(stored, COUNT, NbtTag::as_i32)?;
-    let count = u8::try_from(count)
+    let count = u16::try_from(count)
         .ok()
         .filter(|count| *count > 0)
         .ok_or_else(|| RecordError::InvalidCount {
@@ -506,9 +546,6 @@ fn read_stack(stored: &NbtTag, catalog: &SpawnCatalog) -> Result<Option<ItemStac
     let Some((network_id, damage)) = current_item(name, damage, catalog) else {
         return Ok(None);
     };
-    if count > catalog.stack_sizes.max(network_id) {
-        return Ok(None);
-    }
     let metadata = damage.cast_unsigned();
     let block_runtime_id = match block {
         Some((name, states)) => {
@@ -522,7 +559,7 @@ fn read_stack(stored: &NbtTag, catalog: &SpawnCatalog) -> Result<Option<ItemStac
     };
     Ok(Some(ItemStack {
         network_id,
-        count: u16::from(count),
+        count,
         metadata,
         block_runtime_id,
         nbt: stored.get(TAG).cloned().map(Arc::new),

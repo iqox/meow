@@ -106,6 +106,7 @@ const FROZEN_DISTANCE: f32 = 1.0;
 pub const INPUTS_BEFORE_ANOTHER_CORRECTION: u8 = 60;
 pub const MAX_AIR_SUPPLY: i16 = 300;
 pub const FULL_AIR: u16 = MAX_AIR_SUPPLY.unsigned_abs();
+pub const MAX_FIRE_TICKS: u32 = 72_000;
 const AIR_PER_BUBBLE: u16 = 30;
 const TICKS_BETWEEN_BURNS: u32 = 20;
 const PUT_OUT_PER_LEVEL: f32 = 0.15;
@@ -529,6 +530,8 @@ impl PlaySession {
         session.hunger = record.hunger.unwrap_or_default().bounded();
         session.experience = record.experience.unwrap_or_default().bounded();
         session.shown_experience = session.experience;
+        session.fire_ticks = record.fire_ticks.min(MAX_FIRE_TICKS);
+        session.air = record.air.unwrap_or(FULL_AIR).min(FULL_AIR);
         session.set_aside = record.set_aside;
         session.home = record.home;
         let grid = &record.items.grid;
@@ -554,6 +557,12 @@ impl PlaySession {
             effects: self.active.iter().collect(),
             hunger: (self.keeps_hunger && self.is_alive()).then_some(self.hunger),
             experience: Some(self.experience).filter(|held| *held != Experience::default()),
+            fire_ticks: if self.is_alive() {
+                self.fire_ticks.min(MAX_FIRE_TICKS)
+            } else {
+                0
+            },
+            air: (self.is_alive() && self.air < FULL_AIR).then_some(self.air),
             max_health: (max != DEFAULT_MAX_HEALTH).then_some(max),
             absorption: Some(self.health.absorption()).filter(|absorption| *absorption > 0.0),
             rotation: self.rotation,
@@ -1371,7 +1380,7 @@ impl PlaySession {
         let spared = f32::from(levels.max().unwrap_or(0)) * PUT_OUT_PER_LEVEL;
         let ticks = (ticks as f32 * (1.0 - spared).max(0.0)) as u32;
         let was_burning = self.pose().burning;
-        self.fire_ticks = self.fire_ticks.max(ticks);
+        self.fire_ticks = self.fire_ticks.max(ticks).min(MAX_FIRE_TICKS);
         if self.pose().burning != was_burning {
             out.push(GamePacket::SetActorData(self.actor_data()));
         }
@@ -1401,6 +1410,11 @@ impl PlaySession {
             self.extinguish(out);
         }
         self.fire_ticks = self.fire_ticks.saturating_sub(1);
+    }
+
+    #[must_use]
+    pub fn fire_ticks(&self) -> u32 {
+        self.fire_ticks
     }
 
     #[must_use]

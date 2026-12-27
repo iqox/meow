@@ -1208,3 +1208,26 @@ fn items_of_a_protected_chunk_stay_out_of_reach() {
     server.press_drop(1, 0, &item("stone", 1), 1);
     assert_eq!((server.items().len(), server.held(1, 0)), (0, 1));
 }
+
+#[test]
+fn a_large_stack_falls_in_pieces_that_can_be_saved() {
+    let mut items = hotbar(&vec![item("stone", 64); INVENTORY_SLOTS]);
+    items.cursor = Some(item("diamond", 200));
+    let mut server = Server::with_player(flat(&[]), items);
+    server.handle(
+        1,
+        GamePacket::ContainerClose(ContainerClose {
+            window: 0,
+            container_type: 0,
+            server_side: false,
+        }),
+    );
+    server.save();
+    let mut restarted = Server::new(flat(&[]));
+    restarted.disk = std::mem::take(&mut server.disk);
+    restarted.spawn_at(1, InventoryItems::default(), [40.5, FLOOR, 0.5], [0.0; 3]);
+    let dropped = restarted.items();
+    let mut counts: Vec<u16> = dropped.iter().map(|item| item.stack().count).collect();
+    counts.sort_unstable();
+    assert_eq!(counts, [8, 64, 64, 64]);
+}

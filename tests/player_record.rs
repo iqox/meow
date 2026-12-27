@@ -6,9 +6,9 @@ use xo_binary::{Reader, Writer};
 use xo_config::WorldName;
 use xo_nbt::{NbtEncoding, NbtTag};
 use xo_player::{
-    ARMOUR_SLOTS, AccountKey, ActiveEffect, Effect, Experience, Home, Hunger, INVENTORY_SLOTS,
-    InventoryItems, PlaySession, PlaySettings, PlayerInventory, PlayerProfile, PlayerRecord,
-    RecordError,
+    ARMOUR_SLOTS, AccountKey, ActiveEffect, Effect, Experience, FULL_AIR, Home, Hunger,
+    INVENTORY_SLOTS, InventoryItems, MAX_FIRE_TICKS, PlaySession, PlaySettings, PlayerInventory,
+    PlayerProfile, PlayerRecord, RecordError,
 };
 use xo_protocol::{GameMode, ItemStack, Skin, SpawnCatalog};
 
@@ -46,6 +46,8 @@ fn record() -> PlayerRecord {
         absorption: None,
         hunger: None,
         experience: None,
+        fire_ticks: 0,
+        air: None,
         effects: Vec::new(),
         home: WorldName::parse("arena").ok().map(|world| Home {
             world,
@@ -177,7 +179,7 @@ fn damaged_players_are_refused() {
             })
         );
     }
-    for count in [-1, 0, 256, 65_552] {
+    for count in [-1, 0, 65_536, 65_552] {
         assert_eq!(
             with(&["Inventory", "1", "Count"], NbtTag::Int(count)),
             Err(RecordError::InvalidCount {
@@ -274,19 +276,14 @@ fn accepted(loaded: Result<PlayerRecord, RecordError>) -> PlayerRecord {
 
 #[test]
 fn an_item_that_cannot_be_used_is_set_aside_and_kept() {
-    let unusable = [
-        (["Inventory", "0", "Name"].as_slice(), text("xo:unknown")),
-        (&["Inventory", "0", "Count"], NbtTag::Int(65)),
-    ];
-    for (path, value) in unusable {
-        let loaded = accepted(with(path, value.clone()));
-        assert_eq!(loaded.items.slots[0], None);
-        assert_eq!(loaded.items.slots[1..], record().items.slots[1..]);
-        assert_eq!(loaded.items.armour, record().items.armour);
-        assert_eq!(loaded.set_aside.len(), 1);
-        assert_eq!(loaded.set_aside[0].get(path[2]), Some(&value));
-        assert_eq!(accepted(load(&save(&loaded))), loaded);
-    }
+    let value = text("xo:unknown");
+    let loaded = accepted(with(&["Inventory", "0", "Name"], value.clone()));
+    assert_eq!(loaded.items.slots[0], None);
+    assert_eq!(loaded.items.slots[1..], record().items.slots[1..]);
+    assert_eq!(loaded.items.armour, record().items.armour);
+    assert_eq!(loaded.set_aside.len(), 1);
+    assert_eq!(loaded.set_aside[0].get("Name"), Some(&value));
+    assert_eq!(accepted(load(&save(&loaded))), loaded);
 }
 
 #[test]
@@ -469,4 +466,95 @@ fn impossible_hunger_and_experience_are_refused() {
     assert_eq!(experience(1, 1.5), wrong("Progress"));
     let empty = with(&["Hunger"], NbtTag::Int(1)).map(|_| true);
     assert_eq!(empty, wrong("Food"));
+}
+
+#[test]
+fn fire_and_air_survive_the_disk_and_old_players_have_defaults() {
+    for (fire_ticks, air) in [
+        (140, Some(75)),
+        (1, Some(0)),
+        (MAX_FIRE_TICKS, Some(FULL_AIR)),
+    ] {
+        let mut kept = record();
+        kept.fire_ticks = fire_ticks;
+        kept.air = air;
+        assert_eq!(load(&save(&kept)), Ok(kept.clone()));
+
+        let settings = PlaySettings {
+            runtime_id: 1,
+            game_mode: GameMode::Survival,
+            position: kept.position,
+            chunk_radius: 4,
+            max_chunk_radius: 4,
+        };
+        let session = PlaySession::with_record(settings, &CATALOG, kept.clone());
+        assert_eq!(session.fire_ticks(), fire_ticks);
+        assert_eq!(session.air(), air.unwrap_or(FULL_AIR));
+        assert!(session.pose().burning);
+        let saved = session.record();
+        assert_eq!(saved.fire_ticks, fire_ticks);
+        assert_eq!(saved.air, air.filter(|air| *air < FULL_AIR));
+    }
+
+    let old = accepted(load(&save(&record())));
+    assert_eq!((old.fire_ticks, old.air), (0, None));
+    let session = PlaySession::with_record(
+        PlaySettings {
+            runtime_id: 1,
+            game_mode: GameMode::Survival,
+            position: old.position,
+            chunk_radius: 4,
+            max_chunk_radius: 4,
+        },
+        &CATALOG,
+        old,
+    );
+    assert_eq!(session.fire_ticks(), 0);
+    assert_eq!(session.air(), FULL_AIR);
+    assert!(!session.pose().burning);
+}
+
+#[test]
+fn impossible_fire_and_air_are_refused() {
+    assert_eq!(
+        with(&["Fire"], NbtTag::Int(-1)).map(|record| record.fire_ticks),
+        Err(RecordError::InvalidField("Fire"))
+    );
+    assert_eq!(
+        with(
+            &["Fire"],
+            NbtTag::Int(i32::try_from(MAX_FIRE_TICKS + 1).unwrap())
+        )
+        .map(|record| record.fire_ticks),
+        Err(RecordError::InvalidField("Fire"))
+    );
+    assert_eq!(
+        with(&["Fire"], NbtTag::Short(10)).map(|record| record.fire_ticks),
+        Err(RecordError::InvalidField("Fire"))
+    );
+    assert_eq!(
+        with(&["Air"], NbtTag::Short(-1)).map(|record| record.air),
+        Err(RecordError::InvalidField("Air"))
+    );
+    assert_eq!(
+        with(
+            &["Air"],
+            NbtTag::Short(i16::try_from(FULL_AIR + 1).unwrap())
+        )
+        .map(|record| record.air),
+        Err(RecordError::InvalidField("Air"))
+    );
+    assert_eq!(
+        with(&["Air"], NbtTag::Int(10)).map(|record| record.air),
+        Err(RecordError::InvalidField("Air"))
+    );
+}
+
+#[test]
+fn a_stack_larger_than_usual_comes_back_whole() {
+    for count in [65, 200, 1_000, u16::MAX] {
+        let mut kept = PlayerRecord::default();
+        kept.items.slots[0] = Some(stack("stone", count));
+        assert_eq!(load(&save(&kept)), Ok(kept));
+    }
 }
