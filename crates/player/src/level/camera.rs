@@ -103,9 +103,8 @@ impl PlayerControl<'_> {
     }
 
     #[must_use]
-    pub fn is_in_scene(&self) -> bool {
-        let member = self.level.members.get(&self.id);
-        member.is_some_and(|member| member.camera.is_playing())
+    pub fn scene(&self) -> Option<u64> {
+        self.level.members.get(&self.id)?.camera.scene()
     }
 
     pub fn release_camera(&mut self) -> &mut Self {

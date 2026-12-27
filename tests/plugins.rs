@@ -6739,6 +6739,21 @@ fn scenes_play_glide_travel_follow_watch_isolate_and_release_on_reload() {
         GamePacket::CameraInstruction(ins) if ins.set.is_some()
     )));
 
+    let is_released = |server: &mut TestServer, id| {
+        server.packets(id).iter().any(|packet| {
+            matches!(
+                packet,
+                GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
+            )
+        })
+    };
+    let both = reloaded.join("Both");
+    reloaded.run(both, "/play-stay false");
+    reloaded.run(both, "/b-stay");
+    reloaded.run(both, "/free-cam");
+    reloaded.tick();
+    assert!(!is_released(&mut reloaded, both));
+
     change_scene_folder(vec![plugin("scenes_b", scenes_b())]);
     assert!(reloaded.reload_options().is_ok());
     reloaded.tick();
@@ -6751,6 +6766,9 @@ fn scenes_play_glide_travel_follow_watch_isolate_and_release_on_reload() {
         packet,
         GamePacket::CameraInstruction(ins) if ins.clear == Some(true)
     )));
+    assert!(!is_released(&mut reloaded, both));
+    reloaded.run(both, "/b-free");
+    assert!(is_released(&mut reloaded, both));
     assert!(reloaded.run(ben, "/b-free").is_empty());
     assert!(reloaded.packets(ben).iter().any(|packet| matches!(
         packet,

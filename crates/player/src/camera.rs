@@ -342,6 +342,7 @@ struct Playing {
 #[derive(Debug, Default)]
 pub(crate) struct Camera {
     playing: Option<Playing>,
+    scenes_played: u64,
     sent: Option<CameraView>,
     is_away: bool,
     is_zoomed: bool,
@@ -359,6 +360,14 @@ impl Camera {
         self.playing.is_some()
     }
 
+    pub(crate) const fn scene(&self) -> Option<u64> {
+        if self.is_playing() {
+            Some(self.scenes_played)
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn watched(&self) -> Option<PlayerId> {
         match self.playing.as_ref()?.showing {
             Showing::Watching(id) => Some(id),
@@ -374,6 +383,7 @@ impl Camera {
     }
 
     pub(crate) fn play(&mut self, scene: Scene, now: u64) {
+        self.scenes_played += 1;
         self.playing = Some(Playing {
             steps: scene.steps,
             ends: Some(now),

@@ -298,9 +298,9 @@ fn watching_through_a_player_hides_it_and_shows_it_again() {
     );
     act(&mut server, move |level| {
         if let Some(mut player) = level.player(ana) {
-            assert!(player.is_in_scene());
+            assert!(player.scene().is_some());
             player.release_camera();
-            assert!(!player.is_in_scene());
+            assert!(player.scene().is_none());
         }
     });
     server.ticks(3);

@@ -24,7 +24,7 @@ pub(crate) struct Traces {
     pub(crate) hidden_hud: BTreeSet<PlayerId>,
     pub(crate) hidden_players: BTreeSet<(PlayerId, PlayerId)>,
     pub(crate) kept_zones: Vec<Zone>,
-    pub(crate) scenes: BTreeSet<PlayerId>,
+    pub(crate) scenes: BTreeMap<PlayerId, u64>,
     pub(crate) locked_input: BTreeSet<PlayerId>,
     pub(crate) recordings: BTreeMap<u64, RecordingId>,
     pub(crate) replays: BTreeMap<u64, Arc<Replay>>,
@@ -99,8 +99,10 @@ impl Traces {
         for zone in traces.kept_zones {
             level.release(zone);
         }
-        for id in traces.scenes {
-            if let Some(mut player) = level.player(id) {
+        for (id, number) in traces.scenes {
+            if let Some(mut player) = level.player(id)
+                && player.scene() == Some(number)
+            {
                 player.release_camera();
             }
         }
@@ -156,11 +158,11 @@ impl Traces {
             &mut self.list_names,
             &mut self.texts_below,
             &mut self.hidden_hud,
-            &mut self.scenes,
             &mut self.locked_input,
         ] {
             players.remove(&player);
         }
+        self.scenes.remove(&player);
         self.hidden_players
             .retain(|&(viewer, target)| viewer != player && target != player);
     }

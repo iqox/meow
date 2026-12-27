@@ -335,7 +335,7 @@ impl RunningPlugin {
     }
 
     pub(crate) fn camera_returned(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
-        let owned = self.ledger.traces.scenes.remove(&player);
+        let owned = self.ledger.traces.scenes.remove(&player).is_some();
         if owned && self.hears("scene_ended") {
             self.tell(level, "scene_ended", Event::SceneEnded { player });
         }

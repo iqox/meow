@@ -23,15 +23,18 @@ pub(crate) fn play_scene(
     };
     if let Some(mut player) = level.player(id)
         && player.play_scene(scene)
+        && let Some(number) = player.scene()
     {
-        ledger.traces.scenes.insert(id);
+        ledger.traces.scenes.insert(id, number);
     }
 }
 
 pub(crate) fn release_camera(level: &mut Control<'_, Shelf>, ledger: &mut Ledger, id: PlayerId) {
-    if ledger.traces.scenes.remove(&id)
-        && let Some(mut player) = level.player(id)
+    if let Some(mut player) = level.player(id)
+        && let Some(number) = player.scene()
+        && ledger.traces.scenes.get(&id) == Some(&number)
     {
+        ledger.traces.scenes.remove(&id);
         player.release_camera();
     }
 }
