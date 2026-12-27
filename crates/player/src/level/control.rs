@@ -291,7 +291,7 @@ impl<M: Module> Control<'_, M> {
         then: impl FnOnce(&mut M, &mut Control<'_, M>) + Send + 'static,
     ) -> Result<(), EditError> {
         self.level.keep(zone)?;
-        self.timers.wait_for(zone, Box::new(then));
+        self.timers.wait_for(zone, Box::new(then), true);
         Ok(())
     }
 
@@ -300,10 +300,13 @@ impl<M: Module> Control<'_, M> {
         zone: Zone,
         work: impl FnOnce(&mut M, &mut Control<'_, M>) + Send + 'static,
     ) -> Result<(), EditError> {
-        self.keep_loaded(zone, move |module, level| {
+        self.level.keep(zone)?;
+        let work = move |module: &mut M, level: &mut Control<'_, M>| {
             work(module, level);
             level.level.release(zone);
-        })
+        };
+        self.timers.wait_for(zone, Box::new(work), false);
+        Ok(())
     }
 
     pub fn release(&mut self, zone: Zone) {

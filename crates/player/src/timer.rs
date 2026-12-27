@@ -46,9 +46,15 @@ pub(crate) enum Work<M: Module> {
     Repeated(u64, Repeated<M>),
 }
 
+struct Waiting<M: Module> {
+    zone: Zone,
+    work: Once<M>,
+    can_be_released: bool,
+}
+
 pub(crate) struct Timers<M: Module> {
     due: BTreeMap<(u64, TimerId), Work<M>>,
-    waiting: Vec<(Zone, Once<M>)>,
+    waiting: Vec<Waiting<M>>,
     last_id: u64,
     running: Option<TimerId>,
 }
@@ -99,12 +105,17 @@ impl<M: Module> Timers<M> {
         }
     }
 
-    pub(crate) fn wait_for(&mut self, zone: Zone, work: Once<M>) {
-        self.waiting.push((zone, work));
+    pub(crate) fn wait_for(&mut self, zone: Zone, work: Once<M>, can_be_released: bool) {
+        self.waiting.push(Waiting {
+            zone,
+            work,
+            can_be_released,
+        });
     }
 
     pub(crate) fn stop_waiting(&mut self, zone: Zone) {
-        let waited = self.waiting.iter().position(|(waited, _)| *waited == zone);
+        let is_released = |waiting: &Waiting<M>| waiting.can_be_released && waiting.zone == zone;
+        let waited = self.waiting.iter().position(is_released);
         if let Some(waited) = waited {
             drop(self.waiting.remove(waited));
         }
@@ -117,7 +128,7 @@ impl<M: Module> Timers<M> {
     pub(crate) fn take_loaded(&mut self, world: &World) -> Option<Once<M>> {
         let is_loaded = |zone: Zone| zone.columns().all(|column| world.is_loaded(column));
         let mut waiting = self.waiting.iter();
-        let loaded = waiting.position(|(zone, _)| is_loaded(*zone))?;
-        Some(self.waiting.remove(loaded).1)
+        let loaded = waiting.position(|waiting| is_loaded(waiting.zone))?;
+        Some(self.waiting.remove(loaded).work)
     }
 }

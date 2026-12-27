@@ -230,3 +230,18 @@ fn a_zone_kept_twice_and_released_once_is_answered_once() {
     server.ticks(5);
     assert_eq!(take(&log), ["loaded"]);
 }
+
+#[test]
+fn releasing_a_zone_does_not_cancel_the_work_that_waits_for_it() {
+    let (mut server, ana, log) = clock(|_, level, _| {
+        let zone = Zone::between([0, GROUND, 0], [1, GROUND, 1]);
+        let work = level.once_loaded(zone, |clock: &mut Clock, _| clock.note("built"));
+        let kept = level.keep_loaded(zone, |clock: &mut Clock, _| clock.note("kept"));
+        assert_eq!([work, kept], [Ok(()), Ok(())]);
+        level.release(zone);
+    });
+    server.ticks(20);
+    server.say(ana, "go");
+    server.ticks(5);
+    assert_eq!(take(&log), ["built"]);
+}
