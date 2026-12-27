@@ -4849,6 +4849,11 @@ fn other_trap(player: Player, other: Player) {
     player.hide_hud(&[HudElement::HotBar]);
     player.hide_from(other);
 }
+
+#[command("Slows the player")]
+fn other_slow(player: Player) {
+    player.set_walk_speed(0.0625);
+}
 "#;
 
 fn player_controls_plugin() -> &'static [u8] {
@@ -5242,6 +5247,9 @@ fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
     assert!(server.player(cleo).unwrap().is_frozen());
     assert!(!server.level().sees(ben, ana));
     assert!(!server.level().sees(dan, cleo));
+    let speed = |server: &TestServer, id| server.player(id).unwrap().walk_speed().to_bits();
+    assert_eq!(speed(&server, ana), 0.0_f32.to_bits());
+    assert!(server.run(ana, "/other-slow").is_empty());
 
     server.packets(ana);
     server.packets(ben);
@@ -5252,6 +5260,7 @@ fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
     server.tick();
 
     assert!(!server.player(ana).unwrap().is_frozen());
+    assert_eq!(speed(&server, ana), 0.0625_f32.to_bits());
     assert!(server.player(ana).unwrap().boss_bar().is_none());
     assert!(server.level().sees(ben, ana));
     assert!(server.packets(ana).iter().any(|packet| matches!(
@@ -5273,6 +5282,7 @@ fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
     assert!(server.reload_options().is_ok());
     server.tick();
     assert!(!server.player(cleo).unwrap().is_frozen());
+    assert_eq!(speed(&server, ana), 0.1_f32.to_bits());
     assert!(server.level().sees(dan, cleo));
     assert!(server.packets(cleo).iter().any(|packet| matches!(
         packet,

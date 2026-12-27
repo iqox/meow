@@ -13,7 +13,7 @@ pub(crate) struct Traces {
     pub(crate) bots: BTreeSet<PlayerId>,
     pub(crate) displays: BTreeSet<u64>,
     pub(crate) frozen: BTreeSet<PlayerId>,
-    pub(crate) slowed: BTreeSet<PlayerId>,
+    pub(crate) walk_speeds: BTreeMap<PlayerId, f32>,
     pub(crate) boss_bars: BTreeMap<PlayerId, BossBar>,
     pub(crate) sidebars: BTreeMap<PlayerId, Sidebar>,
     pub(crate) name_tags: BTreeMap<PlayerId, String>,
@@ -49,8 +49,11 @@ impl Traces {
                 player.unfreeze();
             }
         }
-        for id in traces.slowed {
-            if let Some(mut player) = level.player(id) {
+        for (id, speed) in traces.walk_speeds {
+            if let Some(mut player) = level.player(id)
+                && let Some(present) = player.session().map(PlaySession::walk_speed)
+                && present.to_bits() == speed.to_bits()
+            {
                 player.set_walk_speed(BASE_WALK_SPEED);
             }
         }
@@ -143,7 +146,7 @@ impl Traces {
         self.bots.append(&mut other.bots);
         self.displays.append(&mut other.displays);
         self.frozen.append(&mut other.frozen);
-        self.slowed.append(&mut other.slowed);
+        self.walk_speeds.append(&mut other.walk_speeds);
         self.boss_bars.append(&mut other.boss_bars);
         self.sidebars.append(&mut other.sidebars);
         self.name_tags.append(&mut other.name_tags);
@@ -169,12 +172,12 @@ impl Traces {
         for players in [
             &mut self.bots,
             &mut self.frozen,
-            &mut self.slowed,
             &mut self.hidden_hud,
             &mut self.locked_input,
         ] {
             players.remove(&player);
         }
+        self.walk_speeds.remove(&player);
         self.boss_bars.remove(&player);
         self.sidebars.remove(&player);
         self.name_tags.remove(&player);

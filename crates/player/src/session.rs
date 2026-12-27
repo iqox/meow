@@ -1517,6 +1517,11 @@ impl PlaySession {
         out.push(GamePacket::UpdateAbilities(self.abilities()));
     }
 
+    #[must_use]
+    pub const fn walk_speed(&self) -> f32 {
+        self.walk_speed
+    }
+
     pub(crate) fn set_walk_speed(&mut self, speed: f32, out: &mut Vec<GamePacket>) {
         if speed.is_finite() {
             self.walk_speed = speed.max(0.0);

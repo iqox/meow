@@ -138,7 +138,7 @@ pub(crate) fn obey(
                 && let Some(mut player) = level.player(id)
             {
                 player.set_walk_speed(speed);
-                ledger.traces.slowed.insert(id);
+                ledger.traces.walk_speeds.insert(id, speed);
             }
         }
         Order::SetFlySpeed(id, speed) => {
