@@ -84,9 +84,9 @@ that you need.
 | `place_block` | `player: Player`, `block: Block` | yes |
 | `click_block` | `player: Player`, `block: Block` | yes |
 | `drop_item` | `player: Player`, `item: String` | yes |
-| `hurt` | `player: Player`, `attacker: Option<Player>`, `amount: f32` | yes |
+| `hurt` | `player: Player`, `attacker: Option<Player>`, `amount: f32`, `cause: String` | yes |
 | `moved` | `player: Player`, `position: Position` | no |
-| `death` | `player: Player`, `killer: Option<Player>` | no |
+| `death` | `player: Player`, `killer: Option<Player>`, `cause: String` | no |
 | `respawn` | `player: Player` | no |
 | `use_item` | `player: Player`, `item: String` | no |
 | `release_item` | `player: Player`, `item: String`, `ticks: u32` | no |
@@ -95,7 +95,7 @@ that you need.
 | `projectile_hit` | `projectile: String`, `thrower: Option<Player>`, `player: Option<Player>`, `block: Option<Block>`, `position: Position`, `velocity: [f32; 3]` | no |
 | `tick` | | no |
 | `swing` | `player: Player` | no |
-| `was_hurt` | `player: Player`, `attacker: Option<Player>`, `amount: f32` | no |
+| `was_hurt` | `player: Player`, `attacker: Option<Player>`, `amount: f32`, `cause: String` | no |
 | `dying` | `player: Player`, `killer: Option<Player>` | yes |
 | `jump` | `player: Player` | no |
 | `land` | `player: Player`, `blocks: f32` | no |
@@ -111,16 +111,21 @@ that you need.
 | `copy_failed` | `world: String`, `reason: String` | no |
 | `scene_ended` | `player: Player` | no |
 | `wrote_sign` | `player: Player`, `block: Block` | no |
+| `touched` | `player: Player`, `display: Shown`, `is_hit: bool` | no |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
 when they let go of a bow (`ticks` says how long it was held) and `consume` when
 they finish eating or drinking. `tick` runs once in each tick of the world for
 plugins that write it. `was_hurt` runs after the damage is done, while `hurt` is
-asked before. `land` reports falls over half a block, `broke_block` and
+asked before; `hurt`, `was_hurt` and `death` pass the damage `cause` in
+snake_case (`"attack"`, `"projectile"`, `"explosion"`, `"fire"`, `"fall"`,
+`"void"`, `"cactus"`, `"drowning"`, `"suffocation"`, `"poison"`, `"wither"`,
+or `"other"`). `land` reports falls over half a block, `broke_block` and
 `placed_block` run after the block changed, `craft` runs once for each
-crafted result, `wrote_sign` runs after a player writes on a sign, and
-`scene_ended` runs when a player's camera returns at the end of a scene.
+crafted result, `wrote_sign` runs after a player writes on a sign,
+`scene_ended` runs when a player's camera returns at the end of a scene, and
+`touched` runs when a player clicks or hits a display shown by that plugin.
 
 An event that can answer returns an `Answer`: `allow()` or `deny("the reason")`.
 `allow_if(is_right)` allows or refuses without a text. In `pick_up_item`, a
@@ -131,8 +136,8 @@ In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item` and `move_items`,
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,
 and `open_copy`, `Recording::start`, `recording.stop`, `replay.play`,
-`playback.tick`, `Bot::spawn` and `Display::show` give `None`, while
-`is_copy()` still answers normally.
+`playback.tick`, `Bot::spawn`, `Display::show`, `player.aims_at` and
+`Building::copy` give `None`, while `is_copy()` still answers normally.
 
 `click_block` runs once for each click on any block. `deny` stops everything that
 the click would do: open the block, use it, or place what is in the hand.
@@ -219,7 +224,9 @@ operator)]` keeps the command for operators.
 - `player.keep_state()` saves a player's items, position, health and mode before
   a match, and `player.restore_state()` puts them back.
 - `Item::new("diamond_shovel").count(1).named("Snow breaker").unbreakable().enchant("efficiency", 5)`
-  builds an item. `player.give("apple")` accepts either an `Item` or a plain name.
+  builds an item, and `Item::new("leather_helmet").dyed([40, 90, 220])` dyes a
+  leather piece for a team game. `player.give("apple")` accepts either an `Item`
+  or a plain name.
 - `player.set_item(slot, item)` puts an item in a slot (or clears it with
   `None`), `player.hold(slot)` chooses the hotbar slot, `player.clear_items()`
   empties the inventory, and `player.held_item()` returns `Option<Item>` with
@@ -250,16 +257,23 @@ operator)]` keeps the command for operators.
   `player.transfer("example.com", 19132)` sends the player to another server,
   and `player.kick("reason")` disconnects them.
 - `player.set_name_tag("text")` / `player.clear_name_tag()`,
+  `player.set_text_below_name("10 wins")` sets text under the name tag,
   `player.set_list_name("text")` / `player.clear_list_name()`, and
   `player.hide_from(other)` / `player.show_to(other)` change how the player is
   seen.
+- `player.point_compass(position)` points the compass toward a flag or base,
+  and `player.lock_input(&[InputLock::Jumping])` / `player.unlock_input()` lock
+  or unlock movement keys during a cutscene or countdown.
 - `player.throw(Projectile::arrow(), 1.5)` throws a `Projectile` (up to 64 per
   tick), `player.set_score(5)` sets the score, `player.look_direction()` returns
-  `Option<[f32; 3]>`, and `player.rotation()` returns pitch and yaw as
-  `Option<[f32; 2]>`.
-- Players that a plugin froze, slowed down, hid, or left with a boss bar or a
-  hidden HUD go back to normal when that plugin stops, restarts, or is removed on
-  reload.
+  `Option<[f32; 3]>`, `player.rotation()` returns pitch and yaw as
+  `Option<[f32; 2]>`, `player.aims_at(50.0)` returns `Option<Aim>` (with
+  `player: Option<Player>`, `block: Option<Block>`, and `distance: f32`) for a
+  laser-tag or sniper check, and `player.is_operator()` tells whether the
+  player is an operator.
+- Players that a plugin froze, slowed down, hid, locked input on, or left with a
+  boss bar or a hidden HUD go back to normal when that plugin stops, restarts,
+  or is removed on reload.
 
 ## Blocks, positions and worlds
 
@@ -287,34 +301,56 @@ operator)]` keeps the command for operators.
   `Explosion::new(power).at(position).by(player).without_blocks().without_damage().explode()`
   gives more control over an explosion using the same limits.
 - `set_weather(Weather::Rain)` changes the weather (`Clear`, `Rain`, or
-  `Thunder`), `set_time(ticks)` sets the world time, `time()` reads it, and
-  `show_particle("minecraft:heart_particle", position)` shows a particle (up to
-  256 per tick).
+  `Thunder`), `set_time(ticks)` sets the world time, `time()` reads it,
+  `show_lightning(position)` strikes a decorative bolt when a boss spawns,
+  `show_particle("minecraft:heart_particle", position)` shows a particle, and
+  `show_dust([255, 80, 40], position)` draws coloured dust for team trails (256
+  total particles and dust per tick).
+- `drop_item(position, Item::new("gold_ingot").count(3))` drops items at a
+  prize spawner, and `clear_dropped_items(from, to)` sweeps dropped items inside
+  an arena box (same bounds and volume limits as `fill`).
+- `Firework::new().flying_for(30).burst(Burst::new(BurstShape::Star, &[Dye::Red]).with_trail()).launch(position)`
+  launches a celebratory firework (up to 16 per tick, 7 bursts per rocket, and 8
+  colours per burst).
 - `set_combat(Combat::new().fall_damage(false).instant_respawn(true).keep_items(true))`
   sets combat rules, `show_health_below_names("text")` shows health below names,
   and `show_scores_in_list("Duels won")` shows scores in the player list.
 - `is_main_world()` returns `true` in the main world and `false` in other worlds.
 - `Position` can be built from both `[f32; 3]` and `[i32; 3]`, so
-  `player.teleport([4, 64, 4])` works directly.
+  `player.teleport([4, 64, 4])` works directly, and
+  `player.teleport_facing(position, 0.0, 90.0)` also sets where they look.
 - Unknown item, block, enchantment, effect, projectile or sound names do nothing
   and are written once in the server log with the name of the plugin.
 
 ## Displays
 
-`Display::text("Hello")`, `Display::item("diamond")` and
-`Display::block("stone")` show floating text, items and blocks in the world,
-with `.at(position)`, `.scale(2.0)` and `.only_for(player)`:
+`Display::text("Hello")`, `Display::item("diamond")`,
+`Display::block("stone")` and `Display::character(player)` (using the skin of a
+player in the world) show floating text, items, blocks and NPCs in the world,
+with `.at(position)`, `.scale(2.0)`, `.labelled("Shop")`, `.watching(8.0)` and
+`.only_for(player)`:
 
 ```rust
-if let Some(shown) = Display::text("Welcome!").at([0.5, 66.0, 0.5]).show() {
-    shown.set_text("Play!");
-    shown.move_to([0.5, 67.0, 0.5]);
-    shown.remove();
+if let Some(shop) = Display::character(player)
+    .labelled("Shop")
+    .watching(8.0)
+    .at([0.5, 64.0, 4.5])
+    .show()
+{
+    shop.set_text("Open!");
+    shop.move_to([0.5, 64.0, 5.5]);
+}
+
+#[event]
+fn touched(player: Player, display: Shown, is_hit: bool) {
+    player.message(if is_hit { "Ouch!" } else { "Welcome to the shop" });
 }
 ```
 
 - `show()` returns `Option<Shown>` (or `None` over the limit of 256 per plugin,
-  with invalid values, or in events that can answer).
+  when the skin player is missing, with invalid values, or in events that can
+  answer).
+- `touched` only fires for the plugin that showed that display.
 - A plugin can only change and remove displays that it made, and they leave when
   the plugin stops, restarts, or is removed on reload.
 
@@ -532,7 +568,8 @@ fn win(player: Player) {
 with `View::at(position).looking_at(target)` or `.turned(pitch, yaw)`, then
 chain `.cut(view)`, `.glide(view, ticks)`, `.travel(views, ticks)`,
 `.follow(player, [x, y, z])`, `.watch(player)`, `.wait(ticks)`, `.fade(fade)`,
-`.stay()`, and `.unlocked()`. `player.play_scene(scene)` starts it (at most 256
+`.zoom(degrees, ticks)`, `.shake(kind, strength, ticks)`, `.stay()`, and
+`.unlocked()`. `player.play_scene(scene)` starts it (at most 256
 steps and 64 views in one `travel`), `player.release_camera()` stops it early,
 and `scene_ended(player)` runs when the scene finishes or the player or target
 dies or leaves. If the plugin stops or restarts, it gives back every camera it
@@ -547,7 +584,9 @@ fn tour(player: Player) {
     let scene = Scene::new()
         .fade(Fade::black().times(10, 10, 10))
         .cut(View::at([20.5, 80.0, 20.5]).looking_at(centre))
+        .zoom(35.0, 20)
         .glide(View::at([-20.5, 76.0, 20.5]).looking_at(centre), seconds(3))
+        .shake(ShakeKind::Positional, 0.3, 10)
         .wait(seconds(1));
     player.play_scene(scene);
 }
@@ -555,6 +594,22 @@ fn tour(player: Player) {
 #[event]
 fn scene_ended(player: Player) {
     player.message("Welcome to the arena!");
+}
+```
+
+## Buildings
+
+`Building::copy(from, to)` captures loaded blocks in a box as a `Copy` handle
+(`Option<Building>`, at most 8 per plugin, same zone limits as `fill`),
+`.turned(quarters)` and `.mirrored()` (east-west) choose how it is placed
+without making extra copies on the server, `.paste(position)` pastes it
+(copying and pasting count toward the 262,144 filled blocks per tick, and a
+large one appears over several ticks), and `.forget()` drops it.
+
+```rust
+if let Some(gate) = Building::copy([0, 64, 0], [4, 68, 4]) {
+    gate.turned(1).mirrored().paste([20, 64, 20]);
+    gate.forget();
 }
 ```
 

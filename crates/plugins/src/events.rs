@@ -1,7 +1,7 @@
 use xo_contract::{BlockAt, Event, MAX_BLOCK_POSITIONS, Verdict};
 use xo_player::{
-    BlockBreak, BlockPlacement, ChatLine, Control, Craftwork, Damage, Death, Decision, Impact,
-    ItemStack, Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain,
+    BlockBreak, BlockPlacement, Cause, ChatLine, Control, Craftwork, Damage, Death, Decision,
+    Impact, ItemStack, Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain, Touch,
 };
 
 use crate::blocks;
@@ -67,6 +67,7 @@ impl RunningPlugin {
     pub(crate) fn died(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, death: &Death) {
         if self.hears("death") {
             let killer = death.killer;
+            self.ledger.cause = cause_name(death.cause);
             self.tell(level, "death", Event::Death { player, killer });
         }
     }
@@ -94,6 +95,7 @@ impl RunningPlugin {
                 .cause
                 .attacker()
                 .filter(|attacker| *attacker != player);
+            self.ledger.cause = cause_name(damage.cause);
             self.tell(
                 level,
                 "was_hurt",
@@ -159,6 +161,26 @@ impl RunningPlugin {
     ) {
         if self.hears("click_player") {
             self.tell(level, "click_player", Event::ClickPlayer { player, other });
+        }
+    }
+
+    pub(crate) fn touched(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        display: u64,
+        touch: Touch,
+    ) {
+        if self.ledger.traces.displays.contains(&display) && self.hears("touched") {
+            self.tell(
+                level,
+                "touched",
+                Event::Touched {
+                    player,
+                    display,
+                    is_hit: touch == Touch::Hit,
+                },
+            );
         }
     }
 
@@ -450,6 +472,7 @@ impl RunningPlugin {
         if !self.hears("hurt") {
             return Decision::Allow;
         }
+        self.ledger.cause = cause_name(damage.cause);
         let event = Event::Hurt {
             player: victim.id,
             attacker: attacker.map(|attacker| attacker.id),
@@ -539,6 +562,19 @@ fn capped_positions(clicked: [i32; 3], raw: &[[i32; 3]]) -> Vec<[i32; 3]> {
         }
     }
     positions
+}
+
+fn cause_name(cause: Cause) -> &'static str {
+    match cause {
+        Cause::Attack(_) => "attack",
+        Cause::Projectile(_) => "projectile",
+        Cause::Explosion(_) => "explosion",
+        Cause::Fire => "fire",
+        Cause::Fall => "fall",
+        Cause::Void => "void",
+        Cause::Other("") => "other",
+        Cause::Other(name) => name,
+    }
 }
 
 #[allow(clippy::cast_possible_truncation)]

@@ -6,13 +6,22 @@ use crate::chest_menu::{self, ChestMenu};
 use crate::combat::{Armour, Effect, Projectile};
 use crate::item::{Item, SlotItem};
 use crate::menu::{self, Menu};
-use crate::screen::{BossBar, Fade, HudElement, MAX_HUD_ELEMENTS, ShakeKind};
+use crate::screen::{
+    BossBar, Fade, HudElement, InputLock, MAX_HUD_ELEMENTS, MAX_INPUT_LOCKS, ShakeKind,
+};
 use crate::show::{GameMode, MAX_SIDEBAR_LINES, Title};
 use crate::wire::{ask, order};
-use crate::world::Position;
+use crate::world::{Block, Position};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Player(pub(crate) PlayerNumber);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aim {
+    pub player: Option<Player>,
+    pub block: Option<Block>,
+    pub distance: f32,
+}
 
 #[must_use]
 pub fn players() -> Vec<Player> {
@@ -99,6 +108,11 @@ impl Player {
     pub fn teleport(self, place: impl Into<Position>) {
         let Position { x, y, z } = place.into();
         order(Order::Teleport(self.0, [x, y, z]));
+    }
+
+    pub fn teleport_facing(self, position: impl Into<Position>, pitch: f32, yaw: f32) {
+        let Position { x, y, z } = position.into();
+        order(Order::TeleportFacing(self.0, [x, y, z], [pitch, yaw]));
     }
 
     pub fn give(self, item: impl Into<Item>) {
@@ -424,5 +438,40 @@ impl Player {
 
     pub fn release_camera(self) {
         order(Order::ReleaseCamera(self.0));
+    }
+
+    pub fn point_compass(self, position: impl Into<Position>) {
+        let Position { x, y, z } = position.into();
+        order(Order::PointCompass(self.0, [x, y, z]));
+    }
+
+    pub fn lock_input(self, locks: &[InputLock]) {
+        let locks = locks.iter().copied().take(MAX_INPUT_LOCKS + 1).collect();
+        order(Order::LockInput(self.0, locks));
+    }
+
+    pub fn unlock_input(self) {
+        order(Order::UnlockInput(self.0));
+    }
+
+    pub fn set_text_below_name(self, text: impl Into<String>) {
+        order(Order::SetTextBelowName(self.0, text.into()));
+    }
+
+    #[must_use]
+    pub fn aims_at(self, blocks: impl Into<f64>) -> Option<Aim> {
+        match ask(Question::AimsAt(self.0, blocks.into() as f32)) {
+            Reply::Aim(aim) => Some(Aim {
+                player: aim.player.map(Player),
+                block: aim.block.map(Block),
+                distance: aim.distance,
+            }),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_operator(self) -> bool {
+        matches!(ask(Question::IsOperator(self.0)), Reply::Bool(true))
     }
 }

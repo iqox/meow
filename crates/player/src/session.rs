@@ -2329,6 +2329,11 @@ impl PlaySession {
         matches!(self.game_mode, GameMode::Creative | GameMode::Spectator)
     }
 
+    #[must_use]
+    pub const fn is_operator(&self) -> bool {
+        self.is_operator
+    }
+
     pub(crate) fn set_operator(&mut self, is_operator: bool) {
         self.is_operator = is_operator;
     }

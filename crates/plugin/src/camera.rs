@@ -1,7 +1,7 @@
 use xo_contract::{SceneData, SceneStep, ViewAim, ViewData};
 
 use crate::player::Player;
-use crate::screen::Fade;
+use crate::screen::{Fade, ShakeKind};
 use crate::world::Position;
 
 const MAX_TRAVEL_VIEWS: usize = 64;
@@ -107,6 +107,22 @@ impl Scene {
     #[must_use]
     pub fn fade(mut self, fade: Fade) -> Self {
         self.0.steps.push(SceneStep::Fade(fade.wire()));
+        self
+    }
+
+    #[must_use]
+    pub fn zoom(mut self, degrees: impl Into<f64>, ticks: u32) -> Self {
+        self.0
+            .steps
+            .push(SceneStep::Zoom(degrees.into() as f32, ticks));
+        self
+    }
+
+    #[must_use]
+    pub fn shake(mut self, kind: ShakeKind, strength: impl Into<f64>, ticks: u32) -> Self {
+        self.0
+            .steps
+            .push(SceneStep::Shake(kind, strength.into() as f32, ticks));
         self
     }
 

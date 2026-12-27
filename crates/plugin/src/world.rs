@@ -4,7 +4,7 @@ use xo_contract::{AllowChanges, BlockAt, Order, Question, Reply, Verdict};
 
 use crate::combat::Combat;
 use crate::custom::BlockValue;
-use crate::item::SlotItem;
+use crate::item::{Item, SlotItem};
 use crate::wire::{ask, order};
 
 const NAMESPACE: &str = "minecraft:";
@@ -289,4 +289,13 @@ pub fn keep_loaded(from: [i32; 3], to: [i32; 3]) {
 #[must_use]
 pub fn is_loaded(position: [i32; 3]) -> bool {
     matches!(ask(Question::IsLoaded(position)), Reply::Bool(true))
+}
+
+pub fn clear_dropped_items(from: [i32; 3], to: [i32; 3]) {
+    order(Order::ClearDroppedItems(from, to));
+}
+
+pub fn drop_item(position: impl Into<Position>, item: impl Into<Item>) {
+    let Position { x, y, z } = position.into();
+    order(Order::DropItem([x, y, z], item.into().0));
 }

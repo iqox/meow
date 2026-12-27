@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use xo_contract::{ItemData, MAP_ITEM_PREFIX, Mode};
+use xo_contract::{DYE_ITEM_PREFIX, ItemData, MAP_ITEM_PREFIX, Mode};
 use xo_player::{
     Control, EditError, Enchantment, GameMode, ItemStack, MAX_FILLED_BLOCKS, Owner, PlayerId,
     WorldError, enchantment_name, enchantment_named,
@@ -8,6 +8,7 @@ use xo_player::{
 
 use crate::bots::CachedSkin;
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::fireworks::MAX_FIREWORKS;
 use crate::menu::MenuKind;
 use crate::scene::MAX_PARTICLES;
 use crate::shelf::Shelf;
@@ -20,6 +21,8 @@ pub(crate) const MAX_NAME_BYTES: usize = 128;
 pub(crate) const MAX_ENCHANTMENTS: usize = Enchantment::ALL.len();
 pub(crate) const MAX_STACK_COUNT: u16 = 64;
 pub(crate) const FARTHEST_BLOCK: i32 = 30_000_000;
+pub(crate) const MIN_BLOCK_Y: i32 = -64;
+pub(crate) const MAX_BLOCK_Y: i32 = 319;
 const LOWEST_Y: f32 = -64.0;
 const HIGHEST_Y: f32 = 4_096.0;
 const MAX_LOGGED_UNKNOWNS: usize = 64;
@@ -38,6 +41,8 @@ pub(crate) struct Ledger {
     pub(crate) projectiles_left: u32,
     pub(crate) explosions_left: u32,
     pub(crate) particles_left: u32,
+    pub(crate) fireworks_left: u32,
+    pub(crate) cause: &'static str,
     pub(crate) copies_left: u32,
     pub(crate) notes_left: u32,
     pub(crate) asked_copies: VecDeque<String>,
@@ -61,6 +66,8 @@ impl Ledger {
             projectiles_left: MAX_THROWN_PROJECTILES,
             explosions_left: MAX_EXPLOSIONS,
             particles_left: MAX_PARTICLES,
+            fireworks_left: MAX_FIREWORKS,
+            cause: "other",
             copies_left: MAX_COPIES_PER_TICK,
             notes_left: MAX_NOTES_PER_TICK,
             asked_copies: VecDeque::new(),
@@ -273,7 +280,8 @@ pub(crate) fn build_item(
     {
         return None;
     }
-    let mut stack = if let Some(map) = item.name.strip_prefix(MAP_ITEM_PREFIX) {
+    let (dye, item_name) = parse_dyed(&item.name)?;
+    let mut stack = if let Some(map) = item_name.strip_prefix(MAP_ITEM_PREFIX) {
         if map.is_empty() || map.len() > MAX_NAME_BYTES {
             return None;
         }
@@ -285,15 +293,20 @@ pub(crate) fn build_item(
         stack.count = item.count;
         stack
     } else {
-        let Some(stack) = (item.name.len() <= MAX_NAME_BYTES)
-            .then(|| level.item(&item.name, item.count))
+        let Some(stack) = (item_name.len() <= MAX_NAME_BYTES)
+            .then(|| level.item(item_name, item.count))
             .flatten()
         else {
-            unknowns.note(plugin, "item", &item.name);
+            unknowns.note(plugin, "item", item_name);
             return None;
         };
         stack
     };
+    if let Some(colour) = dye
+        && is_leather(item_name)
+    {
+        stack = stack.dyed(colour);
+    }
     if let Some(name) = &item.display_name {
         stack = stack.named(name);
     }
@@ -350,4 +363,30 @@ pub(crate) const fn contract_mode(mode: GameMode) -> Mode {
         GameMode::Adventure => Mode::Adventure,
         GameMode::Spectator => Mode::Spectator,
     }
+}
+
+fn parse_dyed(name: &str) -> Option<(Option<[u8; 3]>, &str)> {
+    let Some(rest) = name.strip_prefix(DYE_ITEM_PREFIX) else {
+        return Some((None, name));
+    };
+    let (hex, item) = rest.split_once(':')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let red = u8::from_str_radix(hex.get(0..2)?, 16).ok()?;
+    let green = u8::from_str_radix(hex.get(2..4)?, 16).ok()?;
+    let blue = u8::from_str_radix(hex.get(4..6)?, 16).ok()?;
+    Some((Some([red, green, blue]), item))
+}
+
+fn is_leather(name: &str) -> bool {
+    let short = name.strip_prefix(NAMESPACE).unwrap_or(name);
+    matches!(
+        short,
+        "leather_helmet"
+            | "leather_chestplate"
+            | "leather_leggings"
+            | "leather_boots"
+            | "leather_horse_armor"
+    )
 }

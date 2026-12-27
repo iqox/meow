@@ -1,4 +1,4 @@
-use xo_contract::{ItemData, MAP_ITEM_PREFIX};
+use xo_contract::{DYE_ITEM_PREFIX, ItemData, MAP_ITEM_PREFIX};
 
 const NAMESPACE: &str = "minecraft:";
 
@@ -47,11 +47,21 @@ impl Item {
     }
 
     #[must_use]
+    pub fn dyed(mut self, [red, green, blue]: [u8; 3]) -> Self {
+        if self.0.name.starts_with(MAP_ITEM_PREFIX) {
+            return self;
+        }
+        let base = undye(&self.0.name);
+        self.0.name = format!("{DYE_ITEM_PREFIX}{red:02x}{green:02x}{blue:02x}:{base}");
+        self
+    }
+
+    #[must_use]
     pub fn name(&self) -> &str {
         if self.0.name.starts_with(MAP_ITEM_PREFIX) {
             return "filled_map";
         }
-        let name = &self.0.name;
+        let name = undye(&self.0.name);
         name.strip_prefix(NAMESPACE).unwrap_or(name)
     }
 
@@ -110,5 +120,15 @@ impl SlotItem for &String {
 impl SlotItem for Option<Item> {
     fn into_slot(self) -> Option<ItemData> {
         self.map(|item| item.0)
+    }
+}
+
+fn undye(name: &str) -> &str {
+    let Some(rest) = name.strip_prefix(DYE_ITEM_PREFIX) else {
+        return name;
+    };
+    match rest.split_once(':') {
+        Some((hex, item)) if hex.len() == 6 => item,
+        _ => name,
     }
 }

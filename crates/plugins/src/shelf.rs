@@ -6,7 +6,7 @@ use xo_contract::DataAnswer;
 use xo_player::{
     BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
     Death, Decision, Impact, ItemStack, Module, Modules, Note, PlayerId, PlayerProfile, PlayerView,
-    Reply, Setup, SetupError, StackRequest, Terrain, Zone,
+    Reply, Setup, SetupError, StackRequest, Terrain, Touch, Zone,
 };
 
 use crate::blocks;
@@ -255,6 +255,18 @@ impl Module for Shelf {
     fn clicked_player(&mut self, level: &mut Control<'_, Self>, player: PlayerId, other: PlayerId) {
         for plugin in &mut self.plugins {
             plugin.clicked_player(level, player, other);
+        }
+    }
+
+    fn touched(
+        &mut self,
+        level: &mut Control<'_, Self>,
+        player: PlayerId,
+        display: u64,
+        touch: Touch,
+    ) {
+        for plugin in &mut self.plugins {
+            plugin.touched(level, player, display, touch);
         }
     }
 

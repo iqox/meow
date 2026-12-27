@@ -10,7 +10,7 @@ use syn::{Error, Expr, ExprLit, FnArg, Ident, ItemFn, Lit, Pat, Token, Type, par
 
 type EventShape = (&'static str, &'static str, &'static [&'static str]);
 
-const EVENTS: [EventShape; 36] = [
+const EVENTS: [EventShape; 37] = [
     ("start", "Start", &[]),
     ("join", "Join", &["player"]),
     ("leave", "Leave", &["player", "name"]),
@@ -19,9 +19,9 @@ const EVENTS: [EventShape; 36] = [
     ("place_block", "PlaceBlock", &["player", "block"]),
     ("click_block", "ClickBlock", &["player", "block"]),
     ("drop_item", "DropItem", &["player", "item"]),
-    ("hurt", "Hurt", &["player", "attacker", "amount"]),
+    ("hurt", "Hurt", &["player", "attacker", "amount", "cause"]),
     ("moved", "Moved", &["player", "position"]),
-    ("death", "Death", &["player", "killer"]),
+    ("death", "Death", &["player", "killer", "cause"]),
     ("respawn", "Respawn", &["player"]),
     ("use_item", "UseItem", &["player", "item"]),
     ("release_item", "ReleaseItem", &["player", "item", "ticks"]),
@@ -42,7 +42,11 @@ const EVENTS: [EventShape; 36] = [
     ("prepare", "Prepare", &[]),
     ("tick", "Tick", &[]),
     ("swing", "Swing", &["player"]),
-    ("was_hurt", "WasHurt", &["player", "attacker", "amount"]),
+    (
+        "was_hurt",
+        "WasHurt",
+        &["player", "attacker", "amount", "cause"],
+    ),
     ("dying", "Dying", &["player", "killer"]),
     ("jump", "Jump", &["player"]),
     ("land", "Land", &["player", "blocks"]),
@@ -58,6 +62,7 @@ const EVENTS: [EventShape; 36] = [
     ("copy_failed", "CopyFailed", &["world", "reason"]),
     ("scene_ended", "SceneEnded", &["player"]),
     ("wrote_sign", "WroteSign", &["player", "block"]),
+    ("touched", "Touched", &["player", "display", "is_hit"]),
 ];
 const FARTHEST_GUESS: usize = 3;
 
@@ -104,6 +109,10 @@ fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
                 parameter.span(),
                 format!("the event `{event}` has no `{parameter}`. {help}"),
             ));
+        }
+        if parameter == "cause" {
+            given.push(quote!(::xo::inner::cause()));
+            continue;
         }
         given.push(quote!(::xo::inner::Known::know(#parameter)));
         wanted.push(parameter);

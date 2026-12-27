@@ -16,6 +16,7 @@ use crate::act;
 use crate::blocks;
 use crate::check::{Ledger, contract_mode, item_data};
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::fireworks::MAX_FIREWORKS;
 use crate::menu::MenuKind;
 use crate::plugin::{Compiled, Loaded, PluginError};
 use crate::sandbox::{Sandbox, Server};
@@ -69,6 +70,7 @@ struct Seen {
     game_mode: Mode,
     held: Option<ItemData>,
     is_bot: bool,
+    is_operator: bool,
 }
 
 impl Seen {
@@ -87,6 +89,7 @@ impl Seen {
             game_mode: contract_mode(player.session.game_mode()),
             held,
             is_bot: Level::is_puppet(player.id),
+            is_operator: player.is_operator,
         }
     }
 }
@@ -103,6 +106,7 @@ struct Judging<'a> {
     world: &'a str,
     is_main_world: bool,
     is_copy: bool,
+    cause: &'static str,
     time: i64,
     terrain: Option<&'a Terrain<'a>>,
     crowd: &'a BTreeMap<PlayerId, Seen>,
@@ -150,14 +154,19 @@ impl Server for Judging<'_> {
             }
             Question::SpawnBot(_)
             | Question::ShowDisplay(_)
+            | Question::ShowRichDisplay(_)
+            | Question::AimsAt(..)
+            | Question::CopyBuilding(..)
             | Question::OpenCopy(_)
             | Question::StartRecording(..)
             | Question::StopRecording(_)
             | Question::PlayReplay(_)
             | Question::ReplayTick(_) => None,
             Question::IsBot(id) => seen(id).map(|seen| Told::Bool(seen.is_bot)),
+            Question::IsOperator(id) => seen(id).map(|seen| Told::Bool(seen.is_operator)),
             Question::Rotation(id) => seen(id).map(|seen| Told::Rotation(seen.rotation)),
             Question::Time => Some(Told::Time(self.time)),
+            Question::Cause => Some(Told::Text(self.cause.to_owned())),
             Question::IsLoaded(position) => Some(Told::Bool(
                 self.terrain
                     .is_some_and(|terrain| world::is_loaded(terrain, position)),
@@ -466,6 +475,7 @@ impl RunningPlugin {
             is_main_world: self.is_main_world,
             is_copy: self.is_copy,
             time: self.time,
+            cause: self.ledger.cause,
             terrain,
             crowd: &crowd,
             later: &mut later,
@@ -556,6 +566,7 @@ impl RunningPlugin {
         self.ledger.projectiles_left = MAX_THROWN_PROJECTILES;
         self.ledger.explosions_left = MAX_EXPLOSIONS;
         self.ledger.particles_left = MAX_PARTICLES;
+        self.ledger.fireworks_left = MAX_FIREWORKS;
         self.ledger.copies_left = MAX_COPIES_PER_TICK;
         self.ledger.notes_left = MAX_NOTES_PER_TICK;
         if let Some(Err(error)) = self.sandbox.as_mut().map(Sandbox::rest) {
@@ -610,6 +621,7 @@ impl RunningPlugin {
                     game_mode: contract_mode(player.game_mode()),
                     held,
                     is_bot: Level::is_puppet(id),
+                    is_operator: player.is_operator(),
                 };
                 self.crowd.insert(id, seen);
             }

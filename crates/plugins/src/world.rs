@@ -4,15 +4,13 @@ use xo_player::{
 };
 
 use crate::check::{
-    Ledger, MAX_NAME_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, build_item, is_valid_block_pos,
-    is_valid_sound, is_valid_world_pos,
+    Ledger, MAX_BLOCK_Y, MAX_NAME_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, MIN_BLOCK_Y, build_item,
+    is_valid_block_pos, is_valid_sound, is_valid_world_pos,
 };
 use crate::shelf::Shelf;
 
 const MAX_KEPT_ZONES: usize = 16;
 const MAX_CHEST_SLOTS: usize = 2 * CONTAINER_SLOTS;
-const MIN_BLOCK_Y: i32 = -64;
-const MAX_BLOCK_Y: i32 = 319;
 
 pub(crate) fn write_sign(level: &mut Control<'_, Shelf>, position: [i32; 3], text: String) {
     if is_valid_block_pos(position)
@@ -98,4 +96,39 @@ pub(crate) fn keep_loaded(
 
 pub(crate) fn is_loaded(terrain: &Terrain<'_>, position: [i32; 3]) -> bool {
     is_valid_block_pos(position) && terrain.block(position).is_some()
+}
+
+pub(crate) fn clear_dropped_items(level: &mut Control<'_, Shelf>, from: [i32; 3], to: [i32; 3]) {
+    if !is_valid_block_pos(from) || !is_valid_block_pos(to) {
+        return;
+    }
+    let zone = Zone::between(from, to);
+    if zone.min()[1] >= MIN_BLOCK_Y
+        && zone.max()[1] <= MAX_BLOCK_Y
+        && zone.volume() <= MAX_FILLED_BLOCKS
+    {
+        level.clear_dropped_items(zone);
+    }
+}
+
+pub(crate) fn drop_item(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    plugin: &str,
+    position: [f32; 3],
+    item: ItemData,
+) {
+    if !is_valid_world_pos(position) {
+        return;
+    }
+    if let Some(stack) = build_item(
+        level,
+        plugin,
+        &ledger.traces.maps,
+        &mut ledger.unknowns,
+        &item,
+        i32::from(MAX_STACK_COUNT),
+    ) {
+        level.drop_item_at(position, [0.0; 3], stack);
+    }
 }

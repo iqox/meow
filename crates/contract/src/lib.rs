@@ -14,6 +14,7 @@ pub const WIRE: &str = "/xo";
 pub const MAX_MESSAGE_BYTES: usize = 65_536;
 pub const MAX_BLOCK_POSITIONS: usize = 64;
 pub const MAP_ITEM_PREFIX: &str = "\0map:";
+pub const DYE_ITEM_PREFIX: &str = "\0dye:";
 
 pub type PlayerNumber = u64;
 
@@ -403,6 +404,94 @@ pub struct ViewData {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub enum RichDisplayKind {
+    Text(String),
+    Item(ItemData),
+    Block {
+        name: String,
+        properties: BTreeMap<String, BlockValue>,
+    },
+    Character(PlayerNumber),
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct RichDisplayData {
+    pub kind: RichDisplayKind,
+    pub position: [f32; 3],
+    pub scale: f32,
+    pub only_for: Option<PlayerNumber>,
+    pub label: Option<String>,
+    pub watching: f32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum BurstShape {
+    SmallBall,
+    LargeBall,
+    Star,
+    Creeper,
+    Spray,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum Dye {
+    Black,
+    Red,
+    Green,
+    Brown,
+    Blue,
+    Purple,
+    Cyan,
+    LightGray,
+    Gray,
+    Pink,
+    Lime,
+    Yellow,
+    LightBlue,
+    Magenta,
+    Orange,
+    White,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct BurstData {
+    pub shape: BurstShape,
+    pub colours: Vec<Dye>,
+    pub fades: Vec<Dye>,
+    pub twinkles: bool,
+    pub has_trail: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FireworkData {
+    pub bursts: Vec<BurstData>,
+    pub flight: u32,
+    pub position: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum InputLock {
+    Camera,
+    Movement,
+    Walking,
+    Sneaking,
+    Jumping,
+    Mounting,
+    Dismounting,
+    Forward,
+    Backward,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct AimData {
+    pub player: Option<PlayerNumber>,
+    pub block: Option<BlockAt>,
+    pub distance: f32,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum SceneStep {
     Cut(ViewData),
     Glide(ViewData, u32),
@@ -412,6 +501,8 @@ pub enum SceneStep {
     Wait(u32),
     Fade(FadeData),
     Stay,
+    Zoom(f32, u32),
+    Shake(ShakeKind, f32, u32),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -569,6 +660,11 @@ pub enum Event {
         player: PlayerNumber,
         block: BlockAt,
     },
+    Touched {
+        player: PlayerNumber,
+        display: u64,
+        is_hit: bool,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -648,7 +744,10 @@ pub enum Order {
     Teleport(PlayerNumber, [f32; 3]),
     Give(PlayerNumber, ItemData),
     SetBlock([i32; 3], String, BTreeMap<String, BlockValue>),
-    Wake { timer: u32, ticks: u32 },
+    Wake {
+        timer: u32,
+        ticks: u32,
+    },
     Title(PlayerNumber, TitleText),
     ActionBar(PlayerNumber, String),
     Sidebar(PlayerNumber, String, Vec<String>),
@@ -745,6 +844,23 @@ pub enum Order {
     StopReplay(u64),
     DrawMap(String, PictureData),
     EraseMap(String),
+    ShowLightning([f32; 3]),
+    ClearDroppedItems([i32; 3], [i32; 3]),
+    DropItem([f32; 3], ItemData),
+    ShowDust([u8; 3], [f32; 3]),
+    LaunchFirework(FireworkData),
+    PointCompass(PlayerNumber, [f32; 3]),
+    LockInput(PlayerNumber, Vec<InputLock>),
+    UnlockInput(PlayerNumber),
+    SetTextBelowName(PlayerNumber, String),
+    PasteBuilding {
+        id: u64,
+        position: [i32; 3],
+        quarters: u8,
+        mirrored: bool,
+    },
+    ForgetBuilding(u64),
+    TeleportFacing(PlayerNumber, [f32; 3], [f32; 2]),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -775,6 +891,11 @@ pub enum Question {
     StopRecording(u64),
     PlayReplay(u64),
     ReplayTick(u64),
+    ShowRichDisplay(RichDisplayData),
+    AimsAt(PlayerNumber, f32),
+    IsOperator(PlayerNumber),
+    CopyBuilding([i32; 3], [i32; 3]),
+    Cause,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -799,6 +920,8 @@ pub enum Reply {
     Replay(u64),
     Playback(u64),
     Tick(u32),
+    Aim(AimData),
+    Building(u64),
 }
 
 pub fn write<T: Serialize>(message: &T) -> Option<Vec<u8>> {
@@ -808,6 +931,5 @@ pub fn write<T: Serialize>(message: &T) -> Option<Vec<u8>> {
 }
 
 pub fn read<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    let (message, rest) = postcard::take_from_bytes(bytes).ok()?;
-    rest.is_empty().then_some(message)
+    postcard::from_bytes(bytes).ok()
 }

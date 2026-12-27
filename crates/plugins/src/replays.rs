@@ -8,6 +8,7 @@ use crate::shelf::Shelf;
 const MAX_PLUGIN_RECORDINGS: usize = 4;
 const MAX_PLUGIN_REPLAYS: usize = 4;
 const MAX_PLUGIN_PLAYBACKS: usize = 4;
+const REPLAY_COST_IN_BLOCKS: u64 = 16_384;
 
 pub(crate) fn start_recording(
     level: &mut Control<'_, Shelf>,
@@ -23,6 +24,7 @@ pub(crate) fn start_recording(
     {
         return None;
     }
+    ledger.blocks_left = ledger.blocks_left.checked_sub(REPLAY_COST_IN_BLOCKS)?;
     let zone = Zone::between(from, to);
     let recording = level
         .start_recording(zone, u64::from(ticks), MAX_REPLAY_BYTES)
@@ -60,6 +62,7 @@ pub(crate) fn play_replay(
     if ledger.traces.playbacks.len() >= MAX_PLUGIN_PLAYBACKS {
         return None;
     }
+    ledger.blocks_left = ledger.blocks_left.checked_sub(REPLAY_COST_IN_BLOCKS)?;
     let playback = level.play_replay(replay).ok()?;
     let next = ledger.next_handle();
     ledger.traces.playbacks.insert(next, playback);

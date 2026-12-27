@@ -5,10 +5,12 @@ use xo_player::{
 };
 
 use crate::check::{Ledger, is_valid_world_pos};
-use crate::players::MAX_FADE_TICKS;
+use crate::players::{MAX_FADE_TICKS, MAX_SHAKE_INTENSITY, shake_kind};
 use crate::shelf::Shelf;
 
 const MAX_FOLLOW_OFFSET: f32 = 30_000_000.0;
+const NARROWEST_ZOOM: f32 = 30.0;
+const WIDEST_ZOOM: f32 = 110.0;
 
 pub(crate) fn play_scene(
     level: &mut Control<'_, Shelf>,
@@ -87,6 +89,26 @@ fn build_scene(data: SceneData) -> Option<Scene> {
                 scene.fade(Fade::to(fade.colour).times(darken, stay, clear))
             }
             SceneStep::Stay => scene.stay(),
+            SceneStep::Zoom(degrees, ticks) => {
+                if !degrees.is_finite()
+                    || !(NARROWEST_ZOOM..=WIDEST_ZOOM).contains(&degrees)
+                    || u64::from(ticks) > LONGEST_SCENE_STEP_TICKS
+                {
+                    return None;
+                }
+                scene.zoom(degrees, u64::from(ticks), Easing::InOutSine)
+            }
+            SceneStep::Shake(kind, strength, ticks) => {
+                if !strength.is_finite()
+                    || strength <= 0.0
+                    || strength > MAX_SHAKE_INTENSITY
+                    || ticks == 0
+                    || u64::from(ticks) > LONGEST_SCENE_STEP_TICKS
+                {
+                    return None;
+                }
+                scene.shake(shake_kind(kind), strength, u64::from(ticks))
+            }
         };
     }
     Some(scene)

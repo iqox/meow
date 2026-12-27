@@ -3,27 +3,30 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use xo_config::AccessList;
 use xo_gameplay::with_features;
 use xo_nbt::NbtTag;
 use xo_player::{
-    Control, Effect, FIRST_DISPLAY_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID, Feature, Ingredient,
-    MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId, PlayerView, Product, Recipe,
-    Setup, SetupError, Station, UNLOAD_INTERVAL_TICKS,
+    Control, Effect, FIRST_DISPLAY_ID, FIRST_LIGHTNING_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID,
+    Feature, Ingredient, MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId,
+    PlayerView, Product, Recipe, Setup, SetupError, Station, UNLOAD_INTERVAL_TICKS,
 };
 use xo_plugins::{Plugin, PluginError, Plugins};
 use xo_protocol::{
-    ABILITY_MAY_FLY, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE, ANIMATE_CRITICAL_HIT,
-    ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT, BLOCK_ACTION_PREDICT_DESTROY,
-    BlockAction, BlockActorData, BossChange, CameraShake, EffectChange, Enchantment, GameMode,
-    GamePacket, HudElement as ProtocolHudElement, INPUT_START_JUMPING, INPUT_START_SNEAKING,
-    INPUT_STOP_SNEAKING, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS, METADATA_NAME, METADATA_SCALE,
-    METADATA_VARIANT, MetadataValue, PLAYER_LIST_SLOT, PlaySound, PlayerList, ScoreChange,
-    SetTitle, ShakeKind as ProtocolShakeKind, Skin, StackAction, StopSound, Text, ToastRequest,
-    Transfer, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
+    ABILITY_MAY_FLY, ACTOR_EVENT_FIREWORK, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE,
+    ANIMATE_CRITICAL_HIT, ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT,
+    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, BlockActorData, BossChange, CameraShake,
+    EffectChange, Enchantment, GameMode, GamePacket, HudElement as ProtocolHudElement,
+    INPUT_START_JUMPING, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING, METADATA_ALWAYS_SHOW_NAME,
+    METADATA_FLAGS, METADATA_NAME, METADATA_SCALE, METADATA_TEXT_BELOW_NAME, METADATA_VARIANT,
+    MetadataValue, PLAYER_LIST_SLOT, PlaySound, PlayerList, ScoreChange, SetTitle,
+    ShakeKind as ProtocolShakeKind, Skin, StackAction, StopSound, Text, ToastRequest, Transfer,
+    WORLD_EVENT_PARTICLE, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
     WORLD_EVENT_STOP_THUNDER,
 };
 use xo_protocol::{
-    CameraInstruction, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_MOVEMENT, MAP_SIDE, MapItemData,
+    CameraInstruction, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP, INPUT_LOCK_MOVEMENT, MAP_SIDE,
+    MapItemData,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -7324,4 +7327,1125 @@ fn wrote_sign_fires_with_player_and_block() {
     );
     server.tick();
     assert_eq!(server.messages(ana), ["wrote:Ana:standing_sign:2,64,0"]);
+}
+
+const RICH_DISPLAYS_A: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct DisplayLog {
+    npc: Option<Shown>,
+    touches: Vec<String>,
+}
+
+#[event]
+fn touched(player: Player, display: Shown, is_hit: bool, log: &mut DisplayLog) {
+    let matches_npc = log.npc == Some(display);
+    log.touches
+        .push(format!("{}:{matches_npc}:{is_hit}", player.name()));
+}
+
+#[command("Shows character, labelled item and labelled block")]
+fn show_rich(player: Player, log: &mut DisplayLog) -> String {
+    let npc = Display::character(player)
+        .labelled("Shop")
+        .watching(8.0)
+        .at([4.5, 64.0, 4.5])
+        .show();
+    let item = Display::item("golden_apple")
+        .labelled("Prize")
+        .at([2.5, 65.0, 2.5])
+        .show();
+    let block = Display::block("gold_block")
+        .labelled("Vault")
+        .at([3.5, 65.0, 2.5])
+        .show();
+    log.npc = npc;
+    format!("{}:{}:{}", npc.is_some(), item.is_some(), block.is_some())
+}
+
+#[command("Checks bad rich displays")]
+fn bad_rich(player: Player) -> String {
+    let cases = [
+        Display::character(player).watching(-1.0).show(),
+        Display::character(player).watching(f32::NAN).show(),
+        Display::character(player).watching(f32::INFINITY).show(),
+        Display::item("apple").labelled("x".repeat(5_000)).show(),
+    ];
+    cases.into_iter().flatten().count().to_string()
+}
+
+#[command("Tries character display for departed player")]
+fn check_departed(_player: Player, target: Player) -> String {
+    after(10, move || {
+        let shown = Display::character(target).at([4.5, 64.0, 4.5]).show();
+        broadcast(format!("gone_char:{}", shown.is_some()));
+    });
+    "armed".to_owned()
+}
+
+#[command("Reports A touch log")]
+fn touch_log_a(log: &mut DisplayLog) -> String {
+    log.touches.join(",")
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "judge_rich" {
+        let c = Display::character(player).at([4.5, 64.0, 4.5]).show().is_some();
+        return deny(format!("judge_char:{c}"));
+    }
+    allow()
+}
+"#;
+
+const RICH_DISPLAYS_B: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct TouchB(Vec<String>);
+
+#[event]
+fn touched(player: Player, is_hit: bool, log: &mut TouchB) {
+    log.0.push(format!("{}:{is_hit}", player.name()));
+}
+
+#[command("Reports B touch log")]
+fn touch_log_b(log: &mut TouchB) -> String {
+    log.0.join(",")
+}
+"#;
+
+fn rich_displays_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        build(
+            &written("rich_displays_a", RICH_DISPLAYS_A),
+            "rich_displays_a",
+        )
+    })
+}
+
+fn rich_displays_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        build(
+            &written("rich_displays_b", RICH_DISPLAYS_B),
+            "rich_displays_b",
+        )
+    })
+}
+
+static RICH_DISPLAY_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_rich_display_folder(plugins: Vec<Plugin>) {
+    *RICH_DISPLAY_FOLDER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct RichDisplayFolder;
+
+impl Module for RichDisplayFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = RICH_DISPLAY_FOLDER
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn character_watching_labelled_displays_and_touched_work_and_isolate() {
+    change_rich_display_folder(vec![
+        plugin("rich_a", rich_displays_a()),
+        plugin("rich_b", rich_displays_b()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| RichDisplayFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    server.messages(ana);
+    server.messages(ben);
+    server.packets(ana);
+
+    assert_eq!(server.run(ana, "/show-rich"), ["true:true:true"]);
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddPlayer(actor)
+            if actor.runtime_id == FIRST_DISPLAY_ID
+                && actor.name == "Shop"
+                && actor.metadata.0.get(&METADATA_NAME)
+                    == Some(&MetadataValue::String("Shop".to_owned()))
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddItemActor(item)
+            if item.runtime_id == FIRST_DISPLAY_ID + 1
+                && item.metadata.0.get(&METADATA_NAME)
+                    == Some(&MetadataValue::String("Prize".to_owned()))
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.runtime_id == FIRST_DISPLAY_ID + 2
+                && actor.metadata.0.get(&METADATA_NAME)
+                    == Some(&MetadataValue::String("Vault".to_owned()))
+    )));
+
+    server.walk_to(ana, [4.5, 64.0, 2.5]);
+    server.ticks(3);
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::MoveActorAbsolute(moved)
+            if moved.runtime_id == FIRST_DISPLAY_ID
+                && (moved.rotation[1].abs() > 1.0 || moved.rotation[0].abs() > 1.0)
+    )));
+
+    server.click_player(ana, FIRST_DISPLAY_ID);
+    server.tick();
+    server.attack(ana, FIRST_DISPLAY_ID);
+    server.tick();
+    assert_eq!(
+        server.run(ana, "/touch-log-a"),
+        ["Ana:true:false,Ana:true:true"]
+    );
+    assert_eq!(server.run(ana, "/touch-log-b"), [""]);
+
+    assert_eq!(server.run(ana, "/bad-rich"), ["0"]);
+    assert_eq!(server.run(ana, "/check-departed Ben"), ["armed"]);
+    server.leave(ben);
+    server.messages(ana);
+    server.ticks(15);
+    assert_eq!(server.messages(ana), ["gone_char:false"]);
+
+    server.ticks(60);
+    server.say(ana, "judge_rich");
+    assert_eq!(server.messages(ana), ["judge_char:false"]);
+
+    server.packets(ana);
+    change_rich_display_folder(vec![plugin("rich_b", rich_displays_b())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::RemoveActor(removed)
+            if removed.unique_id == FIRST_DISPLAY_ID.cast_signed()
+    )));
+}
+
+const WORLD_FX_PLUGIN: &str = r#"use xo::*;
+
+#[command("Strikes lightning, drops items, and shows dust")]
+fn fx_run() {
+    show_lightning([2.5, 64.0, 2.5]);
+    drop_item([2.5, 64.0, 2.5], Item::new("emerald").count(3));
+    drop_item([12.5, 64.0, 2.5], Item::new("diamond").count(2));
+    show_dust([255, 10, 20], [1.5, 65.0, 1.5]);
+}
+
+#[command("Clears dropped items in a box")]
+fn fx_clear() {
+    clear_dropped_items([0, 63, 0], [5, 66, 5]);
+}
+
+#[command("Tests particle and dust shared limit")]
+fn fx_flood() {
+    for _ in 0..200 {
+        show_dust([10, 20, 30], [1.5, 65.0, 1.5]);
+    }
+    for _ in 0..70 {
+        show_particle("minecraft:heart_particle", [1.5, 65.0, 1.5]);
+    }
+}
+
+#[command("Sends bad world effect inputs")]
+fn fx_bad() {
+    show_lightning([f32::NAN, 64.0, 0.0]);
+    show_lightning([0.0, 5000.0, 0.0]);
+    show_dust([1, 2, 3], [f32::INFINITY, 64.0, 0.0]);
+    show_dust([1, 2, 3], [0.0, -200.0, 0.0]);
+    drop_item([f32::NAN, 64.0, 0.0], "emerald");
+    drop_item([2.5, 64.0, 2.5], "unicorn");
+    drop_item([2.5, 64.0, 2.5], Item::new("emerald").count(0));
+    drop_item([2.5, 64.0, 2.5], Item::new("emerald").count(65));
+    drop_item([2.5, 64.0, 2.5], Item::new("diamond_sword").count(2));
+    clear_dropped_items([0, -65, 0], [5, 66, 5]);
+    clear_dropped_items([0, 64, 0], [5, 320, 5]);
+    clear_dropped_items([0, 64, 0], [100, 164, 100]);
+    clear_dropped_items([40_000_000, 64, 0], [40_000_005, 66, 5]);
+}
+"#;
+
+const FIREWORK_A: &str = r#"use xo::*;
+
+#[command("Launches a configured firework")]
+fn fw_launch() {
+    let burst = Burst::new(BurstShape::Star, &[Dye::Red])
+        .fading_to(&[Dye::Blue])
+        .twinkling()
+        .with_trail();
+    Firework::new()
+        .flying_for(20)
+        .burst(burst)
+        .launch([2.5, 65.0, 2.5]);
+}
+
+#[command("Floods fireworks past 16")]
+fn fw_flood() {
+    for _ in 0..20 {
+        Firework::new()
+            .flying_for(20)
+            .burst(Burst::new(BurstShape::SmallBall, &[Dye::Lime]))
+            .launch([2.5, 65.0, 2.5]);
+    }
+}
+
+#[command("Tries bad fireworks")]
+fn fw_bad() {
+    Firework::new().flying_for(0).launch([2.5, 65.0, 2.5]);
+    Firework::new().flying_for(101).launch([2.5, 65.0, 2.5]);
+    Firework::new().launch([f32::NAN, 65.0, 2.5]);
+    Firework::new().launch([0.0, 5000.0, 2.5]);
+    let mut too_many = Firework::new();
+    for _ in 0..8 {
+        too_many = too_many.burst(Burst::new(BurstShape::Star, &[Dye::Red]));
+    }
+    too_many.launch([2.5, 65.0, 2.5]);
+    let dyes = [Dye::Red; 9];
+    Firework::new()
+        .burst(Burst::new(BurstShape::Star, &dyes))
+        .launch([2.5, 65.0, 2.5]);
+}
+
+#[command("Gives dyed leather and non-leather items")]
+fn give_dyed(player: Player) {
+    player.set_armour(
+        Armour::Head,
+        Item::new("leather_helmet").dyed([40, 90, 220]),
+    );
+    player.give(Item::new("diamond_sword").dyed([40, 90, 220]));
+}
+"#;
+
+const FIREWORK_B: &str = r#"use xo::*;
+
+#[command("Launches one firework from B")]
+fn fw_b() {
+    Firework::new()
+        .flying_for(20)
+        .burst(Burst::new(BurstShape::Creeper, &[Dye::Yellow]))
+        .launch([4.5, 65.0, 2.5]);
+}
+"#;
+
+fn world_fx_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        build(
+            &written("world_fx_plugin", WORLD_FX_PLUGIN),
+            "world_fx_plugin",
+        )
+    })
+}
+
+fn firework_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("firework_a", FIREWORK_A), "firework_a"))
+}
+
+fn firework_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("firework_b", FIREWORK_B), "firework_b"))
+}
+
+#[test]
+fn lightning_dropped_items_dust_fireworks_and_dyed_armour_work_with_limits() {
+    let bad_dye = handmade(
+        r#"(data (i32.const 64) "\00\04\01\1azz\00\13\00\00\00")
+        (data (i32.const 96) "\00\04\01\1c\00dye:zzzzzz:leather_helmet\01\00\00\00")
+        (func (export "xo1:event:join") (call $send (i32.const 96) (i32.const 36)))"#,
+    );
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("fx", world_fx_plugin()),
+            plugin("fw_a", firework_a()),
+            plugin("fw_b", firework_b()),
+            plugin("bad_dye", &bad_dye),
+        ],
+    );
+    let ana = server.join("Ana");
+    server.tick();
+    server.packets(ana);
+
+    assert!(server.run(ana, "/fx-run").is_empty());
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor)
+            if actor.kind == "minecraft:lightning_bolt" && actor.runtime_id >= FIRST_LIGHTNING_ID
+    )));
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event)
+            if event.event == (WORLD_EVENT_PARTICLE | 33)
+                && event.data == i32::from_be_bytes([255, 255, 10, 20])
+    )));
+    assert_eq!(server.level().dropped_items().iter().count(), 2);
+
+    assert!(server.run(ana, "/fx-clear").is_empty());
+    assert_eq!(server.level().dropped_items().iter().count(), 1);
+    let remaining = server.level().dropped_items().iter().next().unwrap().1;
+    assert_eq!(
+        server.level().item_name(remaining.stack()),
+        Some("minecraft:diamond")
+    );
+
+    assert!(server.run(ana, "/fx-bad").is_empty());
+    server.tick();
+    assert_eq!(server.level().dropped_items().iter().count(), 1);
+    let shown = server.packets(ana);
+    assert!(
+        !shown.iter().any(|packet| matches!(
+            packet,
+            GamePacket::AddActor(_) | GamePacket::AddItemActor(_) | GamePacket::WorldEvent(_)
+        )),
+        "{shown:?}"
+    );
+
+    assert!(server.run(ana, "/fx-flood").is_empty());
+    let flood_packets = server.packets(ana);
+    let dust_count = flood_packets
+        .iter()
+        .filter(|packet| {
+            matches!(
+                packet,
+                GamePacket::WorldEvent(event) if event.event == (WORLD_EVENT_PARTICLE | 33)
+            )
+        })
+        .count();
+    let particle_count = flood_packets
+        .iter()
+        .filter(|packet| matches!(packet, GamePacket::SpawnParticle(_)))
+        .count();
+    assert_eq!(dust_count, 200);
+    assert_eq!(particle_count, 56);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/fw-launch").is_empty());
+    server.tick();
+    let fw_packets = server.packets(ana);
+    assert!(fw_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket"
+    )));
+    assert!(fw_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(sound) if sound.name == "firework.launch"
+    )));
+    server.ticks(21);
+    let burst_packets = server.packets(ana);
+    assert!(burst_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_FIREWORK
+    )));
+    assert!(burst_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::PlaySound(sound) if sound.name == "firework.twinkle"
+    )));
+
+    assert!(server.run(ana, "/fw-bad").is_empty());
+    server.tick();
+    assert!(
+        !server
+            .packets(ana)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::AddActor(_)))
+    );
+
+    assert!(server.run(ana, "/fw-flood").is_empty());
+    assert!(server.run(ana, "/fw-b").is_empty());
+    server.tick();
+    let rockets = server
+        .packets(ana)
+        .into_iter()
+        .filter(|packet| {
+            matches!(
+                packet,
+                GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket"
+            )
+        })
+        .count();
+    assert_eq!(rockets, 17);
+
+    assert!(server.run(ana, "/give-dyed").is_empty());
+    let session = server.player(ana).unwrap();
+    let helmet = &session.inventory().armour()[0].stack;
+    assert_eq!(
+        server.level().item_name(helmet),
+        Some("minecraft:leather_helmet")
+    );
+    assert_eq!(
+        helmet
+            .nbt
+            .as_deref()
+            .and_then(|nbt| nbt.get("customColor"))
+            .and_then(NbtTag::as_i32),
+        Some(i32::from_be_bytes([255, 40, 90, 220]))
+    );
+    let sword = session.inventory().slot(0).unwrap();
+    assert_eq!(
+        server.level().item_name(sword),
+        Some("minecraft:diamond_sword")
+    );
+    assert!(
+        sword
+            .nbt
+            .as_deref()
+            .and_then(|nbt| nbt.get("customColor"))
+            .is_none()
+    );
+}
+
+const EXTRA_PLAYER_A: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SavedTarget(Option<Player>);
+
+#[event]
+fn join(player: Player, saved: &mut SavedTarget) {
+    if player.name() == "Ben" {
+        saved.0 = Some(player);
+    }
+}
+
+#[command("Applies compass, lock, below name, and scene zoom/shake")]
+fn player_extras(player: Player) {
+    player.point_compass([100.5, 64.0, -20.5]);
+    player.lock_input(&[InputLock::Jumping]);
+    player.set_text_below_name("10 wins");
+    player.play_scene(
+        Scene::new()
+            .unlocked()
+            .zoom(30.0, 20)
+            .shake(ShakeKind::Rotational, 0.6, 40)
+            .wait(20),
+    );
+}
+
+#[command("Unlocks and clears below name")]
+fn player_clear(player: Player) {
+    player.unlock_input();
+    player.set_text_below_name("");
+}
+
+#[command("Reports aim and op status")]
+fn inspect(player: Player) -> String {
+    let aim = match player.aims_at(50.0) {
+        Some(aim) => {
+            if let Some(other) = aim.player {
+                format!("player:{}:{}", other.name(), aim.distance > 0.0)
+            } else if let Some(block) = aim.block {
+                format!("block:{}:{}", block.name(), aim.distance > 0.0)
+            } else {
+                "none".to_owned()
+            }
+        }
+        None => "none".to_owned(),
+    };
+    format!("{aim}:op={}", player.is_operator())
+}
+
+#[command("Checks departed player op status")]
+fn departed_op(saved: &mut SavedTarget) -> String {
+    saved
+        .0
+        .map_or(false, |player| player.is_operator())
+        .to_string()
+}
+
+#[command("Tries bad player extra and zoom/shake inputs")]
+fn bad_extras(player: Player) {
+    player.point_compass([f32::NAN, 64.0, 0.0]);
+    player.point_compass([0.0, 5000.0, 0.0]);
+    player.lock_input(&[]);
+    player.lock_input(&[InputLock::Jumping; 12]);
+    player.set_text_below_name("x".repeat(300));
+    let bad_aims = [
+        player.aims_at(0.0).is_some(),
+        player.aims_at(-1.0).is_some(),
+        player.aims_at(f32::NAN).is_some(),
+        player.aims_at(200.0).is_some(),
+    ];
+    if bad_aims.into_iter().any(|found| found) {
+        player.message("bad_aim");
+    }
+    player.play_scene(Scene::new().zoom(10.0, 20));
+    player.play_scene(Scene::new().zoom(150.0, 20));
+    player.play_scene(Scene::new().zoom(f32::NAN, 20));
+    player.play_scene(Scene::new().zoom(30.0, 20_000));
+    player.play_scene(Scene::new().shake(ShakeKind::Positional, 0.0, 20));
+    player.play_scene(Scene::new().shake(ShakeKind::Positional, 10.0, 20));
+    player.play_scene(Scene::new().shake(ShakeKind::Positional, f32::NAN, 20));
+    player.play_scene(Scene::new().shake(ShakeKind::Positional, 1.0, 0));
+    player.play_scene(Scene::new().shake(ShakeKind::Positional, 1.0, 20_000));
+}
+
+#[event]
+fn chat(player: Player, message: String) -> Answer {
+    if message == "judge_extras" {
+        let aim = player.aims_at(50.0).is_some();
+        let op = player.is_operator();
+        return deny(format!("judge:{aim}:{op}"));
+    }
+    allow()
+}
+"#;
+
+const EXTRA_PLAYER_B: &str = r#"use xo::*;
+
+#[command("Locks jump from B")]
+fn lock_b(player: Player) {
+    player.lock_input(&[InputLock::Jumping]);
+}
+"#;
+
+fn extra_player_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("extra_player_a", EXTRA_PLAYER_A), "extra_player_a"))
+}
+
+fn extra_player_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("extra_player_b", EXTRA_PLAYER_B), "extra_player_b"))
+}
+
+static PLAYER_EXTRA_FOLDER: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_player_extra_folder(plugins: Vec<Plugin>) {
+    *PLAYER_EXTRA_FOLDER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct PlayerExtraFolder;
+
+impl Module for PlayerExtraFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = PLAYER_EXTRA_FOLDER
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+#[test]
+fn compass_input_locks_below_name_aim_op_and_scene_zoom_shake_work() {
+    change_player_extra_folder(vec![
+        plugin("extra_a", extra_player_a()),
+        plugin("extra_b", extra_player_b()),
+    ]);
+    let modules = Plugins::default().add_to(Modules::default().with(|| PlayerExtraFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.level_mut().set_access(AccessList::default());
+    server.start();
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+
+    assert!(server.run(ana, "/player-extras").is_empty());
+    server.tick();
+    let ana_packets = server.packets(ana);
+    assert!(
+        ana_packets
+            .iter()
+            .any(|packet| *packet == GamePacket::SetSpawnPosition([100, 64, -21]))
+    );
+    assert!(ana_packets.contains(&GamePacket::InputLocks(INPUT_LOCK_JUMP)));
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins)
+            if ins.field_of_view.is_some_and(|fov| !fov.clears && (fov.degrees - 30.0).abs() < 0.01)
+    )));
+    assert!(ana_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraShake(CameraShake::Add {
+            intensity,
+            seconds,
+            kind: ProtocolShakeKind::Rotational,
+        }) if (*intensity - 0.6).abs() < 0.01 && (*seconds - 2.0).abs() < 0.01
+    )));
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data)
+            if data.runtime_id == ana
+                && data.metadata.0.get(&METADATA_TEXT_BELOW_NAME)
+                    == Some(&MetadataValue::String("10 wins".to_owned()))
+    )));
+
+    server.ticks(40);
+    let end_packets = server.packets(ana);
+    assert!(end_packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins)
+            if ins.field_of_view.is_some_and(|fov| fov.clears)
+    )));
+    assert!(end_packets.contains(&GamePacket::CameraShake(CameraShake::Stop)));
+
+    assert!(server.run(ana, "/player-clear").is_empty());
+    server.tick();
+    assert!(server.packets(ana).contains(&GamePacket::InputLocks(0)));
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data)
+            if data.runtime_id == ana
+                && data.metadata.0.get(&METADATA_TEXT_BELOW_NAME)
+                    == Some(&MetadataValue::String(String::new()))
+    )));
+
+    server.ticks(60);
+    server.walk_to(ana, [0.5, 64.0, 0.5]);
+    server.walk_to(ben, [0.5, 64.0, 4.5]);
+    server.input(ana, |input| {
+        input.pitch = 0.0;
+        input.yaw = 0.0;
+        input.head_yaw = 0.0;
+    });
+    server.tick();
+    assert_eq!(server.run(ana, "/inspect"), ["player:Ben:true:op=false"]);
+
+    server.walk_to(ben, [10.5, 64.0, 10.5]);
+    server.console("fill 0 65 3 0 65 3 gold_block");
+    server.tick();
+    assert_eq!(
+        server.run(ana, "/inspect"),
+        ["block:gold_block:true:op=false"]
+    );
+
+    server.input(ana, |input| {
+        input.pitch = -90.0;
+        input.yaw = 0.0;
+        input.head_yaw = 0.0;
+    });
+    server.tick();
+    assert_eq!(server.run(ana, "/inspect"), ["none:op=false"]);
+
+    server.console("op Ana");
+    server.tick();
+    assert_eq!(server.run(ana, "/inspect"), ["none:op=true"]);
+    server.messages(ana);
+    server.say(ana, "judge_extras");
+    assert_eq!(server.messages(ana), ["judge:false:true"]);
+    server.console("deop Ana");
+    server.tick();
+    assert_eq!(server.run(ana, "/inspect"), ["none:op=false"]);
+
+    server.ticks(60);
+    server.packets(ana);
+    server.packets(ben);
+    server.messages(ana);
+    assert!(server.run(ana, "/bad-extras").is_empty());
+    server.tick();
+    assert!(server.messages(ana).is_empty());
+    assert!(server.packets(ana).is_empty());
+
+    assert!(server.run(ana, "/player-extras").is_empty());
+    assert!(server.run(ben, "/lock-b").is_empty());
+    server.tick();
+    server.packets(ana);
+    server.packets(ben);
+    change_player_extra_folder(vec![plugin("extra_b", extra_player_b())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    assert!(server.packets(ana).contains(&GamePacket::InputLocks(0)));
+    assert!(!server.packets(ben).contains(&GamePacket::InputLocks(0)));
+    assert_eq!(
+        server.run(ana, "/inspect"),
+        ["%commands.generic.unknown|inspect"]
+    );
+    server.leave(ben);
+    server.tick();
+}
+
+const BUILDINGS_A: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct SavedBuild {
+    saved: Option<Building>,
+}
+
+#[command("Copies, turns, mirrors, and pastes a building")]
+fn build_demo(state: &mut SavedBuild) -> String {
+    let Some(b) = Building::copy([0, 64, 0], [2, 65, 2]) else {
+        return "none".to_owned();
+    };
+    b.paste([10, 64, 0]);
+    b.turned(1).paste([20, 64, 0]);
+    b.mirrored().paste([30, 64, 0]);
+    b.turned(1).mirrored().paste([40, 64, 0]);
+    state.saved = Some(b);
+    "ok".to_owned()
+}
+
+#[command("Forgets saved building")]
+fn build_forget(state: &mut SavedBuild) {
+    if let Some(b) = state.saved.take() {
+        b.forget();
+    }
+}
+
+#[command("Tries pasting forgotten building")]
+fn build_repaste(state: &mut SavedBuild) {
+    if let Some(b) = state.saved {
+        b.paste([50, 64, 0]);
+    }
+}
+
+#[command("Tests 8-building limit and forget freeing a slot")]
+fn build_limit() -> String {
+    let mut kept = Vec::new();
+    for _ in 0..10 {
+        if let Some(b) = Building::copy([0, 64, 0], [1, 64, 1]) {
+            kept.push(b);
+        }
+    }
+    let first_count = kept.len();
+    if let Some(b) = kept.pop() {
+        b.forget();
+    }
+    let after_forget = Building::copy([0, 64, 0], [1, 64, 1]).is_some();
+    for b in kept {
+        b.forget();
+    }
+    format!("{first_count}:{after_forget}")
+}
+
+#[command("Tests fill budget shared with pasted buildings")]
+fn build_budget() -> String {
+    let Some(chunk_box) = Building::copy([-32, 64, -32], [31, 79, 31]) else {
+        return "none".to_owned();
+    };
+    chunk_box.paste([-32, 90, -32]);
+    chunk_box.paste([-32, 110, -32]);
+    chunk_box.paste([-32, 130, -32]);
+    chunk_box.paste([-32, 150, -32]);
+    chunk_box.forget();
+    "ok".to_owned()
+}
+
+#[command("Tests bad building inputs")]
+fn build_bad(state: &mut SavedBuild) -> String {
+    let bad = [
+        Building::copy([0, -65, 0], [1, 64, 1]),
+        Building::copy([0, 64, 0], [1, 320, 1]),
+        Building::copy([0, 64, 0], [100, 164, 100]),
+        Building::copy([40_000_000, 64, 0], [40_000_001, 65, 1]),
+        Building::copy([5000, 64, 5000], [5001, 65, 5001]),
+    ];
+    if let Some(b) = state.saved {
+        b.paste([0, 319, 0]);
+        b.paste([40_000_000, 64, 0]);
+    }
+    bad.into_iter().flatten().count().to_string()
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    if message == "judge_build" {
+        let copied = Building::copy([0, 64, 0], [1, 64, 1]).is_some();
+        return deny(format!("judge:{copied}"));
+    }
+    allow()
+}
+"#;
+
+const BUILDINGS_B: &str = r#"use xo::*;
+
+#[command("Copies from B")]
+fn build_b() -> String {
+    Building::copy([0, 64, 0], [1, 64, 1]).is_some().to_string()
+}
+"#;
+
+fn buildings_a() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("buildings_a", BUILDINGS_A), "buildings_a"))
+}
+
+fn buildings_b() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("buildings_b", BUILDINGS_B), "buildings_b"))
+}
+
+#[test]
+fn buildings_copy_turn_mirror_paste_forget_and_enforce_limits() {
+    let meddler = handmade(
+        r#"(data (i32.const 64) "\00\6e\01\00\00\3c\40\00\00\00")
+        (data (i32.const 96) "\00\6f\01")
+        (func (export "xo1:event:chat")
+            (call $send (i32.const 64) (i32.const 10))
+            (call $send (i32.const 96) (i32.const 3)))"#,
+    );
+    let mut server = server(
+        GameMode::Creative,
+        [
+            plugin("build_a", buildings_a()),
+            plugin("build_b", buildings_b()),
+            plugin("meddler", &meddler),
+        ],
+    );
+    let ana = server.join("Ana");
+    server.console("fill 0 64 0 0 64 0 gold_block");
+    server.console("fill 2 64 0 2 64 0 diamond_block");
+    server.console("fill 0 65 2 0 65 2 emerald_block");
+    server.tick();
+
+    assert_eq!(server.run(ana, "/build-demo"), ["ok"]);
+    server.tick();
+    assert_eq!(server.block_at([10, 64, 0]), Some("minecraft:gold_block"));
+    assert_eq!(
+        server.block_at([12, 64, 0]),
+        Some("minecraft:diamond_block")
+    );
+    assert_eq!(
+        server.block_at([10, 65, 2]),
+        Some("minecraft:emerald_block")
+    );
+
+    assert_eq!(server.block_at([22, 64, 0]), Some("minecraft:gold_block"));
+    assert_eq!(
+        server.block_at([22, 64, 2]),
+        Some("minecraft:diamond_block")
+    );
+    assert_eq!(
+        server.block_at([20, 65, 0]),
+        Some("minecraft:emerald_block")
+    );
+
+    assert_eq!(server.block_at([32, 64, 0]), Some("minecraft:gold_block"));
+    assert_eq!(
+        server.block_at([30, 64, 0]),
+        Some("minecraft:diamond_block")
+    );
+    assert_eq!(
+        server.block_at([32, 65, 2]),
+        Some("minecraft:emerald_block")
+    );
+
+    assert_eq!(server.block_at([40, 64, 0]), Some("minecraft:gold_block"));
+    assert_eq!(
+        server.block_at([40, 64, 2]),
+        Some("minecraft:diamond_block")
+    );
+    assert_eq!(
+        server.block_at([42, 65, 0]),
+        Some("minecraft:emerald_block")
+    );
+
+    server.say(ana, "try_meddle");
+    server.tick();
+    assert_eq!(server.block_at([60, 64, 0]), Some("minecraft:air"));
+
+    assert_eq!(server.run(ana, "/build-bad"), ["0"]);
+    server.tick();
+    assert_eq!(server.block_at([0, 319, 0]), Some("minecraft:air"));
+
+    server.ticks(60);
+    assert_eq!(server.run(ana, "/build-limit"), ["7:true"]);
+    assert_eq!(server.run(ana, "/build-b"), ["true"]);
+
+    server.messages(ana);
+    server.say(ana, "judge_build");
+    assert_eq!(server.messages(ana), ["judge:false"]);
+
+    server.ticks(60);
+    assert!(server.run(ana, "/build-forget").is_empty());
+    assert!(server.run(ana, "/build-repaste").is_empty());
+    server.tick();
+    assert_eq!(server.block_at([50, 64, 0]), Some("minecraft:air"));
+
+    server.ticks(60);
+    assert_eq!(server.run(ana, "/build-budget"), ["ok"]);
+    server.ticks(40);
+    assert_eq!(server.block_at([0, 90, 0]), Some("minecraft:gold_block"));
+    assert_eq!(server.block_at([0, 130, 0]), Some("minecraft:gold_block"));
+    assert_eq!(server.block_at([0, 150, 0]), Some("minecraft:air"));
+}
+
+const CAUSES_PLUGIN: &str = r#"use xo::*;
+
+#[derive(Default)]
+struct Causes(Vec<String>);
+
+#[event]
+fn hurt(cause: String, log: &mut Causes) -> Answer {
+    log.0.push(format!("hurt:{cause}"));
+    allow()
+}
+
+#[event]
+fn was_hurt(cause: String, log: &mut Causes) {
+    log.0.push(format!("was_hurt:{cause}"));
+}
+
+#[event]
+fn death(cause: String, log: &mut Causes) {
+    log.0.push(format!("death:{cause}"));
+}
+
+#[command("Ignites player")]
+fn burn_me(player: Player) {
+    player.ignite(40);
+}
+
+#[command("Reports causes")]
+fn cause_log(log: &mut Causes) -> String {
+    log.0.join(",")
+}
+"#;
+
+fn causes_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("causes_plugin", CAUSES_PLUGIN), "causes_plugin"))
+}
+
+#[test]
+fn hurt_was_hurt_and_death_report_snake_case_cause() {
+    let mut server = server(GameMode::Survival, [plugin("causes", causes_plugin())]);
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+
+    server.fall(ana, 5.0);
+    server.tick();
+    server.ticks(15);
+    server.attack(ben, ana);
+    server.tick();
+    server.ticks(15);
+    assert!(server.run(ana, "/burn-me").is_empty());
+    server.ticks(25);
+    server.console("kill Ana");
+    server.tick();
+
+    assert_eq!(
+        server.run(ana, "/cause-log"),
+        ["hurt:fall,was_hurt:fall,hurt:attack,was_hurt:attack,hurt:fire,was_hurt:fire,death:other"]
+    );
+}
+
+#[test]
+fn demo_plugin_runs_new_and_existing_features() {
+    let demo = build(
+        &written("demo_example", include_str!("../examples/demo/src/lib.rs")),
+        "demo_example",
+    );
+    let mut server = server(GameMode::Survival, [plugin("demo", &demo)]);
+    let ana = server.join("Ana");
+    server.tick();
+    server.messages(ana);
+    server.packets(ana);
+
+    assert!(server.run(ana, "/demo rain").is_empty());
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::WorldEvent(event) if event.event == WORLD_EVENT_START_RAIN
+    )));
+
+    assert!(server.run(ana, "/demo armour").is_empty());
+    assert_eq!(
+        server
+            .level()
+            .item_name(&server.player(ana).unwrap().inventory().armour()[0].stack),
+        Some("minecraft:leather_helmet")
+    );
+
+    assert!(server.run(ana, "/demo compass").is_empty());
+    assert!(
+        server
+            .packets(ana)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::SetSpawnPosition(_)))
+    );
+
+    server.ticks(60);
+    assert!(server.run(ana, "/demo nojump").is_empty());
+    assert!(
+        server
+            .packets(ana)
+            .contains(&GamePacket::InputLocks(INPUT_LOCK_JUMP))
+    );
+
+    assert!(server.run(ana, "/demo npc").is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddPlayer(actor) if actor.name == "Shop"
+    )));
+    server.click_player(ana, FIRST_DISPLAY_ID);
+    server.tick();
+    assert_eq!(server.messages(ana), ["You clicked it"]);
+
+    assert!(server.run(ana, "/demo firework").is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket"
+    )));
+
+    server.ticks(60);
+    assert!(server.run(ana, "/demo dust").is_empty());
+    assert_eq!(server.messages(ana), ["Red, green and blue dust"]);
+
+    assert!(server.run(ana, "/demo coins").is_empty());
+    server.tick();
+    assert_eq!(server.messages(ana), ["5 coins, saved"]);
+
+    assert!(server.run(ana, "/demo zoom").is_empty());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet,
+        GamePacket::CameraInstruction(ins) if ins.field_of_view.is_some()
+    )));
+
+    server.ticks(60);
+    assert!(server.run(ana, "/demo copy").is_empty());
+    assert_eq!(server.messages(ana), ["Copied 12 blocks to the east"]);
+
+    assert!(server.run(ana, "/demo face").is_empty());
+    server.tick();
+    assert_eq!(server.player(ana).unwrap().rotation()[1], 90.0);
+}
+
+const COPIER: &str = r#"use xo::*;
+
+#[command("Copies the same corner again and again")]
+fn copy_a_lot() -> String {
+    let copies = (0..100).filter_map(|_| Building::copy([0, 64, 0], [15, 79, 15]));
+    copies.map(Building::forget).count().to_string()
+}
+"#;
+
+#[test]
+fn copying_buildings_counts_as_filling_blocks() {
+    let copier = build(&written("copier", COPIER), "copier");
+    let mut server = server(GameMode::Survival, [plugin("copier", &copier)]);
+    let ana = server.join("Ana");
+    server.tick();
+    assert_eq!(server.run(ana, "/copy-a-lot"), ["64"]);
+    server.tick();
+    assert_eq!(server.run(ana, "/copy-a-lot"), ["64"]);
 }

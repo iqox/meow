@@ -4,11 +4,13 @@
 mod act;
 mod blocks;
 mod bots;
+mod buildings;
 mod camera;
 mod check;
 mod combat;
 mod displays;
 mod events;
+mod fireworks;
 mod maps;
 mod menu;
 mod options;

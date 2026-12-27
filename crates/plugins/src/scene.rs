@@ -1,5 +1,5 @@
 use xo_contract::WeatherKind;
-use xo_player::{Control, MAX_PARTICLE_NAME_BYTES, Weather};
+use xo_player::{Control, MAX_PARTICLE_NAME_BYTES, Particle, Weather};
 
 use crate::check::{Ledger, is_valid_world_pos};
 use crate::shelf::Shelf;
@@ -22,17 +22,43 @@ pub(crate) fn show_particle(
     name: String,
     position: [f32; 3],
 ) {
-    if !is_valid_world_pos(position) || !is_valid_particle(&name) {
-        return;
+    if is_valid_world_pos(position) && is_valid_particle(&name) && take_particle(ledger, plugin) {
+        level.show_particle(&name, position);
     }
+}
+
+pub(crate) fn show_dust(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    plugin: &str,
+    colour: [u8; 3],
+    position: [f32; 3],
+) {
+    if is_valid_world_pos(position) && take_particle(ledger, plugin) {
+        level.show_effect(&Particle::dust(colour), position);
+    }
+}
+
+pub(crate) fn show_lightning(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    plugin: &str,
+    position: [f32; 3],
+) {
+    if is_valid_world_pos(position) && take_particle(ledger, plugin) {
+        level.show_lightning(position);
+    }
+}
+
+fn take_particle(ledger: &mut Ledger, plugin: &str) -> bool {
     let Some(left) = ledger.particles_left.checked_sub(1) else {
         ledger
             .unknowns
             .note_limit(plugin, "particles", MAX_PARTICLES);
-        return;
+        return false;
     };
     ledger.particles_left = left;
-    level.show_particle(&name, position);
+    true
 }
 
 fn is_valid_particle(name: &str) -> bool {

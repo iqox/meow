@@ -1,7 +1,8 @@
-pub use xo_contract::{BarColour, BarStyle, HudElement, ShakeKind};
+pub use xo_contract::{BarColour, BarStyle, HudElement, InputLock, ShakeKind};
 use xo_contract::{BossBarData, FadeData};
 
 pub(crate) const MAX_HUD_ELEMENTS: usize = 13;
+pub(crate) const MAX_INPUT_LOCKS: usize = 11;
 const DEFAULT_FADE_TICKS: u32 = 20;
 
 #[derive(Clone, Debug, PartialEq)]

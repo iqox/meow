@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use xo_player::{BASE_WALK_SPEED, Control, PlaybackId, PlayerId, RecordingId, Replay, Zone};
+use xo_player::{
+    BASE_WALK_SPEED, Control, PlaybackId, PlayerId, RecordingId, Replay, Structure, Zone,
+};
 
 use crate::shelf::Shelf;
 
@@ -16,10 +18,12 @@ pub(crate) struct Traces {
     pub(crate) hidden_players: BTreeSet<(PlayerId, PlayerId)>,
     pub(crate) kept_zones: Vec<Zone>,
     pub(crate) scenes: BTreeSet<PlayerId>,
+    pub(crate) locked_input: BTreeSet<PlayerId>,
     pub(crate) recordings: BTreeMap<u64, RecordingId>,
     pub(crate) replays: BTreeMap<u64, Arc<Replay>>,
     pub(crate) playbacks: BTreeMap<u64, PlaybackId>,
     pub(crate) maps: BTreeSet<String>,
+    pub(crate) buildings: BTreeMap<u64, Arc<Structure>>,
 }
 
 impl Traces {
@@ -64,6 +68,11 @@ impl Traces {
                 player.release_camera();
             }
         }
+        for id in traces.locked_input {
+            if let Some(mut player) = level.player(id) {
+                player.unlock_input();
+            }
+        }
         for recording in traces.recordings.into_values() {
             let _ = level.stop_recording(recording);
         }
@@ -85,10 +94,12 @@ impl Traces {
         self.hidden_players.append(&mut other.hidden_players);
         self.kept_zones.append(&mut other.kept_zones);
         self.scenes.append(&mut other.scenes);
+        self.locked_input.append(&mut other.locked_input);
         self.recordings.append(&mut other.recordings);
         self.replays.append(&mut other.replays);
         self.playbacks.append(&mut other.playbacks);
         self.maps.append(&mut other.maps);
+        self.buildings.append(&mut other.buildings);
     }
 
     pub(crate) fn forget(&mut self, player: PlayerId) {
@@ -99,6 +110,7 @@ impl Traces {
             &mut self.boss_bars,
             &mut self.hidden_hud,
             &mut self.scenes,
+            &mut self.locked_input,
         ] {
             players.remove(&player);
         }

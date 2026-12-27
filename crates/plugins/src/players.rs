@@ -1,10 +1,10 @@
 use xo_contract::{
     BarColour as ContractColour, BarStyle as ContractStyle, BossBarData, HudElement as ContractHud,
-    ItemData, Order, ShakeKind as ContractShake,
+    InputLock as ContractLock, ItemData, Order, ShakeKind as ContractShake,
 };
 use xo_player::{
     BarColour, BarStyle, BossBar, Control, Effect, Experience, Fade, HIGHEST_LEVEL,
-    HIGHEST_MAX_HEALTH, HudElement, LONGEST_SCENE_STEP_TICKS, PlayerId, ShakeKind,
+    HIGHEST_MAX_HEALTH, HudElement, InputLock, LONGEST_SCENE_STEP_TICKS, PlayerId, ShakeKind,
 };
 
 use crate::check::{
@@ -15,7 +15,8 @@ use crate::combat::MAX_PUSH;
 use crate::shelf::Shelf;
 
 const MAX_HUD_ELEMENTS: usize = 13;
-const MAX_SHAKE_INTENSITY: f32 = 4.0;
+const MAX_INPUT_LOCKS: usize = 11;
+pub(crate) const MAX_SHAKE_INTENSITY: f32 = 4.0;
 pub(crate) const MAX_FADE_TICKS: u32 = 200;
 const MAX_MOVEMENT_SPEED: f32 = 10.0;
 const MAX_ADDRESS_BYTES: usize = 255;
@@ -284,6 +285,36 @@ pub(crate) fn obey(
                 player.send_to(&name);
             }
         }
+        Order::PointCompass(id, position) => {
+            if is_valid_world_pos(position)
+                && let Some(mut player) = level.player(id)
+            {
+                player.point_compass(position);
+            }
+        }
+        Order::LockInput(id, locks) => {
+            if locks.is_empty() || locks.len() > MAX_INPUT_LOCKS {
+                return;
+            }
+            let locks: Vec<InputLock> = locks.into_iter().map(input_lock).collect();
+            if let Some(mut player) = level.player(id) {
+                player.lock_input(&locks);
+                ledger.traces.locked_input.insert(id);
+            }
+        }
+        Order::UnlockInput(id) => {
+            ledger.traces.locked_input.remove(&id);
+            if let Some(mut player) = level.player(id) {
+                player.unlock_input();
+            }
+        }
+        Order::SetTextBelowName(id, text) => {
+            if text.len() <= MAX_SCREEN_TEXT_BYTES
+                && let Some(mut player) = level.player(id)
+            {
+                player.set_text_below_name(text);
+            }
+        }
         _ => {}
     }
 }
@@ -387,10 +418,26 @@ const fn bar_style(style: ContractStyle) -> BarStyle {
     }
 }
 
-const fn shake_kind(kind: ContractShake) -> ShakeKind {
+pub(crate) const fn shake_kind(kind: ContractShake) -> ShakeKind {
     match kind {
         ContractShake::Positional => ShakeKind::Positional,
         ContractShake::Rotational => ShakeKind::Rotational,
+    }
+}
+
+const fn input_lock(lock: ContractLock) -> InputLock {
+    match lock {
+        ContractLock::Camera => InputLock::Camera,
+        ContractLock::Movement => InputLock::Movement,
+        ContractLock::Walking => InputLock::Walking,
+        ContractLock::Sneaking => InputLock::Sneaking,
+        ContractLock::Jumping => InputLock::Jumping,
+        ContractLock::Mounting => InputLock::Mounting,
+        ContractLock::Dismounting => InputLock::Dismounting,
+        ContractLock::Forward => InputLock::Forward,
+        ContractLock::Backward => InputLock::Backward,
+        ContractLock::Left => InputLock::Left,
+        ContractLock::Right => InputLock::Right,
     }
 }
 

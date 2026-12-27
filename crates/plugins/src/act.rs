@@ -1,11 +1,12 @@
-use xo_contract::{OptionValue, Order, Question, Reply};
+use xo_contract::{AimData, OptionValue, Order, Question, Reply};
 use xo_player::{
-    Control, FULL_FOOD, HOTBAR_SLOTS, INVENTORY_SLOTS, Level, MAX_GIVEN_ITEMS, MAX_SIDEBAR_LINES,
-    Sidebar, Sound, Title, Zone,
+    Control, FULL_FOOD, HOTBAR_SLOTS, INVENTORY_SLOTS, Level, MAX_AIM_DISTANCE, MAX_GIVEN_ITEMS,
+    MAX_SIDEBAR_LINES, PlayerId, Sidebar, Sound, Struck, Title, Zone,
 };
 
 use crate::blocks;
 use crate::bots;
+use crate::buildings;
 use crate::camera;
 use crate::check::{
     Ledger, MAX_SCREEN_TEXT_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, build_item, contract_mode,
@@ -13,6 +14,7 @@ use crate::check::{
 };
 use crate::combat;
 use crate::displays;
+use crate::fireworks;
 use crate::maps;
 use crate::menu;
 use crate::players;
@@ -56,6 +58,11 @@ pub(crate) fn obey(
                 && let Some(mut player) = level.player(id)
             {
                 player.teleport(place);
+            }
+        }
+        Order::TeleportFacing(id, place, rotation) => {
+            if let Some(mut player) = level.player(id) {
+                player.teleport_facing(place, rotation);
             }
         }
         Order::Wake { timer, ticks } => {
@@ -303,6 +310,20 @@ pub(crate) fn obey(
         Order::StopReplay(handle) => replays::stop_playback(level, ledger, handle),
         Order::DrawMap(name, data) => maps::draw(level, ledger, plugin, name, data),
         Order::EraseMap(name) => maps::erase(level, ledger, plugin, name),
+        Order::ShowLightning(position) => scene::show_lightning(level, ledger, plugin, position),
+        Order::ClearDroppedItems(from, to) => world::clear_dropped_items(level, from, to),
+        Order::DropItem(position, item) => world::drop_item(level, ledger, plugin, position, item),
+        Order::ShowDust(colour, position) => {
+            scene::show_dust(level, ledger, plugin, colour, position);
+        }
+        Order::LaunchFirework(data) => fireworks::launch(level, ledger, plugin, data),
+        Order::PasteBuilding {
+            id,
+            position,
+            quarters,
+            mirrored,
+        } => buildings::paste(level, ledger, plugin, id, position, quarters, mirrored),
+        Order::ForgetBuilding(id) => buildings::forget(ledger, id),
         other => players::obey(level, ledger, plugin, other),
     }
 }
@@ -384,6 +405,7 @@ pub(crate) fn answer(
             displays::show(level, ledger, plugin, data).map(Reply::Display)
         }
         Question::Time => Some(Reply::Time(shared.time())),
+        Question::Cause => Some(Reply::Text(ledger.cause.to_owned())),
         Question::IsLoaded(position) => {
             Some(Reply::Bool(world::is_loaded(&shared.terrain(), position)))
         }
@@ -401,6 +423,35 @@ pub(crate) fn answer(
             replays::play_replay(level, ledger, handle).map(Reply::Playback)
         }
         Question::ReplayTick(handle) => replays::tick(shared, ledger, handle).map(Reply::Tick),
+        Question::ShowRichDisplay(data) => {
+            displays::show_rich(level, ledger, plugin, data).map(Reply::Display)
+        }
+        Question::AimsAt(id, distance) => aims_at(level, id, distance).map(Reply::Aim),
+        Question::IsOperator(id) => shared
+            .player(id)
+            .map(|player| Reply::Bool(player.is_operator())),
+        Question::CopyBuilding(from, to) => {
+            buildings::copy(level, ledger, from, to).map(Reply::Building)
+        }
     };
     told.unwrap_or(Reply::Nothing)
+}
+
+fn aims_at(level: &mut Control<'_, Shelf>, id: PlayerId, distance: f32) -> Option<AimData> {
+    if !distance.is_finite() || distance <= 0.0 || distance > MAX_AIM_DISTANCE {
+        return None;
+    }
+    let aim = level.player(id)?.aims_at(distance)?;
+    let (player, block) = match aim.struck {
+        Struck::Player(other) => (Some(other), None),
+        Struck::Block { position, .. } => (
+            None,
+            Some(blocks::block_at(&level.terrain(), position, vec![position])),
+        ),
+    };
+    Some(AimData {
+        player,
+        block,
+        distance: aim.distance,
+    })
 }

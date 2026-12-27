@@ -1,8 +1,11 @@
 use std::vec::IntoIter;
 
 pub use xo_contract::Event;
-use xo_contract::{BlockAt, Blueprint, Happening, Kind, Parameter, PlayerNumber, Value, Verdict};
+use xo_contract::{
+    BlockAt, Blueprint, Happening, Kind, Parameter, PlayerNumber, Question, Reply, Value, Verdict,
+};
 
+use crate::display::Shown;
 pub use crate::item::SlotItem;
 use crate::menu;
 pub use crate::options::{
@@ -13,8 +16,16 @@ use crate::player::Player;
 use crate::saved;
 pub use crate::state::with_state;
 use crate::timer;
-use crate::wire::{decide, happening};
+use crate::wire::{ask, decide, happening};
 use crate::world::{Answer, Block, Position};
+
+#[must_use]
+pub fn cause() -> String {
+    match ask(Question::Cause) {
+        Reply::Text(cause) => cause,
+        _ => "other".to_owned(),
+    }
+}
 
 pub trait Known<T> {
     fn know(self) -> T;
@@ -23,6 +34,12 @@ pub trait Known<T> {
 impl Known<Player> for PlayerNumber {
     fn know(self) -> Player {
         Player(self)
+    }
+}
+
+impl Known<Shown> for u64 {
+    fn know(self) -> Shown {
+        Shown(self)
     }
 }
 

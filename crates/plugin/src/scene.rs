@@ -43,6 +43,16 @@ pub fn show_particle(name: impl Into<String>, position: impl Into<Position>) {
     order(Order::ShowParticle(name.into(), [x, y, z]));
 }
 
+pub fn show_dust(colour: [u8; 3], position: impl Into<Position>) {
+    let Position { x, y, z } = position.into();
+    order(Order::ShowDust(colour, [x, y, z]));
+}
+
+pub fn show_lightning(position: impl Into<Position>) {
+    let Position { x, y, z } = position.into();
+    order(Order::ShowLightning([x, y, z]));
+}
+
 pub fn play_sound(name: impl Into<String>, position: impl Into<Position>) {
     let Position { x, y, z } = position.into();
     order(Order::PlaySound(name.into(), [x, y, z]));

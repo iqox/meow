@@ -13,7 +13,7 @@ path = "main.rs"
 
 [workspace]
 members = ["examples/arsenal", "examples/duel", "examples/ruby", "examples/spleef", "crates/auth", "crates/binary", "crates/command", "crates/config", "crates/contract", "crates/gameplay", "crates/launcher", "crates/leveldb", "crates/nbt", "crates/nethernet", "crates/pack", "crates/player", "crates/plugin", "crates/plugin-macros", "crates/plugins", "crates/protocol", "crates/raknet", "crates/server", "crates/storage", "crates/testing", "crates/vanilla", "crates/world"]
-exclude = ["examples/countdown", "examples/duel-plugin", "examples/ruby-plugin", "examples/spleef-plugin", "examples/welcome", "modules", "target"]
+exclude = ["examples/countdown", "examples/demo", "examples/duel-plugin", "examples/ruby-plugin", "examples/spleef-plugin", "examples/welcome", "modules", "target"]
 
 [workspace.package]
 edition = "2024"
@@ -44,6 +44,7 @@ xo-auth = { path = "crates/auth" }
 xo-binary = { path = "crates/binary" }
 xo-command = { path = "crates/command" }
 xo-config = { path = "crates/config" }
+xo-contract = { path = "crates/contract" }
 xo-gameplay = { path = "crates/gameplay" }
 xo-leveldb = { path = "crates/leveldb" }
 xo-nbt = { path = "crates/nbt" }

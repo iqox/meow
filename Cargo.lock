@@ -2789,6 +2789,7 @@ dependencies = [
  "xo-binary",
  "xo-command",
  "xo-config",
+ "xo-contract",
  "xo-gameplay",
  "xo-launcher",
  "xo-leveldb",

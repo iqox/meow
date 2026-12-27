@@ -1,4 +1,4 @@
-use xo_contract::{DisplayData, DisplayKind, Order, Question, Reply};
+use xo_contract::{Order, Question, Reply, RichDisplayData, RichDisplayKind};
 
 use crate::item::Item;
 use crate::player::Player;
@@ -6,38 +6,60 @@ use crate::wire::{ask, order};
 use crate::world::{Block, Position};
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Display(DisplayData);
+pub struct Display(RichDisplayData);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Shown(pub(crate) u64);
 
 impl Display {
-    fn new(kind: DisplayKind) -> Self {
-        Self(DisplayData {
+    fn new(kind: RichDisplayKind) -> Self {
+        Self(RichDisplayData {
             kind,
             position: [0.0; 3],
             scale: 1.0,
             only_for: None,
+            label: None,
+            watching: 0.0,
         })
     }
 
     #[must_use]
     pub fn text(text: impl Into<String>) -> Self {
-        Self::new(DisplayKind::Text(text.into()))
+        Self::new(RichDisplayKind::Text(text.into()))
     }
 
     #[must_use]
     pub fn item(item: impl Into<Item>) -> Self {
-        Self::new(DisplayKind::Item(item.into().0))
+        Self::new(RichDisplayKind::Item(item.into().0))
     }
 
     #[must_use]
     pub fn block(block: impl Into<Block>) -> Self {
         let block = block.into().0;
-        Self::new(DisplayKind::Block {
+        Self::new(RichDisplayKind::Block {
             name: block.name,
             properties: block.properties,
         })
+    }
+
+    #[must_use]
+    pub fn character(player: Player) -> Self {
+        Self::new(RichDisplayKind::Character(player.0))
+    }
+
+    #[must_use]
+    pub fn watching(mut self, blocks: impl Into<f64>) -> Self {
+        self.0.watching = blocks.into() as f32;
+        self
+    }
+
+    #[must_use]
+    pub fn labelled(mut self, text: impl Into<String>) -> Self {
+        match &mut self.0.kind {
+            RichDisplayKind::Text(current) => *current = text.into(),
+            _ => self.0.label = Some(text.into()),
+        }
+        self
     }
 
     #[must_use]
@@ -60,7 +82,7 @@ impl Display {
     }
 
     pub fn show(self) -> Option<Shown> {
-        match ask(Question::ShowDisplay(self.0)) {
+        match ask(Question::ShowRichDisplay(self.0)) {
             Reply::Display(id) => Some(Shown(id)),
             _ => None,
         }
