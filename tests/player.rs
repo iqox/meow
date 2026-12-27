@@ -756,7 +756,12 @@ fn mine_block_checks_the_held_stack() {
             }],
         )
     };
+    assert_eq!(accepted(&mut inventory, &mine(-1, 0)), []);
     assert_eq!(accepted(&mut inventory, &mine(2, 0)), []);
+    assert_eq!(
+        inventory.handle(&mine(-9, 0)).outcome,
+        StackOutcome::Rejected
+    );
     assert_eq!(
         inventory.handle(&mine(9, 0)).outcome,
         StackOutcome::Rejected

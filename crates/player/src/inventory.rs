@@ -981,11 +981,10 @@ impl Transaction<'_> {
         let index = u8::try_from(hotbar_slot)
             .ok()
             .filter(|slot| *slot < HOTBAR_SLOTS)?;
-        let expected = self
-            .get(Location::Slot(usize::from(index)))
-            .as_ref()
-            .map_or(0, |slot| slot.id);
-        (stack_id == expected).then_some(())
+        let location = Location::Slot(usize::from(index));
+        let last_request = self.last_requests.get(&location).copied();
+        self.is_known(location, stack_id, last_request)
+            .then_some(())
     }
 
     fn transfer(&mut self, count: u8, source: SlotRef, destination: SlotRef) -> Option<()> {
@@ -1130,14 +1129,16 @@ impl Transaction<'_> {
             }
             _ => self.last_requests.get(&location).copied(),
         };
+        let is_known = location == Location::Created
+            || self.is_known(location, reference.stack_id, last_request);
+        is_known.then_some(location)
+    }
+
+    fn is_known(&self, location: Location, stack_id: i32, last_request: Option<i32>) -> bool {
         let expected = self.get(location).as_ref().map_or(0, |slot| slot.id);
-        let matches = location == Location::Created
-            || reference.stack_id == expected
-            || (reference.stack_id < 0
-                && (last_request == Some(reference.stack_id)
-                    || (reference.stack_id == self.request_id
-                        && self.changed.contains(&location))));
-        matches.then_some(location)
+        let is_changed_now = || stack_id == self.request_id && self.changed.contains(&location);
+        stack_id == expected
+            || (stack_id < 0 && (last_request == Some(stack_id) || is_changed_now()))
     }
 
     fn get(&self, location: Location) -> &Option<Slot> {
