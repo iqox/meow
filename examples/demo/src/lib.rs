@@ -187,7 +187,7 @@ fn show(player: Player, thing: &str) {
             after(seconds(5), move || player.set_burning(false));
         }
         "xp" => player.set_experience(7, 0.5),
-        "hearts" => player.add_effect(Effect::Absorption, 2, seconds(60)),
+        "hearts" => player.add_effect(Effect::Absorption, 2, seconds(60), true),
         "text" => {
             Display::text("Hello!\nFloating text")
                 .at([x, y + 2.5, z + 2.0])
@@ -211,7 +211,7 @@ fn show(player: Player, thing: &str) {
             after(seconds(5), move || player.show_hud());
         }
         "list" => player.set_list_name("§c[Red] Tester"),
-        "haste" => player.add_effect(Effect::Haste, 3, seconds(30)),
+        "haste" => player.add_effect(Effect::Haste, 3, seconds(30), true),
         "sweep" => clear_dropped_items([bx - 16, by - 16, bz - 16], [bx + 16, by + 16, bz + 16]),
         "hunger" => player.set_food(6),
         "face" => player.teleport_facing(place, 0.0, 90.0),

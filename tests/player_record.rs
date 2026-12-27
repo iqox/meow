@@ -364,11 +364,13 @@ fn health_and_effects_come_back_and_impossible_ones_are_refused() {
             effect: Effect::Speed,
             level: 255,
             ticks: 1_200,
+            has_particles: true,
         },
         ActiveEffect {
             effect: Effect::SlowFalling,
             level: 1,
             ticks: 1,
+            has_particles: false,
         },
     ];
     assert_eq!(load(&save(&kept)), Ok(kept));

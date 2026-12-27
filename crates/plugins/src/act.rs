@@ -215,7 +215,18 @@ pub(crate) fn obey(
             combat::set_armour(level, ledger, plugin, id, piece, item);
         }
         Order::AddEffect(id, name, amplifier, ticks) => {
-            combat::add_effect(level, ledger, plugin, id, &name, amplifier, ticks);
+            if let Some(effect) = combat::known_effect(ledger, plugin, &name)
+                && let Some(mut player) = level.player(id)
+            {
+                player.add_effect(effect, amplifier, u64::from(ticks));
+            }
+        }
+        Order::AddEffectWithoutParticles(id, name, amplifier, ticks) => {
+            if let Some(effect) = combat::known_effect(ledger, plugin, &name)
+                && let Some(mut player) = level.player(id)
+            {
+                player.add_effect_without_particles(effect, amplifier, u64::from(ticks));
+            }
         }
         Order::ClearEffects(id) => {
             if let Some(mut player) = level.player(id) {

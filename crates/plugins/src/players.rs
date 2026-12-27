@@ -3,15 +3,15 @@ use xo_contract::{
     InputLock as ContractLock, ItemData, Order, ShakeKind as ContractShake,
 };
 use xo_player::{
-    BarColour, BarStyle, BossBar, Control, Effect, Experience, Fade, HIGHEST_LEVEL,
-    HIGHEST_MAX_HEALTH, HudElement, InputLock, LONGEST_SCENE_STEP_TICKS, PlayerId, ShakeKind,
+    BarColour, BarStyle, BossBar, Control, Experience, Fade, HIGHEST_LEVEL, HIGHEST_MAX_HEALTH,
+    HudElement, InputLock, LONGEST_SCENE_STEP_TICKS, PlayerId, ShakeKind,
 };
 
 use crate::check::{
-    Ledger, MAX_NAME_BYTES, MAX_SCREEN_TEXT_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, NAMESPACE,
-    build_item, is_valid_sound, is_valid_world_pos,
+    Ledger, MAX_NAME_BYTES, MAX_SCREEN_TEXT_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, build_item,
+    is_valid_sound, is_valid_world_pos,
 };
-use crate::combat::MAX_PUSH;
+use crate::combat::{MAX_PUSH, known_effect};
 use crate::shelf::Shelf;
 
 const MAX_HUD_ELEMENTS: usize = 13;
@@ -353,18 +353,9 @@ fn remove_effect(
     id: PlayerId,
     name: &str,
 ) {
-    if level.player(id).is_none() {
-        return;
-    }
-    let short = name.strip_prefix(NAMESPACE).unwrap_or(name);
-    let effect = (name.len() <= MAX_NAME_BYTES)
-        .then(|| Effect::named(short))
-        .flatten();
-    let Some(effect) = effect else {
-        ledger.unknowns.note(plugin, "effect", name);
-        return;
-    };
-    if let Some(mut player) = level.player(id) {
+    if let Some(effect) = known_effect(ledger, plugin, name)
+        && let Some(mut player) = level.player(id)
+    {
         player.remove_effect(effect);
     }
 }

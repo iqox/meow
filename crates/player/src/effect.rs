@@ -113,6 +113,7 @@ pub struct ActiveEffect {
     pub effect: Effect,
     pub level: u8,
     pub ticks: u32,
+    pub has_particles: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -202,8 +203,10 @@ impl Effects {
     }
 
     pub(crate) fn shown(&self) -> i64 {
-        let ids = self.0.keys().take(SHOWN_EFFECTS);
-        ids.fold(0, |shown, effect| (shown << 7) | ((*effect as i64) << 1))
+        let visible = self.0.values().filter(|active| active.has_particles);
+        visible.take(SHOWN_EFFECTS).fold(0, |shown, active| {
+            (shown << 7) | ((active.effect as i64) << 1)
+        })
     }
 }
 
@@ -217,7 +220,7 @@ pub(crate) fn effect_packet(
         change,
         effect: active.effect as i32,
         amplifier: i32::from(active.level) - 1,
-        has_particles: true,
+        has_particles: active.has_particles,
         ticks: i32::try_from(active.ticks).unwrap_or(i32::MAX),
     })
 }

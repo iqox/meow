@@ -172,13 +172,13 @@ impl Player {
         order(Order::SetArmour(self.0, piece as u8, item.into_slot()));
     }
 
-    pub fn add_effect(self, effect: Effect, level: u8, ticks: u32) {
-        order(Order::AddEffect(
-            self.0,
-            effect.name().to_owned(),
-            level,
-            ticks,
-        ));
+    pub fn add_effect(self, effect: Effect, level: u8, ticks: u32, has_particles: bool) {
+        let name = effect.name().to_owned();
+        order(if has_particles {
+            Order::AddEffect(self.0, name, level, ticks)
+        } else {
+            Order::AddEffectWithoutParticles(self.0, name, level, ticks)
+        });
     }
 
     pub fn clear_effects(self) {

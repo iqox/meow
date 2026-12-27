@@ -51,29 +51,15 @@ pub(crate) fn set_armour(
     }
 }
 
-pub(crate) fn add_effect(
-    level: &mut Control<'_, Shelf>,
-    ledger: &mut Ledger,
-    plugin: &str,
-    id: PlayerId,
-    name: &str,
-    amplifier: u8,
-    ticks: u32,
-) {
-    if level.player(id).is_none() {
-        return;
-    }
+pub(crate) fn known_effect(ledger: &mut Ledger, plugin: &str, name: &str) -> Option<Effect> {
     let short = name.strip_prefix(NAMESPACE).unwrap_or(name);
     let effect = (name.len() <= MAX_NAME_BYTES)
         .then(|| Effect::named(short))
         .flatten();
-    let Some(effect) = effect else {
+    if effect.is_none() {
         ledger.unknowns.note(plugin, "effect", name);
-        return;
-    };
-    if let Some(mut player) = level.player(id) {
-        player.add_effect(effect, amplifier, u64::from(ticks));
     }
+    effect
 }
 
 pub(crate) fn hurt(level: &mut Control<'_, Shelf>, id: PlayerId, amount: f32) {

@@ -43,6 +43,7 @@ const EXPERIENCE: &str = "Experience";
 const LEVEL: &str = "Level";
 const PROGRESS: &str = "Progress";
 const EFFECTS: &str = "ActiveEffects";
+const SHOWS_PARTICLES: &str = "ShowParticles";
 const EFFECT_ID: &str = "Id";
 const AMPLIFIER: &str = "Amplifier";
 const DURATION: &str = "Duration";
@@ -405,6 +406,10 @@ fn write_effect(active: &ActiveEffect) -> NbtTag {
             NbtTag::Byte(active.level.saturating_sub(1) as i8),
         ),
         (DURATION, NbtTag::Int(active.ticks.cast_signed())),
+        (
+            SHOWS_PARTICLES,
+            NbtTag::Byte(i8::from(active.has_particles)),
+        ),
     ])
 }
 
@@ -424,6 +429,7 @@ fn read_effects(root: &NbtTag) -> Result<Vec<ActiveEffect>, RecordError> {
             effect: Effect::from_wire(*id)?,
             level: amplifier.cast_unsigned().checked_add(1)?,
             ticks: u32::try_from(*ticks).ok().filter(|ticks| *ticks > 0)?,
+            has_particles: entry.get(SHOWS_PARTICLES) != Some(&NbtTag::Byte(0)),
         }),
         _ => None,
     };

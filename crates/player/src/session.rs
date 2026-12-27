@@ -697,6 +697,7 @@ impl PlaySession {
                 effect,
                 level: 1,
                 ticks: 0,
+                has_particles: false,
             };
             out.push(effect_packet(self.runtime_id, EffectChange::Removed, over));
             if effect == Effect::Absorption {

@@ -863,6 +863,7 @@ pub enum Order {
     TeleportFacing(PlayerNumber, [f32; 3], [f32; 2]),
     HideHealthBelowNames,
     HideScoresInList,
+    AddEffectWithoutParticles(PlayerNumber, String, u8, u32),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

@@ -197,6 +197,42 @@ fn has_flag(metadata: &ActorMetadata, flag: u32) -> bool {
 }
 
 #[test]
+fn an_effect_without_particles_works_and_nobody_sees_it() {
+    let (mut server, ana, luis) = arena();
+    with(&mut server, ana, |player| {
+        player.add_effect(Effect::Speed, 1, seconds(9));
+        player.add_effect_without_particles(Effect::NightVision, 1, seconds(9));
+    });
+    server.tick();
+    let told = server.packets(ana).into_iter();
+    let told: Vec<(i32, bool)> = told
+        .filter_map(|packet| match packet {
+            GamePacket::MobEffect(effect) => Some((effect.effect, effect.has_particles)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [(1, true), (16, false)]);
+    let seen = |server: &mut TestServer| {
+        let packets = server.packets(luis).into_iter();
+        let shown = packets.filter_map(|packet| match packet {
+            GamePacket::SetActorData(data) if data.runtime_id == ana => {
+                data.metadata.0.get(&METADATA_VISIBLE_EFFECTS).cloned()
+            }
+            _ => None,
+        });
+        shown.last()
+    };
+    assert_eq!(seen(&mut server), Some(MetadataValue::Long(2)));
+    with(&mut server, ana, |player| {
+        player.add_effect_without_particles(Effect::Speed, 1, seconds(9));
+    });
+    server.tick();
+    assert_eq!(seen(&mut server), Some(MetadataValue::Long(0)));
+    let session = server.player(ana).unwrap();
+    assert_eq!(session.effect_level(Effect::Speed), 1);
+}
+
+#[test]
 fn others_stop_seeing_an_invisible_player() {
     let (mut server, ana, luis) = arena();
     with(&mut server, ana, |player| {

@@ -235,7 +235,8 @@ operator)]` keeps the command for operators.
 - `player.count_item("arrow")` counts matching items, `player.take_item("arrow",
   1)` takes them and returns `bool`, and `player.cool_down("ender_pearl",
   seconds(3))` / `player.is_cooling_down("ender_pearl")` manage cooldowns.
-- `player.add_effect(Effect::Regeneration, 2, seconds(5))` adds an `Effect`,
+- `player.add_effect(Effect::Regeneration, 2, seconds(5), true)` adds an `Effect`;
+  write `false` at the end to hide its particles,
   `player.remove_effect(Effect::Regeneration)` removes one effect,
   `player.clear_effects()` removes all effects, `player.set_food(19)` sets
   food up to 20, and `player.pause_hunger(true)` pauses hunger for that player.

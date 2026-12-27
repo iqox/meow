@@ -1047,10 +1047,30 @@ impl PlayerControl<'_> {
     }
 
     pub fn add_effect(&mut self, effect: Effect, level: u8, ticks: u64) -> &mut Self {
+        self.activate_effect(effect, level, ticks, true)
+    }
+
+    pub fn add_effect_without_particles(
+        &mut self,
+        effect: Effect,
+        level: u8,
+        ticks: u64,
+    ) -> &mut Self {
+        self.activate_effect(effect, level, ticks, false)
+    }
+
+    fn activate_effect(
+        &mut self,
+        effect: Effect,
+        level: u8,
+        ticks: u64,
+        has_particles: bool,
+    ) -> &mut Self {
         let active = ActiveEffect {
             effect,
             level,
             ticks: u32::try_from(ticks).unwrap_or(LONGEST_EFFECT_TICKS),
+            has_particles,
         };
         self.change(|session, out| {
             if session.is_alive() {

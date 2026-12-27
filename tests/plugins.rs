@@ -2216,8 +2216,8 @@ fn kit_up(player: Player) {
     );
     player.set_armour(Armour::Legs, "iron_leggings");
     player.set_armour(Armour::Feet, "iron_boots");
-    player.add_effect(Effect::Regeneration, 2, seconds(5));
-    player.add_effect(Effect::Speed, 1, seconds(10));
+    player.add_effect(Effect::Regeneration, 2, seconds(5), true);
+    player.add_effect(Effect::Speed, 1, seconds(10), false);
     player.set_food(19);
 }
 
@@ -2388,6 +2388,8 @@ fn plugin_armour_effects_food_inventory_and_cooldowns_work() {
     );
     assert_eq!(session.effect_level(Effect::Regeneration), 2);
     assert_eq!(session.effect_level(Effect::Speed), 1);
+    let shows = |effect| session.effect(effect).unwrap().has_particles;
+    assert!(shows(Effect::Regeneration) && !shows(Effect::Speed));
     assert_eq!(session.food(), 19);
 
     assert!(server.run(ana, "/clear-fx").is_empty());
@@ -2647,7 +2649,7 @@ fn release_item(player: Player, item: String, ticks: u32) {
 #[event]
 fn consume(player: Player, item: String) {
     if item == "golden_apple" {
-        player.add_effect(Effect::Regeneration, 2, seconds(5));
+        player.add_effect(Effect::Regeneration, 2, seconds(5), true);
     }
 }
 
@@ -4711,7 +4713,7 @@ fn set_state(player: Player, other: Player) {
     player.set_max_health(30.0);
     player.set_experience(7, 0.5);
     player.set_burning(true);
-    player.add_effect(Effect::Speed, 2, 200);
+    player.add_effect(Effect::Speed, 2, 200, true);
     player.remove_effect(Effect::Speed);
     player.set_offhand(Item::new("shield"));
     player.damage_held(5);

@@ -438,6 +438,7 @@ impl Level {
                     effect,
                     level: amplifier.unwrap_or(0).saturating_add(1),
                     ticks: seconds.saturating_mul(TICKS_PER_SECOND),
+                    has_particles: true,
                 };
                 self.give_effect(caller, &target, active, out)
             }
