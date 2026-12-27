@@ -997,6 +997,10 @@ impl PlaySession {
         self.menu.as_ref().map(|menu| (menu.title(), menu.items()))
     }
 
+    pub(crate) fn chest_menu_number(&self) -> Option<u32> {
+        self.menu.as_ref().map(|menu| menu.id)
+    }
+
     #[must_use]
     pub fn menu_window(&self) -> Option<u8> {
         let menu = self.menu.as_ref().filter(|menu| menu.is_open())?;

@@ -193,6 +193,13 @@ impl<M: Module> Control<'_, M> {
         self.level.close_forms(id, self.out);
     }
 
+    #[must_use]
+    pub fn chest_shown(&self, id: PlayerId) -> Option<u32> {
+        self.level
+            .player(id)
+            .and_then(PlaySession::chest_menu_number)
+    }
+
     pub fn show_chest(&mut self, id: PlayerId, menu: ChestMenu<M>) -> bool {
         let (content, handler) = menu.into_parts();
         let menu = self.level.show_chest(id, content, self.out);

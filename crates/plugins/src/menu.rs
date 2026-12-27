@@ -88,11 +88,15 @@ pub(crate) fn show_chest(
         shelf.answer_menu(level, &name, start, id, menu, None);
     });
     let is_shown = level.show_chest(player, built);
+    if let Some(chest) = level.chest_shown(player).filter(|_| is_shown) {
+        ledger.traces.chests.insert(player, chest);
+    }
     finish_show(ledger, player, menu, MenuKind::Chest, is_shown);
 }
 
 pub(crate) fn close_chest(level: &mut Control<'_, Shelf>, ledger: &Ledger, player: PlayerId) {
-    if matches!(ledger.open_menus.get(&player), Some((_, MenuKind::Chest))) {
+    let own = ledger.traces.chests.get(&player).copied();
+    if own.is_some() && level.chest_shown(player) == own {
         level.close_chest(player);
     }
 }
@@ -105,7 +109,7 @@ fn prepare_open(
 ) {
     match ledger.open_menus.get(&player) {
         Some((_, MenuKind::Form)) => level.close_forms(player),
-        Some((_, MenuKind::Chest)) if closes_chest => level.close_chest(player),
+        Some((_, MenuKind::Chest)) if closes_chest => close_chest(level, ledger, player),
         _ => {}
     }
 }

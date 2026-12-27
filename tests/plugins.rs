@@ -5762,6 +5762,11 @@ const OTHER_SHOP: &str = r#"use xo::*;
 fn meddle_chest(player: Player) {
     player.close_chest();
 }
+
+#[command("Opens another chest")]
+fn other_chest(player: Player) {
+    player.show_chest(ChestMenu::new("Other").slot(4, "apple", |_| {}));
+}
 "#;
 
 fn shop_plugin() -> &'static [u8] {
@@ -5890,7 +5895,7 @@ fn chest_menus_run_slots_keep_items_close_and_isolate_plugins() {
 }
 
 #[test]
-fn reload_with_a_chest_open_ignores_previous_plugin_answers() {
+fn a_plugin_answers_and_closes_only_the_chests_it_opened() {
     change_chest_folder(vec![plugin("shop", shop_plugin())]);
     let modules = Plugins::default().add_to(Modules::default().with(|| ChestFolder));
     let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
@@ -5924,6 +5929,46 @@ fn reload_with_a_chest_open_ignores_previous_plugin_answers() {
     server.tick();
     assert_eq!(server.messages(ana), ["bought:1"]);
     assert_eq!(server.run(ana, "/shop-stats"), ["1"]);
+    drop(server);
+    close_only_own_chests();
+}
+
+fn close_only_own_chests() {
+    let both = || vec![plugin("other", other_shop()), plugin("shop", shop_plugin())];
+    change_chest_folder(both());
+    let modules = Plugins::default().add_to(Modules::default().with(|| ChestFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    server.tick();
+    let title = |server: &TestServer| {
+        let menu = server.player(ana).unwrap().chest_menu();
+        menu.map(|(title, _)| title.to_owned())
+    };
+
+    assert!(server.run(ana, "/shop").is_empty());
+    server.ticks(10);
+    assert!(server.run(ana, "/other-chest").is_empty());
+    server.ticks(60);
+    assert!(server.run(ana, "/shut-shop").is_empty());
+    server.ticks(2);
+    assert_eq!(title(&server).as_deref(), Some("Other"));
+
+    change_chest_folder(vec![plugin("other", other_shop())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    assert_eq!(title(&server).as_deref(), Some("Other"));
+
+    change_chest_folder(both());
+    assert!(server.reload_options().is_ok());
+    server.ticks(60);
+    assert!(server.run(ana, "/shop").is_empty());
+    server.ticks(10);
+    assert_eq!(title(&server).as_deref(), Some("Shop"));
+    change_chest_folder(vec![plugin("other", other_shop())]);
+    assert!(server.reload_options().is_ok());
+    server.tick();
+    assert_eq!(title(&server), None);
 }
 
 const WORLD_PLUGIN: &str = r#"use xo::*;
