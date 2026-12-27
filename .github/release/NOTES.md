@@ -9,6 +9,7 @@ The server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs witho
 **Fixed**
 
 - A player who is kicked or refused always sees the reason.
+- Arrows share the 10-tick wait with other hits, so the three arrows of Multishot no longer hurt three times.
 - Removing a plugin also removes its combat rules, scoreboards, and names. Plugins can turn them off with `set_combat(None)`, `hide_health_below_names()`, and `hide_scores_in_list()`.
 - A file in `plugins` that is not a plugin is explained in plain words.
 

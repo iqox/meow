@@ -400,6 +400,62 @@ fn crossbow_charges_fires_and_supports_multishot() {
     assert_eq!(arrows, 3);
 }
 
+fn crossbow_duel(enchantments: &[Enchantment]) -> (TestServer, PlayerId, PlayerId) {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    assert_eq!(server.level_mut().install(combat::module()), Ok(()));
+    let [x, y, z] = SPAWN;
+    server.walk_to(leo, [x, y, z + 1.5]);
+    let crossbow = item(&server, "crossbow", 1);
+    let crossbow = enchantments
+        .iter()
+        .fold(crossbow, |bow, &enchantment| bow.enchanted(enchantment, 1));
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(crossbow);
+    items.slots[1] = Some(item(&server, "arrow", 5));
+    dress(&mut server, ana, items);
+    draw_and_release(&mut server, ana, 0, 25);
+    server.ticks(20);
+    server.packets(leo);
+    (server, ana, leo)
+}
+
+#[test]
+fn arrows_that_arrive_together_hurt_once() {
+    let losses = [&[][..], &[Enchantment::Multishot]].map(|enchantments| {
+        let (mut server, ana, leo) = crossbow_duel(enchantments);
+        let before = health(&server, leo);
+        server.click_air(ana);
+        server.ticks(5);
+        before - health(&server, leo)
+    });
+    assert!(losses[0] > 0.0);
+    assert_eq!(losses[0], losses[1]);
+}
+
+#[test]
+fn an_arrow_and_a_blow_share_the_wait() {
+    let (mut server, ana, leo) = crossbow_duel(&[]);
+    let before = health(&server, leo);
+    server.click_air(ana);
+    server.ticks(3);
+    let shot = before - health(&server, leo);
+    assert!(shot > 0.0);
+    server.attack(ana, leo);
+    server.tick();
+    assert_eq!(before - health(&server, leo), shot);
+
+    let (mut server, ana, leo) = crossbow_duel(&[]);
+    let before = health(&server, leo);
+    server.attack(ana, leo);
+    server.tick();
+    assert!(health(&server, leo) < before);
+    server.packets(leo);
+    server.click_air(ana);
+    server.ticks(3);
+    assert_eq!(before - health(&server, leo), shot);
+    assert!(!is_pushed(&server.packets(leo), leo));
+}
+
 #[test]
 fn trident_comes_back_keeping_enchantments_and_custom_name() {
     let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);

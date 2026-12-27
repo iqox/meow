@@ -1035,10 +1035,7 @@ fn strike_arrow(level: &mut Control<'_, Projectiles>, impact: &Impact, arrow: Ar
     if !player.session().is_some_and(is_targetable) {
         return;
     }
-    let damage = player
-        .session()
-        .map_or(base, |session| session.resist(base, cause));
-    player.strike(damage, cause, None, away(impact.velocity, push_speed));
+    player.shoot(base, cause, away(impact.velocity, push_speed));
     if arrow.flame {
         player.ignite(FLAME_TICKS);
     }

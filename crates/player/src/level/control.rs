@@ -927,6 +927,17 @@ impl PlayerControl<'_> {
         })
     }
 
+    pub fn shoot(&mut self, base: f32, cause: Cause, push: [f32; 3]) -> &mut Self {
+        self.harm(Harm::Suffered {
+            base,
+            power: base,
+            cause,
+            weapon: None,
+            is_critical: false,
+            push: Some(push),
+        })
+    }
+
     pub fn kill(&mut self) -> &mut Self {
         self.harm(Harm::Death)
     }
