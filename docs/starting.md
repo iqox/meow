@@ -55,7 +55,7 @@ On Docker Desktop, or if you cannot use `--network host`, open only UDP so the g
 docker run -dit --name xo -p 19132:19132/udp -v xo-data:/data --stop-timeout 30 xo
 ```
 
-To use NetherNet without `--network host`, set `public_address` and `peer_ports` (for example `"20000-20099"`) in `configuration.toml`, and publish TCP `19132`, UDP `19132`, and that UDP port range with `-p`. Do not open TCP `19132` without setting `public_address`, or the server would give the player an address inside Docker that cannot be reached.
+To use NetherNet without `--network host`, set `public_address` and `peer_ports` (for example `"20000-20099"`) in `config.toml`, and publish TCP `19132`, UDP `19132`, and that UDP port range with `-p`. Do not open TCP `19132` without setting `public_address`, or the server would give the player an address inside Docker that cannot be reached.
 
 - `-v xo-data:/data` keeps the settings and worlds. If you use a folder of your computer instead, give it to user `10001`: `sudo chown 10001:10001 myfolder`.
 - `docker logs xo` shows the log.
@@ -73,9 +73,9 @@ Your worlds, players, settings, and plugins are not part of the program, so an u
    - Docker: type `git pull`, build the image again, `docker rm xo`, and start it with the same `docker run`. The volume keeps everything.
 3. Start the server and read the first lines. They say if a [plugin](plugins.md) could not be used.
 
-The first start after version 0.0.2 turns each `.redb` world into a Minecraft folder, and keeps the file with `.old` at the end of its name. It also renames the `xo.toml` of version 0.0.1 to `configuration.toml`. You do not have to change your settings. See [worlds](worlds.md#a-world-is-a-minecraft-folder).
+The first start after version 0.0.2 turns each `.redb` world into a Minecraft folder, and keeps the file with `.old` at the end of its name. The settings are renamed to `config.toml` by themselves: older versions called them `configuration.toml` or `xo.toml`. You do not have to change your settings. See [worlds](worlds.md#a-world-is-a-minecraft-folder).
 
-New options do not appear in your `configuration.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
+New options do not appear in your `config.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
 
 ## Join
 

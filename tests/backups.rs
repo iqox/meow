@@ -280,9 +280,9 @@ fn settings_that_are_gone_do_not_keep_a_whole_backup() {
     make(
         &backups,
         0,
-        &["world.redb", "configuration.toml", "config/duels.toml"],
+        &["world.redb", "config.toml", "config/duels.toml"],
     );
-    make(&backups, 1, &["world.redb", "configuration.toml"]);
+    make(&backups, 1, &["world.redb", "config.toml"]);
     assert_eq!(backups.prune(1).unwrap(), 1);
     assert_eq!(folder.names().len(), 1);
 }

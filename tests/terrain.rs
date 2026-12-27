@@ -209,7 +209,7 @@ fn first_words(name: &str, settings: &str, stored: Option<&str>) -> String {
     let folder = std::env::temp_dir().join(format!("xo-land-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("configuration.toml"), settings).unwrap();
+    std::fs::write(folder.join("config.toml"), settings).unwrap();
     if let Some(generator) = stored {
         std::fs::create_dir_all(folder.join("worlds")).unwrap();
         let path = folder.join("worlds/main");

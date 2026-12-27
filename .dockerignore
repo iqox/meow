@@ -9,6 +9,7 @@ worlds
 *.key
 xo.toml
 configuration.toml
+config.toml
 /config
 modules.toml
 access.toml

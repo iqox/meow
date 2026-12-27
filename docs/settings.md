@@ -1,6 +1,6 @@
 # Settings
 
-The settings are in `configuration.toml`, in the folder where you start the server. The server creates the file the first time and never changes it after that.
+The settings are in `config.toml`, in the folder where you start the server. The server creates the file the first time and never changes it after that.
 
 Stop the server, edit the file, and start it again. If an option is misspelled or has a wrong value, the server does not start and tells you which one. A missing option uses the default.
 
