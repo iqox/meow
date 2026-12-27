@@ -1575,6 +1575,19 @@ fn plugin_options_files_are_created_kept_and_checked_against_modules() {
 }
 
 #[test]
+fn starting_creates_the_plugins_folder() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("first_start");
+    let _ = std::fs::remove_dir_all(&root);
+    let folder = root.join("plugins");
+    for _ in 0..2 {
+        let loaded = xo_server::read_plugins(&folder, &root.join("config"), &[]).unwrap();
+        assert_eq!(loaded.iter().count(), 0);
+        assert!(folder.is_dir());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn unsupported_option_kind_fails_to_compile_with_clear_message() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugins");
     let source = r#"use xo::*;

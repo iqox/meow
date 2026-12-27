@@ -12,8 +12,9 @@ you start it from. Players need port 19132, TCP and UDP. Press Ctrl+C to
 save the world and stop.
 
 Games and features (plugins)
-  Put the .wasm file of a plugin in the folder "plugins", next to the
-  server, and type "reload". To make your own plugin you need Rust:
+  The server creates the folder "plugins" the first time it starts. Put
+  the .wasm file of a plugin there and type "reload". To make your own
+  plugin you need Rust:
   https://github.com/iqox/xo/blob/main/docs/plugins.md
 
 Guides: https://github.com/iqox/xo/tree/main/docs

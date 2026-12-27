@@ -17,6 +17,7 @@ All of them can use [plugins](plugins.md).
 1. Open the [latest version](https://github.com/iqox/xo/releases/latest) and download the file for your computer: `windows-x64.zip`, `linux-x64.tar.gz`, or `linux-arm64.tar.gz`.
 2. Unpack it.
 3. On Windows, run `xo.exe`. On Linux, open a terminal in the folder and type `./xo`.
+4. The server creates its files and the folder `plugins`. To add a plugin, put its `.wasm` file there and type `reload`.
 
 The file `SHA256SUMS` lets you check that the download is complete. Windows may warn you, because the program is not signed.
 

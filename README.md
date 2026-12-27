@@ -178,7 +178,7 @@ Edit `xo.toml` and restart the server, or type `reload` to apply the name, the d
 
 ### Installing Plugins
 
-A plugin adds a game or a feature to the whole server. It is one `.wasm` file. Copy it into the folder `plugins` and type `reload`:
+A plugin adds a game or a feature to the whole server. It is one `.wasm` file. Copy it into the folder `plugins`, which the server creates when it starts, and type `reload`:
 
 ```text
 plugins/

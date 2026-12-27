@@ -14,7 +14,14 @@ pub fn read_plugins(
     options_folder: &Path,
     module_options: &[&str],
 ) -> io::Result<Plugins> {
+    fs::create_dir_all(folder)?;
     let loaded = load_plugins(folder, module_options)?;
+    if loaded.is_empty() {
+        tracing::info!(
+            "no plugins yet: put their .wasm files in the folder {} and type reload",
+            folder.display()
+        );
+    }
     configure_plugins(loaded, options_folder)
 }
 
