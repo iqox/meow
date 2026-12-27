@@ -8,6 +8,7 @@ worlds
 *.redb.new
 *.key
 xo.toml
+configuration.toml
 /config
 modules.toml
 access.toml

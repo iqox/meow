@@ -24,7 +24,7 @@ fn a_terminal_that_stops_reading_does_not_stop_the_server() {
     let settings = format!(
         "[server]\nport = {port}\nlisten_address = \"127.0.0.1\"\nxbox_auth = false\nlan = false\n"
     );
-    std::fs::write(folder.join("xo.toml"), settings).unwrap();
+    std::fs::write(folder.join("configuration.toml"), settings).unwrap();
     let mut server = Command::new(env!("CARGO_BIN_EXE_xo"))
         .current_dir(&folder)
         .stdin(Stdio::piped())

@@ -209,9 +209,10 @@ fn first_words(name: &str, settings: &str, stored: Option<&str>) -> String {
     let folder = std::env::temp_dir().join(format!("xo-land-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("xo.toml"), settings).unwrap();
+    std::fs::write(folder.join("configuration.toml"), settings).unwrap();
     if let Some(generator) = stored {
-        let path = folder.join("world.redb");
+        std::fs::create_dir_all(folder.join("worlds")).unwrap();
+        let path = folder.join("worlds/main.redb");
         let blocks = Arc::clone(&PALETTE);
         let air = block("minecraft:air");
         let mut storage = Storage::open(&path, air, blocks, BlockUpgrades::default()).unwrap();
@@ -240,8 +241,7 @@ fn a_generator_that_nobody_brings_stops_the_start() {
         "[server]\nxbox_auth = false\n[world]\ngenerator = \"mountans\"\n",
         None,
     );
-    let reason =
-        "cannot open world.redb: no module brings the generator \"mountans\", there are only: flat";
+    let reason = "cannot open worlds/main.redb: no module brings the generator \"mountans\", there are only: flat";
     assert!(said.contains(reason), "{said}");
 }
 

@@ -71,7 +71,7 @@ pub(crate) struct WorldOptions {
 impl Default for WorldOptions {
     fn default() -> Self {
         Self {
-            file: "world.redb".to_owned(),
+            file: "worlds/main.redb".to_owned(),
             game_mode: "creative".to_owned(),
             generator: None,
             seed: None,

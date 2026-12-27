@@ -1,6 +1,6 @@
 # Settings
 
-The settings are in `xo.toml`, in the folder where you start the server. The server creates the file the first time and never changes it after that.
+The settings are in `configuration.toml`, in the folder where you start the server. The server creates the file the first time and never changes it after that.
 
 Stop the server, edit the file, and start it again. If an option is misspelled or has a wrong value, the server does not start and tells you which one. A missing option uses the default.
 
@@ -27,7 +27,7 @@ Keep `xbox_auth = true`. With `false` anyone can join under any name, and there 
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `file` | `"world.redb"` | File with the main world and the players. Write folders with `/` |
+| `file` | `"worlds/main.redb"` | File with the main world and the players. Write folders with `/` |
 | `game_mode` | `"creative"` | `"creative"`, `"survival"`, `"adventure"`, or `"spectator"` |
 | `generator` | the one the world had, or `"flat"` | What makes the land nobody has changed yet: `"flat"` or `"terrain"` |
 | `seed` | the one the world had, or `0` | Whole number that decides the shape of the land. `"flat"` does not use it |

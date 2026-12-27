@@ -34,7 +34,7 @@ max_copies = 128
 
 [world]
 # File that keeps the world and its players. Separate folders with /, not \.
-file = "world.redb"
+file = "worlds/main.redb"
 # "creative", "survival", "adventure", or "spectator".
 # A player whose mode was changed with /gamemode keeps it.
 game_mode = "creative"

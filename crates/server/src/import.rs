@@ -8,7 +8,7 @@ const USAGE: &str = "usage: xo [import <world folder> [world name]]";
 
 pub(crate) struct WorldToImport {
     folder: PathBuf,
-    name: Option<WorldName>,
+    name: WorldName,
 }
 
 impl WorldToImport {
@@ -27,18 +27,17 @@ impl WorldToImport {
             return Err(usage());
         };
         let parse = |name: &str| WorldName::parse(name).map_err(io::Error::other);
-        let name = name.map(|name| parse(name.to_str().unwrap_or_default()));
+        let name = name.map_or(Ok(WorldName::main()), |name| {
+            parse(name.to_str().unwrap_or_default())
+        })?;
         Ok(Some(Self {
             folder: folder.into(),
-            name: name.transpose()?.filter(|name| !name.is_main()),
+            name,
         }))
     }
 
     pub(crate) fn import(&self, config: &ServerConfig) -> Result<(), io::Error> {
-        let Some(name) = &self.name else {
-            return import_world(&self.folder, &config.world_file);
-        };
-        let file = config.file_of(name);
+        let file = config.file_of(&self.name);
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }

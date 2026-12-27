@@ -55,7 +55,7 @@ On Docker Desktop, or if you cannot use `--network host`, open only UDP so the g
 docker run -dit --name xo -p 19132:19132/udp -v xo-data:/data --stop-timeout 30 xo
 ```
 
-To use NetherNet without `--network host`, set `public_address` and `peer_ports` (for example `"20000-20099"`) in `xo.toml`, and publish TCP `19132`, UDP `19132`, and that UDP port range with `-p`. Do not open TCP `19132` without setting `public_address`, or the server would give the player an address inside Docker that cannot be reached.
+To use NetherNet without `--network host`, set `public_address` and `peer_ports` (for example `"20000-20099"`) in `configuration.toml`, and publish TCP `19132`, UDP `19132`, and that UDP port range with `-p`. Do not open TCP `19132` without setting `public_address`, or the server would give the player an address inside Docker that cannot be reached.
 
 - `-v xo-data:/data` keeps the settings and worlds. If you use a folder of your computer instead, give it to user `10001`: `sudo chown 10001:10001 myfolder`.
 - `docker logs xo` shows the log.
@@ -73,7 +73,9 @@ Your worlds, players, settings, and plugins are not part of the program, so an u
    - Docker: type `git pull`, build the image again, `docker rm xo`, and start it with the same `docker run`. The volume keeps everything.
 3. Start the server and read the first lines. They say if a [plugin](plugins.md) could not be used.
 
-New options do not appear in your `xo.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
+Version 0.0.1 used the names `xo.toml` and `world.redb`. The server renames `xo.toml` to `configuration.toml` the first time. If your settings say `file = "world.redb"`, the world stays there; change that line to `file = "worlds/main.redb"` with the server stopped, and the next start moves it.
+
+New options do not appear in your `configuration.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
 
 ## Join
 

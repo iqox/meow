@@ -24,7 +24,7 @@ impl RunningServer {
             "[server]\nport = {}\nlisten_address = \"127.0.0.1\"\nxbox_auth = false\n",
             free_port()
         );
-        std::fs::write(folder.join("xo.toml"), settings).unwrap();
+        std::fs::write(folder.join("configuration.toml"), settings).unwrap();
         std::fs::write(folder.join("access.toml"), "").unwrap();
         let open_to_all = std::fs::Permissions::from_mode(0o644);
         std::fs::set_permissions(folder.join("access.toml"), open_to_all).unwrap();
@@ -129,11 +129,11 @@ fn a_backup_is_made_while_the_server_runs() {
     let backups = std::fs::read_dir(server.folder.join("backups")).unwrap();
     let backup = backups.map(|entry| entry.unwrap().path()).next().unwrap();
     for file in [
-        "world.redb",
+        "worlds/main.redb",
         "worlds/arena.redb",
         "data.redb",
         "access.toml",
-        "xo.toml",
+        "configuration.toml",
         "config/combat.toml",
     ] {
         assert!(backup.join(file).is_file(), "{file}");

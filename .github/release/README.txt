@@ -7,7 +7,7 @@ Start it
   Windows: open this folder and run xo.exe
   Linux:   open a terminal in this folder and type ./xo
 
-The server creates its files (xo.toml, the world, and so on) in the folder
+The server creates its files (configuration.toml, the world, and so on) in the folder
 you start it from. Players need port 19132, TCP and UDP. Press Ctrl+C to
 save the world and stop.
 

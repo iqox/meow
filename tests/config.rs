@@ -34,7 +34,7 @@ fn the_default_file_holds_the_default_values() {
     assert!(config.lan);
     assert_eq!(config.max_connections_per_address, 8);
     assert_eq!(config.max_copies, 128);
-    assert_eq!(config.world_file, Path::new("world.redb"));
+    assert_eq!(config.world_file, Path::new("worlds/main.redb"));
     assert_eq!(config.game_mode, GameMode::Creative);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));

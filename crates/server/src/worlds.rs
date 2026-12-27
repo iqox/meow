@@ -12,6 +12,7 @@ use xo_protocol::SpawnCatalog;
 use xo_storage::{CACHE_BYTES, LevelData, Snapshot, Storage, StorageError, StoredLand};
 use xo_world::{BlockUpgrades, Column, FlatGenerator, Generator, MAX_Y, MIN_Y, World};
 
+use crate::CONFIG_PATH;
 use crate::storage::Loan;
 
 const FIRST_LAYER_VERSION: i32 = 1 << 24 | 18 << 16;
@@ -81,7 +82,8 @@ impl WorldOpener {
 
     pub(crate) fn open_known(&self) -> Result<Vec<OpenWorld>, io::Error> {
         if self.config.worlds.len() > MAX_OTHER_WORLDS {
-            let reason = format!("more than {MAX_OTHER_WORLDS} worlds are written in xo.toml");
+            let reason =
+                format!("more than {MAX_OTHER_WORLDS} worlds are written in {CONFIG_PATH}");
             return Err(io::Error::other(reason));
         }
         let mut open = Vec::new();
@@ -334,8 +336,11 @@ fn worlds_in_folder() -> Result<Vec<WorldName>, io::Error> {
         }
         let stem = path.file_stem().and_then(|stem| stem.to_str());
         match WorldName::parse(stem.unwrap_or_default()) {
-            Ok(name) if !name.is_main() => names.push(name),
-            _ => tracing::warn!(path = %path.display(), "skipping a file without a world name"),
+            Ok(name) if name.is_main() => {}
+            Ok(name) => names.push(name),
+            Err(_) => {
+                tracing::warn!(path = %path.display(), "skipping a file without a world name")
+            }
         }
     }
     names.sort_unstable();

@@ -349,7 +349,7 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
         ),
         operator(
             "reload",
-            "Reads xo.toml again without stopping the server",
+            "Reads configuration.toml again without stopping the server",
             vec![vec![]],
         ),
         operator("stop", "Saves the world and stops the server", vec![vec![]]),

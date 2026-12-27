@@ -10,7 +10,7 @@ Read the last lines of the server window first. The server usually says what is 
 
 ## It does not start
 
-- The message names an option of `xo.toml`: fix that option. See [settings](settings.md).
+- The message names an option of `configuration.toml`: fix that option. See [settings](settings.md).
 - `port 19132 is used by another program`: another server or another copy of `xo` uses the port. Close it, or change `port`.
 - `Database already open`: another copy of `xo` is running in this same folder. Close it first.
 - `cannot find the path specified`: `file` in `[world]` names a drive or a folder that does not exist. Write folders with `/`.
@@ -23,8 +23,8 @@ Read the last lines of the server window first. The server usually says what is 
 - Check the game version: only 1.26.70 works.
 - The server needs the internet to check Xbox accounts.
 - Open port `19132`, TCP and UDP, in the firewall.
-- Without `peer_ports`, NetherNet uses one random UDP port for each player. Allow the `xo` program in the firewall, or set `peer_ports` in `xo.toml` and open those UDP ports.
-- From the internet, behind a home router: set `public_address` in `xo.toml` to your public IP address (not a domain name) and `peer_ports` to a small range such as `"20000-20099"`. Forward TCP `19132`, UDP `19132`, and those UDP ports to this computer. Friends on your home network keep working as before. Or forward only UDP `19132`, so the game uses RakNet.
+- Without `peer_ports`, NetherNet uses one random UDP port for each player. Allow the `xo` program in the firewall, or set `peer_ports` in `configuration.toml` and open those UDP ports.
+- From the internet, behind a home router: set `public_address` in `configuration.toml` to your public IP address (not a domain name) and `peer_ports` to a small range such as `"20000-20099"`. Forward TCP `19132`, UDP `19132`, and those UDP ports to this computer. Friends on your home network keep working as before. Or forward only UDP `19132`, so the game uses RakNet.
 - Many players behind one address, or a proxy: raise `max_connections_per_address`.
 - The player is banned or not on the allowlist: see [commands](commands.md).
 

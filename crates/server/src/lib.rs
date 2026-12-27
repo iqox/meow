@@ -84,10 +84,13 @@ const CHUNKS_PER_BATCH: usize = 8;
 const BATCH_BYTES: usize = 1024 * 1024;
 const LONG_PACKET_BYTES: usize = 16 * 1024;
 const PLAYER_EVENTS: usize = 256;
-const CONFIG_PATH: &str = "xo.toml";
+const CONFIG_PATH: &str = "configuration.toml";
+const OLD_CONFIG_PATH: &str = "xo.toml";
+const WORLD_PATH: &str = "worlds/main.redb";
+const OLD_WORLD_PATH: &str = "world.redb";
 const LOGS_FOLDER: &str = "logs";
 const MAX_CONFIG_BYTES: u64 = 64 * 1024;
-const ALLOWLIST_WITHOUT_ACCOUNTS: &str = "the allowlist in access.toml is on, but it needs `xbox_auth = true` in xo.toml to know who joins";
+const ALLOWLIST_WITHOUT_ACCOUNTS: &str = "the allowlist in access.toml is on, but it needs `xbox_auth = true` in configuration.toml to know who joins";
 const MAX_RAW_PAYLOAD: usize = 65_536;
 const IDENTITY_KEY_PATH: &str = "nethernet_identity.key";
 const IDENTITY_DOMAIN: &str = "self";
@@ -256,7 +259,11 @@ fn serve_boxed() -> Serving {
 
 async fn serve() -> Result<(), io::Error> {
     let world_to_import = WorldToImport::from_arguments()?;
+    adopt(Path::new(OLD_CONFIG_PATH), Path::new(CONFIG_PATH))?;
     let config = read_config(Path::new(CONFIG_PATH))?;
+    if config.world_file == Path::new(WORLD_PATH) {
+        adopt(Path::new(OLD_WORLD_PATH), &config.world_file)?;
+    }
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
     if let Some(world) = world_to_import {
         return world.import(&config);
@@ -607,6 +614,18 @@ async fn serve() -> Result<(), io::Error> {
         }
     }
     outcome
+}
+
+fn adopt(old: &Path, new: &Path) -> Result<(), io::Error> {
+    if new.try_exists()? || !old.try_exists()? {
+        return Ok(());
+    }
+    if let Some(folder) = new.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::rename(old, new)?;
+    tracing::info!(old = %old.display(), new = %new.display(), "file moved to its new name");
+    Ok(())
 }
 
 fn read_config(path: &Path) -> Result<ServerConfig, io::Error> {

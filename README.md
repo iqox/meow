@@ -99,7 +99,7 @@ cargo run --release
 
 The first build takes several minutes. The server needs an internet connection for players to join, because it downloads the keys that verify Xbox accounts; without one it starts and tries again every minute. It is ready when it prints `nethernet signaling listening`.
 
-In Minecraft, add a server with the address of the computer and port `19132`, or the one you set in `xo.toml`. Press `Ctrl+C` in the terminal to save the world and stop. Closing the window, logging off, and turning off the computer also save it, as do `SIGTERM` and `SIGHUP` on Linux. Windows allows about five seconds after the window is closed.
+In Minecraft, add a server with the address of the computer and port `19132`, or the one you set in `configuration.toml`. Press `Ctrl+C` in the terminal to save the world and stop. Closing the window, logging off, and turning off the computer also save it, as do `SIGTERM` and `SIGHUP` on Linux. Windows allows about five seconds after the window is closed.
 
 The server listens on port `19132`, both TCP and UDP. NetherNet also opens a UDP port for each player, chosen by the operating system, so a firewall that only allows `19132` blocks those connections.
 
@@ -109,11 +109,10 @@ The server creates these files in the folder you run it from:
 
 | File | Contents |
 | --- | --- |
-| `xo.toml` | The settings. It is created once and never overwritten. |
+| `configuration.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
 | `data.redb` | What the plugins save, such as coins. It is empty without plugins that use it. |
-| `world.redb` | The world and its players. Do not copy it while the server runs, use `backup now`. |
-| `worlds` | The other worlds, one file for each. The players are always in the main one. |
+| `worlds` | The worlds, one file for each. `main.redb` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
 | `config` | The options of the plugins, one file for each. Edit them and type `reload`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
@@ -146,16 +145,16 @@ A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it 
 
 ### Backups
 
-While it runs, the server copies every world, `data.redb`, `access.toml`, and the settings (`xo.toml` and the `.toml` files of `config`) into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `xo.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
+While it runs, the server copies every world, `data.redb`, `access.toml`, and the settings (`configuration.toml` and the `.toml` files of `config`) into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `configuration.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
 
 The game does not stop meanwhile. The players and the main world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
 
 To restore a backup:
 
 1. Stop the server.
-2. Move the files `world.redb`, `data.redb`, `access.toml`, and the folder `worlds` of the server to another place.
+2. Move the files `data.redb`, `access.toml`, and the folder `worlds` of the server to another place.
 3. Copy the ones of the backup to where they were. The file `xo-backup.txt` is only a list and is not needed.
-4. If you lost your settings too, copy `xo.toml` and the folder `config` of the backup.
+4. If you lost your settings too, copy `configuration.toml` and the folder `config` of the backup.
 5. Start the server.
 
 To restore one world only, replace only its file. The players are in the main one, and what the plugins save is in `data.redb`.
@@ -170,11 +169,11 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the world file named in `xo.toml`, so the command refuses to run if that file already exists. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the file as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are not used yet, and a world cannot be exported back to the game.
+The original is only read. The copy becomes the world file named in `configuration.toml`, so the command refuses to run if that file already exists. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the file as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are not used yet, and a world cannot be exported back to the game.
 
 ### Settings
 
-Edit `xo.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Plugins keep their texts and options in the folder `config`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
+Edit `configuration.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Plugins keep their texts and options in the folder `config`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
 
 ### Installing Plugins
 
