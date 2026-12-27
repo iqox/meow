@@ -96,6 +96,9 @@ pub const SNEAKING_HEIGHT: f32 = 1.49;
 pub const LOW_POSE_HEIGHT: f32 = 0.6;
 pub const MAX_MOVE_DISTANCE: f32 = 15.0;
 const ELYTRA: &str = "minecraft:elytra";
+const ELYTRA_ARMOUR_SLOT: usize = 1;
+const ELYTRA_DURABILITY: u16 = 432;
+const TICKS_BETWEEN_ELYTRA_WEAR: u32 = 20;
 pub const MOVE_BLOCKS_PER_TICK: f32 = 6.0;
 pub const MAX_SAVED_MOVE_BLOCKS: f32 = 200.0;
 pub const RESYNC_DISTANCE: f32 = 1.0;
@@ -351,6 +354,7 @@ pub struct PlaySession {
     ticks_to_radius: u32,
     move_blocks: f32,
     elytra: Option<i32>,
+    glide_ticks: u32,
     blocks: Arc<BlockPalette>,
     collision: Arc<CollisionShapes>,
     inventory: PlayerInventory,
@@ -433,6 +437,7 @@ impl PlaySession {
             ticks_to_radius: 0,
             move_blocks: MAX_SAVED_MOVE_BLOCKS,
             elytra: item_named(ELYTRA, catalog).map(|item| item.network_id),
+            glide_ticks: 0,
             blocks: Arc::clone(&catalog.blocks),
             collision: Arc::clone(&catalog.collision),
             inventory: PlayerInventory::new(catalog, settings.game_mode),
@@ -851,6 +856,7 @@ impl PlaySession {
         self.respawn_place = respawn;
         self.inventory_open = false;
         self.pose = Pose::default();
+        self.glide_ticks = 0;
     }
 
     pub(crate) fn revive(&mut self, now: u64, out: &mut Vec<GamePacket>) {
@@ -1237,6 +1243,7 @@ impl PlaySession {
 
     pub(crate) fn set_item(&mut self, place: ItemPlace, item: Option<ItemStack>) {
         self.inventory.set_item(place, item);
+        self.pose.gliding &= self.wears_elytra();
         self.inventory_outdated = true;
     }
 
@@ -1247,6 +1254,7 @@ impl PlaySession {
     pub(crate) fn restore_items(&mut self, items: InventoryItems, out: &mut Vec<GamePacket>) {
         let held_slot = items.held_slot;
         self.inventory.restore(items);
+        self.pose.gliding &= self.wears_elytra();
         self.inventory_outdated = true;
         self.hold(held_slot, out);
         self.set_walk_speed(BASE_WALK_SPEED, out);
@@ -1480,6 +1488,8 @@ impl PlaySession {
 
     pub(crate) fn clear_items(&mut self) -> u32 {
         self.inventory_outdated = true;
+        self.pose.gliding = false;
+        self.glide_ticks = 0;
         self.inventory.clear()
     }
 
@@ -2234,6 +2244,7 @@ impl PlaySession {
             let work = bench.work.take();
             if response.outcome != StackOutcome::Rejected {
                 self.inventory = next;
+                self.pose.gliding &= self.wears_elytra();
                 if let Some(work) = work {
                     self.finish_work(work, out);
                 }
@@ -2342,6 +2353,7 @@ impl PlaySession {
         self.game_mode = game_mode;
         self.using = None;
         self.is_flight_allowed = false;
+        self.glide_ticks = 0;
         self.fall = Fall::from(self.position[1]);
         self.inventory.set_game_mode(game_mode);
         self.flying = match game_mode {
@@ -2564,9 +2576,16 @@ impl PlaySession {
         self.confirm_wear(out);
     }
 
+    fn elytra_durability(&self, network_id: i32) -> u16 {
+        self.mining
+            .tool(network_id)
+            .map_or(ELYTRA_DURABILITY, |tool| tool.durability)
+    }
+
     fn wears_elytra(&self) -> bool {
         let [_, chest, ..] = self.inventory.armour();
         self.elytra == Some(chest.stack.network_id)
+            && chest.stack.damage() < i32::from(self.elytra_durability(chest.stack.network_id)) - 1
     }
 
     fn move_to(&mut self, world: &World, position: [f32; 3], tick: u64, out: &mut Vec<GamePacket>) {
@@ -2901,6 +2920,7 @@ impl PlaySession {
         let is_held = held.is_some_and(|held| held.network_id == use_item.held.network_id);
         if is_held && around.allows(self, world, Attempt::MoveItems(&no_request())) {
             self.inventory.wear_held();
+            self.pose.gliding &= self.wears_elytra();
         }
         out.push(self.window(WINDOW_INVENTORY, self.inventory.instances()));
         self.push_armour(out);
@@ -3817,6 +3837,39 @@ impl PlaySession {
         is_broken
     }
 
+    pub(crate) fn wear_elytra(
+        &mut self,
+        roll: &mut dyn FnMut() -> f64,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        if !self.is_alive() || self.is_invulnerable() || !self.pose().gliding {
+            self.glide_ticks = 0;
+            return false;
+        }
+        self.glide_ticks += 1;
+        if self.glide_ticks < TICKS_BETWEEN_ELYTRA_WEAR {
+            return false;
+        }
+        self.glide_ticks = 0;
+        let chest = self.inventory.armour()[ELYTRA_ARMOUR_SLOT].stack.clone();
+        let durability = self.elytra_durability(chest.network_id);
+        let blows = (1, wear_of_armour(&chest));
+        let Some(worn) = wear(&chest, durability, blows, roll) else {
+            return false;
+        };
+        if worn == chest {
+            return false;
+        }
+        self.inventory
+            .replace_armour(ELYTRA_ARMOUR_SLOT, Some(worn));
+        if !self.wears_elytra() {
+            self.pose.gliding = false;
+            out.push(GamePacket::SetActorData(self.actor_data()));
+        }
+        out.push(self.armour_slot(ELYTRA_ARMOUR_SLOT));
+        true
+    }
+
     pub(crate) fn wear_armour(
         &mut self,
         base: f32,
@@ -3837,15 +3890,19 @@ impl PlaySession {
             }
             is_broken |= worn.is_none();
             self.inventory.replace_armour(piece, worn);
-            let slot = InventorySlot {
-                window: WINDOW_ARMOUR,
-                slot: u32::try_from(piece).unwrap_or_default(),
-                item: self.inventory.armour()[piece].clone(),
-                shield_runtime_id: self.inventory.shield_runtime_id(),
-            };
-            out.push(GamePacket::InventorySlot(Box::new(slot)));
+            out.push(self.armour_slot(piece));
         }
         is_broken
+    }
+
+    fn armour_slot(&self, piece: usize) -> GamePacket {
+        let slot = InventorySlot {
+            window: WINDOW_ARMOUR,
+            slot: u32::try_from(piece).unwrap_or_default(),
+            item: self.inventory.armour()[piece].clone(),
+            shield_runtime_id: self.inventory.shield_runtime_id(),
+        };
+        GamePacket::InventorySlot(Box::new(slot))
     }
 
     fn confirm_wear(&mut self, out: &mut Vec<GamePacket>) {

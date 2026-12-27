@@ -1,10 +1,13 @@
+use xo_gameplay::anvils;
 use xo_player::{
-    Combat, Control, INPUTS_BEFORE_ANOTHER_CORRECTION, LevelEvent, MAX_MOVE_DISTANCE,
-    MAX_SAVED_MOVE_BLOCKS, MOVE_BLOCKS_PER_TICK, Module, PlaySession, PlayerId, join_packets,
+    Combat, Control, Experience, INPUTS_BEFORE_ANOTHER_CORRECTION, LevelEvent, MAX_MOVE_DISTANCE,
+    MAX_SAVED_MOVE_BLOCKS, MOVE_BLOCKS_PER_TICK, Module, Modules, PlaySession, PlayerId,
+    WINDOW_ARMOUR, join_packets,
 };
 use xo_protocol::{
-    Disconnect, GameMode, GamePacket, INPUT_START_GLIDING, MOVE_MODE_RESET, PLAYER_EYE_HEIGHT,
-    PlayerAuthInput,
+    ACTOR_FLAG_GLIDING, CONTAINER_ARMOUR, Disconnect, Enchantment, GameMode, GamePacket,
+    INPUT_START_GLIDING, INPUT_STOP_GLIDING, METADATA_FLAGS, MOVE_MODE_RESET, MetadataValue,
+    PLAYER_EYE_HEIGHT, PlayerAuthInput, SlotRef, StackAction,
 };
 use xo_testing::{SPAWN, TestServer};
 
@@ -196,4 +199,306 @@ fn a_correction_that_never_arrives_is_sent_again() {
     }
     claim(&mut server, id, SPAWN);
     assert!(!server.player(id).is_some_and(PlaySession::is_resyncing));
+}
+
+struct Glider {
+    damage: i32,
+    unbreaking: u8,
+    unbreakable: bool,
+    levels: u16,
+}
+
+impl Module for Glider {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        level.set_combat(Combat::default());
+    }
+
+    fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
+        let mut elytra = level.item("elytra", 1).unwrap().with_damage(self.damage);
+        if self.unbreaking > 0 {
+            elytra = elytra.enchanted(Enchantment::Unbreaking, self.unbreaking);
+        }
+        if self.unbreakable {
+            elytra = elytra.unbreakable();
+        }
+        let membrane = level.item("phantom_membrane", 1);
+        if let Some(mut player) = level.player(id)
+            && player
+                .profile()
+                .is_some_and(|profile| profile.name == "Pilot")
+        {
+            player.set_armour(1, Some(elytra));
+            player.set_item(0, membrane);
+            player.set_experience(Experience {
+                level: self.levels,
+                progress: 0.0,
+            });
+        }
+    }
+}
+
+fn glide_server(mode: GameMode, glider: Glider) -> (TestServer, PlayerId, PlayerId) {
+    let modules = Modules::default()
+        .with(anvils::module)
+        .with(move || Glider {
+            damage: glider.damage,
+            unbreaking: glider.unbreaking,
+            unbreakable: glider.unbreakable,
+            levels: glider.levels,
+        });
+    let mut server = TestServer::with_modules(mode, &modules).unwrap();
+    server.start();
+    let pilot = server.join("Pilot");
+    let viewer = server.join("Viewer");
+    server.ticks(3);
+    server.packets(pilot);
+    server.packets(viewer);
+    (server, pilot, viewer)
+}
+
+fn chest_damage(server: &TestServer, id: PlayerId) -> i32 {
+    server.player(id).unwrap().inventory().armour()[1]
+        .stack
+        .damage()
+}
+
+fn has_gliding_flag(packets: &[GamePacket], target: PlayerId, expected: bool) -> bool {
+    packets.iter().any(|packet| match packet {
+        GamePacket::SetActorData(data) if data.runtime_id == target => matches!(
+            data.metadata.0.get(&METADATA_FLAGS),
+            Some(MetadataValue::Long(flags))
+                if ((*flags & (1_i64 << ACTOR_FLAG_GLIDING)) != 0) == expected
+        ),
+        _ => false,
+    })
+}
+
+#[test]
+fn elytra_loses_one_durability_every_twenty_ticks_and_updates_everyone() {
+    for mode in [GameMode::Survival, GameMode::Adventure] {
+        let (mut server, pilot, viewer) = glide_server(
+            mode,
+            Glider {
+                damage: 0,
+                unbreaking: 0,
+                unbreakable: false,
+                levels: 0,
+            },
+        );
+        let elytra_id = server.level().item("elytra", 1).unwrap().network_id;
+        server.ticks(25);
+        assert_eq!(chest_damage(&server, pilot), 0);
+
+        server.press(pilot, INPUT_START_GLIDING);
+        assert!(server.player(pilot).unwrap().pose().gliding);
+        server.ticks(19);
+        assert_eq!(chest_damage(&server, pilot), 0);
+        server.packets(pilot);
+        server.packets(viewer);
+
+        server.tick();
+        assert_eq!(chest_damage(&server, pilot), 1);
+        let pilot_packets = server.packets(pilot);
+        assert!(pilot_packets.iter().any(|packet| {
+            matches!(
+                packet,
+                GamePacket::InventorySlot(slot)
+                    if slot.window == WINDOW_ARMOUR
+                        && slot.slot == 1
+                        && slot.item.stack.network_id == elytra_id
+                        && slot.item.stack.damage() == 1
+            )
+        }));
+        let viewer_packets = server.packets(viewer);
+        assert!(viewer_packets.iter().any(|packet| {
+            matches!(
+                packet,
+                GamePacket::MobArmourEquipment(armour)
+                    if armour.runtime_id == pilot
+                        && armour.armour[1].stack.network_id == elytra_id
+            )
+        }));
+
+        server.press(pilot, INPUT_STOP_GLIDING);
+        server.ticks(25);
+        assert_eq!(chest_damage(&server, pilot), 1);
+
+        server.press(pilot, INPUT_START_GLIDING);
+        server.ticks(19);
+        assert_eq!(chest_damage(&server, pilot), 1);
+        server.tick();
+        assert_eq!(chest_damage(&server, pilot), 2);
+    }
+}
+
+#[test]
+fn elytra_stops_gliding_at_last_durability_without_breaking_until_repaired() {
+    let (mut server, pilot, viewer) = glide_server(
+        GameMode::Survival,
+        Glider {
+            damage: 430,
+            unbreaking: 0,
+            unbreakable: false,
+            levels: 10,
+        },
+    );
+    let elytra_id = server.level().item("elytra", 1).unwrap().network_id;
+    server.press(pilot, INPUT_START_GLIDING);
+    server.tick();
+    assert!(server.player(pilot).unwrap().pose().gliding);
+    server.ticks(18);
+    assert_eq!(chest_damage(&server, pilot), 430);
+    server.packets(pilot);
+    server.packets(viewer);
+
+    server.tick();
+    let chest = server.player(pilot).unwrap().inventory().armour()[1]
+        .stack
+        .clone();
+    assert_eq!(chest.network_id, elytra_id);
+    assert_eq!(chest.count, 1);
+    assert_eq!(chest.damage(), 431);
+    assert!(!server.player(pilot).unwrap().pose().gliding);
+
+    let pilot_packets = server.packets(pilot);
+    assert!(has_gliding_flag(&pilot_packets, pilot, false));
+    assert!(pilot_packets.iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::InventorySlot(slot)
+                if slot.window == WINDOW_ARMOUR && slot.slot == 1 && slot.item.stack.damage() == 431
+        )
+    }));
+    let viewer_packets = server.packets(viewer);
+    assert!(has_gliding_flag(&viewer_packets, pilot, false));
+    assert!(viewer_packets.iter().any(|packet| {
+        matches!(
+            packet,
+            GamePacket::MobArmourEquipment(armour)
+                if armour.runtime_id == pilot && armour.armour[1].stack.network_id == elytra_id
+        )
+    }));
+
+    server.press(pilot, INPUT_START_GLIDING);
+    assert!(!server.player(pilot).unwrap().pose().gliding);
+    server.ticks(40);
+    assert_eq!(chest_damage(&server, pilot), 431);
+    server.fall(pilot, 10.0);
+    assert!(health(&server, pilot) < 20.0);
+
+    server.console("fill 2 64 0 2 64 0 anvil");
+    server.click_block(pilot, [2, 64, 0]);
+    let chest_id = server.player(pilot).unwrap().inventory().armour()[1].stack_id;
+    let armour_slot = SlotRef {
+        container: CONTAINER_ARMOUR,
+        dynamic_id: None,
+        slot: 1,
+        stack_id: chest_id,
+    };
+    assert!(server.move_items(
+        pilot,
+        vec![StackAction::Place {
+            count: 1,
+            source: armour_slot,
+            destination: server.grid_slot(pilot, 0),
+        }],
+    ));
+    assert!(server.move_items(
+        pilot,
+        vec![StackAction::Place {
+            count: 1,
+            source: server.inventory_slot(pilot, 0),
+            destination: server.grid_slot(pilot, 1),
+        }],
+    ));
+    assert!(server.move_items(
+        pilot,
+        vec![
+            StackAction::CraftRecipeOptional {
+                recipe_id: 0,
+                name: None,
+            },
+            StackAction::CraftResultsDeprecated,
+            StackAction::Consume {
+                count: 1,
+                source: server.grid_slot(pilot, 0),
+            },
+            StackAction::Consume {
+                count: 1,
+                source: server.grid_slot(pilot, 1),
+            },
+            StackAction::Take {
+                count: 1,
+                source: TestServer::created_slot(),
+                destination: SlotRef {
+                    stack_id: 0,
+                    ..armour_slot
+                },
+            },
+        ],
+    ));
+    assert!(chest_damage(&server, pilot) < 431);
+    server.press(pilot, INPUT_START_GLIDING);
+    assert!(server.player(pilot).unwrap().pose().gliding);
+}
+
+#[test]
+fn elytra_respects_unbreaking_and_spares_creative_spectator_and_dead_players() {
+    let (mut server, pilot, _) = glide_server(
+        GameMode::Survival,
+        Glider {
+            damage: 0,
+            unbreaking: 3,
+            unbreakable: false,
+            levels: 0,
+        },
+    );
+    server.press(pilot, INPUT_START_GLIDING);
+    server.ticks(20 * 100);
+    let damage = chest_damage(&server, pilot);
+    assert!(damage > 0 && damage < 100, "{damage}");
+
+    let (mut unbreakable, pilot, _) = glide_server(
+        GameMode::Survival,
+        Glider {
+            damage: 0,
+            unbreaking: 0,
+            unbreakable: true,
+            levels: 0,
+        },
+    );
+    unbreakable.press(pilot, INPUT_START_GLIDING);
+    unbreakable.ticks(100);
+    assert_eq!(chest_damage(&unbreakable, pilot), 0);
+
+    for mode in [GameMode::Creative, GameMode::Spectator] {
+        let (mut server, pilot, _) = glide_server(
+            mode,
+            Glider {
+                damage: 0,
+                unbreaking: 0,
+                unbreakable: false,
+                levels: 0,
+            },
+        );
+        server.press(pilot, INPUT_START_GLIDING);
+        server.ticks(60);
+        assert_eq!(chest_damage(&server, pilot), 0);
+    }
+
+    let (mut server, pilot, _) = glide_server(
+        GameMode::Survival,
+        Glider {
+            damage: 0,
+            unbreaking: 0,
+            unbreakable: false,
+            levels: 0,
+        },
+    );
+    server.press(pilot, INPUT_START_GLIDING);
+    server.console("kill Pilot");
+    server.ticks(40);
+    assert!(!server.player(pilot).unwrap().is_alive());
 }
