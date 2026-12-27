@@ -7,7 +7,7 @@ use xo_player::{
 };
 use xo_protocol::{Enchantment, GameMode, ItemStack};
 
-use crate::experience::points_between;
+use crate::experience::{points_between, reward};
 use crate::potions::{PotionAction, apply_action, apply_lingering, potion_spec};
 
 const VANILLA_PEARL_DAMAGE: f32 = 5.0;
@@ -550,12 +550,7 @@ impl Projectiles {
             return;
         };
         let points = points_between(XP_MIN, XP_MAX, level.roll());
-        if let Some(mut player) = level.player(target)
-            && let Some(experience) = player.session().map(PlaySession::experience)
-        {
-            player.set_experience(experience.plus(points));
-            player.play_sound(&Sound::new("random.orb"));
-        }
+        reward(level, target, points);
     }
 
     fn spawn_cloud(&mut self, level: &mut Control<'_, Self>, impact: &Impact, metadata: u32) {

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use xo_player::{
     BlockBreak, Control, Death, Experience, Level, Module, PlaySession, PlayerId, Sound,
 };
-use xo_protocol::ItemStack;
+use xo_protocol::{Enchantment, ItemStack};
 
 const ORES: [(&str, u8, u8); 14] = [
     ("coal_ore", 0, 2),
@@ -24,6 +24,14 @@ const ORES: [(&str, u8, u8); 14] = [
 const SMELTED: &str = include_str!("../data/experience.txt");
 const POINTS_PER_LEVEL: u32 = 7;
 const MOST_FOR_A_PLAYER: u32 = 100;
+const DAMAGE_PER_POINT: u32 = 2;
+
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    Held(usize),
+    Armour(usize),
+    Offhand,
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Ore {
@@ -113,16 +121,56 @@ pub(crate) fn points_between(low: u8, high: u8, roll: f64) -> u32 {
     u32::from(high).min(u32::from(low) + (roll * choices) as u32)
 }
 
-fn reward(level: &mut Control<'_, Rewards>, id: PlayerId, points: u32) {
+pub(crate) fn reward<M: Module>(level: &mut Control<'_, M>, id: PlayerId, points: u32) {
     if points == 0 || Level::is_puppet(id) {
         return;
     }
+    let points = mend(level, id, points);
     if let Some(mut player) = level.player(id)
         && let Some(experience) = player.session().map(PlaySession::experience)
     {
         player.set_experience(experience.plus(points));
         player.play_sound(&Sound::new("random.orb"));
     }
+}
+
+fn mend<M: Module>(level: &mut Control<'_, M>, id: PlayerId, points: u32) -> u32 {
+    let mut worn = worn_items(level, id);
+    if worn.is_empty() {
+        return points;
+    }
+    let last = u8::try_from(worn.len() - 1).unwrap_or_default();
+    let chosen = points_between(0, last, level.roll()) as usize;
+    let (place, item) = worn.swap_remove(chosen);
+    let damage = item.damage();
+    let repaired = damage.min(i32::try_from(points * DAMAGE_PER_POINT).unwrap_or(i32::MAX));
+    if let Some(mut player) = level.player(id) {
+        let item = Some(item.with_damage(damage - repaired));
+        match place {
+            Place::Held(slot) => player.set_item(slot, item),
+            Place::Armour(piece) => player.set_armour(piece, item),
+            Place::Offhand => player.set_offhand(item),
+        };
+    }
+    points - repaired.unsigned_abs().div_ceil(DAMAGE_PER_POINT)
+}
+
+fn worn_items(level: &Level, id: PlayerId) -> Vec<(Place, ItemStack)> {
+    let Some(inventory) = level.player(id).map(PlaySession::inventory) else {
+        return Vec::new();
+    };
+    let held = inventory.held().map(|item| {
+        (
+            Place::Held(usize::from(inventory.held_slot())),
+            item.clone(),
+        )
+    });
+    let armour = inventory.armour().into_iter().enumerate();
+    held.into_iter()
+        .chain([(Place::Offhand, inventory.offhand().stack)])
+        .chain(armour.map(|(piece, item)| (Place::Armour(piece), item.stack)))
+        .filter(|(_, item)| item.damage() > 0 && item.enchantment_level(Enchantment::Mending) > 0)
+        .collect()
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

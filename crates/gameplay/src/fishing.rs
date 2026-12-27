@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use xo_player::{
-    Click, Control, Death, Impact, Level, Module, PlaySession, PlayerId, PlayerProfile, Projectile,
-    Sound, Struck, highest_enchantment_level,
+    Click, Control, Death, Impact, Level, Module, PlayerId, PlayerProfile, Projectile, Sound,
+    Struck, highest_enchantment_level,
 };
 use xo_protocol::{ACTOR_EVENT_FISH_HOOK_BITE, Enchantment, GameMode, ItemStack};
 
-use crate::experience::points_between;
+use crate::experience::{points_between, reward};
 
 const ROD: &str = "minecraft:fishing_rod";
 const HOOK_KIND: &str = "fishing_hook";
@@ -29,7 +29,6 @@ const PULL_UP_SCALE: f32 = 0.08;
 const XP_MIN: u8 = 1;
 const XP_MAX: u8 = 6;
 const SPLASH_SOUND: &str = "random.splash";
-const XP_SOUND: &str = "random.orb";
 const FISH_WEIGHT: f64 = 85.0;
 const JUNK_WEIGHT: f64 = 10.0;
 const TREASURE_WEIGHT: f64 = 5.0;
@@ -267,14 +266,9 @@ impl Fishing {
                         let velocity = pull_velocity(player_pos, hook_pos);
                         level.drop_item_at(spawn, velocity, prize);
                     }
-                    if self.gives_experience && !Level::is_puppet(id) {
+                    if self.gives_experience {
                         let points = points_between(XP_MIN, XP_MAX, level.roll());
-                        if let Some(mut player) = level.player(id)
-                            && let Some(experience) = player.session().map(PlaySession::experience)
-                        {
-                            player.set_experience(experience.plus(points));
-                            player.play_sound(&Sound::new(XP_SOUND));
-                        }
+                        reward(level, id, points);
                     }
                 }
                 WEAR_PRIZE

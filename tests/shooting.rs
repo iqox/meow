@@ -965,6 +965,43 @@ fn experience_bottle_awards_nearest_survival_player_within_range() {
 }
 
 #[test]
+fn mending_repairs_worn_items_before_experience_is_given() {
+    let after = |piece: usize, damage: i32, is_mending: bool| {
+        let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+        let mut chestplate = item(&server, "diamond_chestplate", 1).with_damage(damage);
+        if is_mending {
+            chestplate = chestplate.enchanted(Enchantment::Mending, 1);
+        }
+        let mut items = InventoryItems::default();
+        items.armour[piece] = Some(chestplate);
+        dress(&mut server, leo, items);
+        let mut items = InventoryItems::default();
+        items.slots[0] = Some(item(&server, "experience_bottle", 1));
+        dress(&mut server, ana, items);
+        server.select(ana, 0);
+        server.tick();
+        server.click_air(ana);
+        server.ticks(20);
+        assert_eq!(count_slot(&server, ana, 0), 0);
+        let session = server.player(leo).unwrap();
+        let left = session.inventory().armour()[piece].stack.damage();
+        (damage - left, xp_points(session))
+    };
+    let (repaired, points) = after(1, 100, true);
+    assert!(
+        (6..=22).contains(&repaired) && repaired % 2 == 0,
+        "{repaired}"
+    );
+    assert_eq!(points, 0);
+    let (repaired, points) = after(1, 3, true);
+    assert_eq!(repaired, 3);
+    assert!((1..=9).contains(&points), "{points}");
+    let (repaired, points) = after(1, 100, false);
+    assert_eq!(repaired, 0);
+    assert!((3..=11).contains(&points), "{points}");
+}
+
+#[test]
 fn experience_bottle_gives_nothing_when_experience_feature_is_off() {
     let mut setup = Modules::default().prepare().unwrap();
     let modules = with_features(Modules::default(), &mut setup, |feature| {
