@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use xo_player::{
-    BASE_WALK_SPEED, Control, PlaybackId, PlayerId, RecordingId, Replay, Structure, Zone,
+    BASE_WALK_SPEED, Combat, Control, PlaybackId, PlayerId, RecordingId, Replay, Structure, Zone,
 };
 
 use crate::shelf::Shelf;
@@ -14,6 +14,13 @@ pub(crate) struct Traces {
     pub(crate) frozen: BTreeSet<PlayerId>,
     pub(crate) slowed: BTreeSet<PlayerId>,
     pub(crate) boss_bars: BTreeSet<PlayerId>,
+    pub(crate) sidebars: BTreeSet<PlayerId>,
+    pub(crate) name_tags: BTreeSet<PlayerId>,
+    pub(crate) list_names: BTreeSet<PlayerId>,
+    pub(crate) texts_below: BTreeSet<PlayerId>,
+    pub(crate) health_label: Option<String>,
+    pub(crate) list_title: Option<String>,
+    pub(crate) combat: Option<Combat>,
     pub(crate) hidden_hud: BTreeSet<PlayerId>,
     pub(crate) hidden_players: BTreeSet<(PlayerId, PlayerId)>,
     pub(crate) kept_zones: Vec<Zone>,
@@ -49,6 +56,35 @@ impl Traces {
             if let Some(mut player) = level.player(id) {
                 player.hide_boss_bar();
             }
+        }
+        for id in traces.sidebars {
+            if let Some(mut player) = level.player(id) {
+                player.hide_sidebar();
+            }
+        }
+        for id in traces.name_tags {
+            if let Some(mut player) = level.player(id) {
+                player.clear_name_tag();
+            }
+        }
+        for id in traces.list_names {
+            if let Some(mut player) = level.player(id) {
+                player.clear_list_name();
+            }
+        }
+        for id in traces.texts_below {
+            if let Some(mut player) = level.player(id) {
+                player.set_text_below_name("");
+            }
+        }
+        if traces.health_label.is_some() && level.health_label() == traces.health_label.as_deref() {
+            level.hide_health_below_names();
+        }
+        if traces.list_title.is_some() && level.list_title() == traces.list_title.as_deref() {
+            level.hide_scores_in_list();
+        }
+        if traces.combat.is_some() && level.combat() == traces.combat {
+            level.set_combat(None);
         }
         for id in traces.hidden_hud {
             if let Some(mut player) = level.player(id) {
@@ -90,6 +126,13 @@ impl Traces {
         self.frozen.append(&mut other.frozen);
         self.slowed.append(&mut other.slowed);
         self.boss_bars.append(&mut other.boss_bars);
+        self.sidebars.append(&mut other.sidebars);
+        self.name_tags.append(&mut other.name_tags);
+        self.list_names.append(&mut other.list_names);
+        self.texts_below.append(&mut other.texts_below);
+        self.health_label = other.health_label.take().or(self.health_label.take());
+        self.list_title = other.list_title.take().or(self.list_title.take());
+        self.combat = other.combat.take().or(self.combat);
         self.hidden_hud.append(&mut other.hidden_hud);
         self.hidden_players.append(&mut other.hidden_players);
         self.kept_zones.append(&mut other.kept_zones);
@@ -108,6 +151,10 @@ impl Traces {
             &mut self.frozen,
             &mut self.slowed,
             &mut self.boss_bars,
+            &mut self.sidebars,
+            &mut self.name_tags,
+            &mut self.list_names,
+            &mut self.texts_below,
             &mut self.hidden_hud,
             &mut self.scenes,
             &mut self.locked_input,

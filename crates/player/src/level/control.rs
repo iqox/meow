@@ -519,6 +519,11 @@ impl<M: Module> Control<'_, M> {
         self.name_board(|scores, views| scores.name_health(label, views));
     }
 
+    #[must_use]
+    pub fn health_label(&self) -> Option<&str> {
+        self.level.scores.health_label()
+    }
+
     pub fn hide_health_below_names(&mut self) {
         self.name_board(|scores, views| scores.name_health(None, views));
     }
@@ -526,6 +531,11 @@ impl<M: Module> Control<'_, M> {
     pub fn show_scores_in_list(&mut self, title: impl Into<String>) {
         let title = Some(title.into());
         self.name_board(|scores, views| scores.name_list(title, views));
+    }
+
+    #[must_use]
+    pub fn list_title(&self) -> Option<&str> {
+        self.level.scores.list_title()
     }
 
     pub fn hide_scores_in_list(&mut self) {

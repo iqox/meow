@@ -266,8 +266,16 @@ pub fn show_health_below_names(label: impl Into<String>) {
     order(Order::ShowHealthBelowNames(label.into()));
 }
 
+pub fn hide_health_below_names() {
+    order(Order::HideHealthBelowNames);
+}
+
 pub fn show_scores_in_list(title: impl Into<String>) {
     order(Order::ShowScoresInList(title.into()));
+}
+
+pub fn hide_scores_in_list() {
+    order(Order::HideScoresInList);
 }
 
 pub fn set_combat(combat: impl Into<Option<Combat>>) {

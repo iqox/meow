@@ -313,6 +313,8 @@ operator)]` keeps the command for operators.
 - `set_combat(Combat::new().fall_damage(false).instant_respawn(true).keep_items(true))`
   sets combat rules, `show_health_below_names("text")` shows health below names,
   and `show_scores_in_list("Duels won")` shows scores in the player list.
+  `set_combat(None)`, `hide_health_below_names()`, and `hide_scores_in_list()`
+  undo them, and so does removing the plugin.
 - `is_main_world()` returns `true` in the main world and `false` in other worlds.
 - `Position` can be built from both `[f32; 3]` and `[i32; 3]`, so
   `player.teleport([4, 64, 4])` works directly, and

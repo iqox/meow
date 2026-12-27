@@ -192,9 +192,14 @@ pub(crate) fn explosion(
     }
 }
 
-pub(crate) fn set_combat(level: &mut Control<'_, Shelf>, rules: Option<CombatRules>) {
+pub(crate) fn set_combat(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    rules: Option<CombatRules>,
+) {
     let Some(rules) = rules else {
         level.set_combat(None);
+        ledger.traces.combat = None;
         return;
     };
     if !is_valid_combat(&rules) {
@@ -223,6 +228,7 @@ pub(crate) fn set_combat(level: &mut Control<'_, Shelf>, rules: Option<CombatRul
         combat = combat.instant_respawn(respawns_at_once);
     }
     level.set_combat(combat);
+    ledger.traces.combat = Some(combat);
 }
 
 fn is_valid_combat(rules: &CombatRules) -> bool {

@@ -107,11 +107,13 @@ pub(crate) fn obey(
             if let Some(mut player) = level.player(id) {
                 let sidebar = lines.into_iter().fold(Sidebar::new(title), Sidebar::line);
                 player.show_sidebar(&sidebar);
+                ledger.traces.sidebars.insert(id);
             }
         }
         Order::HideSidebar(id) => {
             if let Some(mut player) = level.player(id) {
                 player.hide_sidebar();
+                ledger.traces.sidebars.remove(&id);
             }
         }
         Order::Sound(id, name) => {
@@ -246,15 +248,25 @@ pub(crate) fn obey(
         Order::Explode(position, power) => combat::explode(level, ledger, plugin, position, power),
         Order::ShowHealthBelowNames(label) => {
             if label.len() <= MAX_SCREEN_TEXT_BYTES {
-                level.show_health_below_names(label);
+                level.show_health_below_names(label.clone());
+                ledger.traces.health_label = Some(label);
             }
         }
         Order::ShowScoresInList(title) => {
             if title.len() <= MAX_SCREEN_TEXT_BYTES {
-                level.show_scores_in_list(title);
+                level.show_scores_in_list(title.clone());
+                ledger.traces.list_title = Some(title);
             }
         }
-        Order::SetCombat(rules) => combat::set_combat(level, rules),
+        Order::HideHealthBelowNames => {
+            level.hide_health_below_names();
+            ledger.traces.health_label = None;
+        }
+        Order::HideScoresInList => {
+            level.hide_scores_in_list();
+            ledger.traces.list_title = None;
+        }
+        Order::SetCombat(rules) => combat::set_combat(level, ledger, rules),
         Order::SetBlock(position, name, properties) => {
             if !is_valid_block_pos(position) {
                 return;

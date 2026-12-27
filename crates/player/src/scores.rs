@@ -109,6 +109,14 @@ impl Default for Scores {
 }
 
 impl Scores {
+    pub(crate) fn health_label(&self) -> Option<&str> {
+        self.below_names.title.as_deref()
+    }
+
+    pub(crate) fn list_title(&self) -> Option<&str> {
+        self.in_list.title.as_deref()
+    }
+
     pub(crate) fn name_health(&mut self, title: Option<String>, views: &mut Views) {
         self.below_names.rename(title, views);
     }

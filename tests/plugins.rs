@@ -8575,3 +8575,119 @@ fn a_foreign_wasm_file_in_plugins_says_it_is_not_a_plugin() {
     );
     assert_eq!(reload_err, start_err);
 }
+
+const DECORATOR: &str = r#"use xo::*;
+
+#[command("Changes what players see and how they fight")]
+fn decorate(player: Player) {
+    set_combat(Combat::new().delay(3));
+    show_health_below_names("HP");
+    show_scores_in_list("Duels won");
+    player.sidebar("Match", ["Red 1"]);
+    player.set_name_tag("Champion");
+    player.set_list_name("Champion");
+    player.set_text_below_name("Red");
+}
+
+#[command("Hides the boards")]
+fn hide_boards() {
+    hide_health_below_names();
+    hide_scores_in_list();
+}
+
+#[command("Fails")]
+fn break_down() {
+    panic!("broken");
+}
+"#;
+
+const REFEREE: &str = r#"use xo::*;
+
+#[command("Sets other rules")]
+fn referee() {
+    set_combat(Combat::new().delay(7));
+    show_health_below_names("Hearts");
+}
+"#;
+
+static DECORATORS: Mutex<Vec<Plugin>> = Mutex::new(Vec::new());
+
+fn change_decorators(plugins: Vec<Plugin>) {
+    *DECORATORS.lock().unwrap_or_else(PoisonError::into_inner) = plugins;
+}
+
+struct DecoratorFolder;
+
+impl Module for DecoratorFolder {
+    type Player = ();
+
+    fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
+        setup.options_from(|| {
+            let plugins = DECORATORS.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(plugins.iter().cloned().collect::<Plugins>())
+        })
+    }
+}
+
+fn hidden_objectives(packets: &[GamePacket]) -> Vec<&str> {
+    let removed = packets.iter().filter_map(|packet| match packet {
+        GamePacket::RemoveObjective(objective) => Some(*objective),
+        _ => None,
+    });
+    let mut removed: Vec<&str> = removed.collect();
+    removed.sort_unstable();
+    removed
+}
+
+#[test]
+fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
+    let decorator = build(&written("decorator", DECORATOR), "decorator");
+    let referee = build(&written("referee", REFEREE), "referee");
+    let both = || vec![plugin("decorator", &decorator), plugin("referee", &referee)];
+    change_decorators(both());
+    let modules = Plugins::default().add_to(Modules::default().with(|| DecoratorFolder));
+    let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
+    server.start();
+    let ana = server.join("Ana");
+    server.ticks(5);
+    server.packets(ana);
+
+    assert!(server.run(ana, "/decorate").is_empty());
+    server.ticks(2);
+    let rules = server.level().combat();
+    assert!(rules.is_some());
+    server.packets(ana);
+    assert!(server.run(ana, "/hide-boards").is_empty());
+    server.ticks(2);
+    let boards = ["xo_health", "xo_list"];
+    assert_eq!(hidden_objectives(&server.packets(ana)), boards);
+    assert_eq!(server.level().combat(), rules);
+
+    let all = ["xo", "xo_health", "xo_list"];
+    let _ = server.run(ana, "/decorate");
+    server.ticks(60);
+    server.packets(ana);
+    let _ = server.run(ana, "/break-down");
+    server.ticks(2);
+    assert_eq!(hidden_objectives(&server.packets(ana)), all);
+    assert_eq!(server.level().combat(), None);
+
+    let _ = server.run(ana, "/decorate");
+    server.ticks(60);
+    let _ = server.run(ana, "/referee");
+    server.ticks(2);
+    let rules = server.level().combat();
+    server.packets(ana);
+    change_decorators(vec![plugin("referee", &referee)]);
+    assert!(server.reload_options().is_ok());
+    server.ticks(2);
+    let packets = server.packets(ana);
+    assert_eq!(hidden_objectives(&packets), ["xo", "xo_list"]);
+    assert_eq!(server.level().combat(), rules);
+
+    change_decorators(Vec::new());
+    assert!(server.reload_options().is_ok());
+    server.ticks(2);
+    assert_eq!(hidden_objectives(&server.packets(ana)), ["xo_health"]);
+    assert_eq!(server.level().combat(), None);
+}

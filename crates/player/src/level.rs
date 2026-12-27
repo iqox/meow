@@ -766,6 +766,11 @@ impl Level {
     }
 
     #[must_use]
+    pub fn combat(&self) -> Option<Combat> {
+        self.combat
+    }
+
+    #[must_use]
     pub fn sign_text(&self, position: [i32; 3]) -> Option<String> {
         shown_text(self.world.block_data(position)?)
     }

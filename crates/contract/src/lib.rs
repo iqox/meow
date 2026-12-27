@@ -861,6 +861,8 @@ pub enum Order {
     },
     ForgetBuilding(u64),
     TeleportFacing(PlayerNumber, [f32; 3], [f32; 2]),
+    HideHealthBelowNames,
+    HideScoresInList,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

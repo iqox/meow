@@ -192,11 +192,13 @@ pub(crate) fn obey(
                 && let Some(mut player) = level.player(id)
             {
                 player.set_name_tag(text);
+                ledger.traces.name_tags.insert(id);
             }
         }
         Order::ClearNameTag(id) => {
             if let Some(mut player) = level.player(id) {
                 player.clear_name_tag();
+                ledger.traces.name_tags.remove(&id);
             }
         }
         Order::SetListName(id, name) => {
@@ -204,11 +206,13 @@ pub(crate) fn obey(
                 && let Some(mut player) = level.player(id)
             {
                 player.set_list_name(name);
+                ledger.traces.list_names.insert(id);
             }
         }
         Order::ClearListName(id) => {
             if let Some(mut player) = level.player(id) {
                 player.clear_list_name();
+                ledger.traces.list_names.remove(&id);
             }
         }
         Order::HideFrom(target, viewer) => {
@@ -313,6 +317,7 @@ pub(crate) fn obey(
                 && let Some(mut player) = level.player(id)
             {
                 player.set_text_below_name(text);
+                ledger.traces.texts_below.insert(id);
             }
         }
         _ => {}
