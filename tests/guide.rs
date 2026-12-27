@@ -40,3 +40,31 @@ fn the_guide_lists_every_command() {
         .collect();
     assert!(missing.is_empty(), "not in docs/commands.md: {missing:?}");
 }
+
+#[test]
+fn the_guide_explains_every_setting() {
+    let sources =
+        ["options.rs", "server.rs"].map(|file| read(&format!("crates/config/src/{file}")));
+    let guide = read("docs/settings.md");
+    let known: BTreeSet<&str> = guide.split('`').skip(1).step_by(2).collect();
+    let fields = sources
+        .iter()
+        .flat_map(|source| source.split("struct ").skip(1))
+        .filter(|kind| {
+            kind.split(' ')
+                .next()
+                .is_some_and(|name| name.ends_with("Options"))
+                || kind.starts_with("GameplayConfig")
+        })
+        .flat_map(|kind| kind.split('}').next().unwrap().lines())
+        .filter_map(|line| line.trim().strip_prefix("pub"))
+        .filter_map(|line| line.trim_start_matches("(crate)").trim().split_once(':'))
+        .map(|(name, _)| name);
+    let sections = [
+        "server", "world", "worlds", "gameplay", "view", "backups", "logs", "packs", "urls",
+    ];
+    let settings: BTreeSet<&str> = fields.filter(|name| !sections.contains(name)).collect();
+    assert!(settings.len() > 30, "{settings:?}");
+    let missing: Vec<&&str> = settings.difference(&known).collect();
+    assert!(missing.is_empty(), "not in docs/settings.md: {missing:?}");
+}
