@@ -8602,6 +8602,7 @@ fn decorate(player: Player) {
     show_health_below_names("HP");
     show_scores_in_list("Duels won");
     player.sidebar("Match", ["Red 1"]);
+    player.show_boss_bar(&BossBar::new("Match"));
     player.set_name_tag("Champion");
     player.set_list_name("Champion");
     player.set_text_below_name("Red");
@@ -8622,9 +8623,11 @@ fn break_down() {
 const REFEREE: &str = r#"use xo::*;
 
 #[command("Sets other rules")]
-fn referee() {
+fn referee(player: Player) {
     set_combat(Combat::new().delay(7));
     show_health_below_names("Hearts");
+    player.sidebar("Round", ["Two"]);
+    player.show_boss_bar(&BossBar::new("Round"));
 }
 "#;
 
@@ -8700,12 +8703,20 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     assert!(server.reload_options().is_ok());
     server.ticks(2);
     let packets = server.packets(ana);
-    assert_eq!(hidden_objectives(&packets), ["xo", "xo_list"]);
+    assert_eq!(hidden_objectives(&packets), ["xo_list"]);
+    let title = |server: &TestServer| {
+        let sidebar = server.player(ana).unwrap().sidebar();
+        sidebar.map(|sidebar| sidebar.title().to_owned())
+    };
+    assert_eq!(title(&server).as_deref(), Some("Round"));
+    assert!(server.player(ana).unwrap().boss_bar().is_some());
     assert_eq!(server.level().combat(), rules);
 
     change_decorators(Vec::new());
     assert!(server.reload_options().is_ok());
     server.ticks(2);
-    assert_eq!(hidden_objectives(&server.packets(ana)), ["xo_health"]);
+    assert_eq!(hidden_objectives(&server.packets(ana)), ["xo", "xo_health"]);
+    assert_eq!(title(&server), None);
+    assert!(server.player(ana).unwrap().boss_bar().is_none());
     assert_eq!(server.level().combat(), None);
 }

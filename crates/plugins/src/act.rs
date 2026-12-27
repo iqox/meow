@@ -107,7 +107,7 @@ pub(crate) fn obey(
             if let Some(mut player) = level.player(id) {
                 let sidebar = lines.into_iter().fold(Sidebar::new(title), Sidebar::line);
                 player.show_sidebar(&sidebar);
-                ledger.traces.sidebars.insert(id);
+                ledger.traces.sidebars.insert(id, sidebar);
             }
         }
         Order::HideSidebar(id) => {

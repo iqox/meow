@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use xo_player::{
-    BASE_WALK_SPEED, Combat, Control, PlaybackId, PlayerId, RecordingId, Replay, Structure, Zone,
+    BASE_WALK_SPEED, BossBar, Combat, Control, PlaySession, PlaybackId, PlayerId, RecordingId,
+    Replay, Sidebar, Structure, Zone,
 };
 
 use crate::shelf::Shelf;
@@ -13,8 +14,8 @@ pub(crate) struct Traces {
     pub(crate) displays: BTreeSet<u64>,
     pub(crate) frozen: BTreeSet<PlayerId>,
     pub(crate) slowed: BTreeSet<PlayerId>,
-    pub(crate) boss_bars: BTreeSet<PlayerId>,
-    pub(crate) sidebars: BTreeSet<PlayerId>,
+    pub(crate) boss_bars: BTreeMap<PlayerId, BossBar>,
+    pub(crate) sidebars: BTreeMap<PlayerId, Sidebar>,
     pub(crate) name_tags: BTreeSet<PlayerId>,
     pub(crate) list_names: BTreeSet<PlayerId>,
     pub(crate) texts_below: BTreeSet<PlayerId>,
@@ -52,13 +53,17 @@ impl Traces {
                 player.set_walk_speed(BASE_WALK_SPEED);
             }
         }
-        for id in traces.boss_bars {
-            if let Some(mut player) = level.player(id) {
+        for (id, bar) in traces.boss_bars {
+            if let Some(mut player) = level.player(id)
+                && player.session().and_then(PlaySession::boss_bar) == Some(&bar)
+            {
                 player.hide_boss_bar();
             }
         }
-        for id in traces.sidebars {
-            if let Some(mut player) = level.player(id) {
+        for (id, sidebar) in traces.sidebars {
+            if let Some(mut player) = level.player(id)
+                && player.session().and_then(PlaySession::sidebar) == Some(&sidebar)
+            {
                 player.hide_sidebar();
             }
         }
@@ -152,8 +157,6 @@ impl Traces {
             &mut self.bots,
             &mut self.frozen,
             &mut self.slowed,
-            &mut self.boss_bars,
-            &mut self.sidebars,
             &mut self.name_tags,
             &mut self.list_names,
             &mut self.texts_below,
@@ -162,6 +165,8 @@ impl Traces {
         ] {
             players.remove(&player);
         }
+        self.boss_bars.remove(&player);
+        self.sidebars.remove(&player);
         self.scenes.remove(&player);
         self.hidden_players
             .retain(|&(viewer, target)| viewer != player && target != player);

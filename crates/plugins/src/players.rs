@@ -342,7 +342,7 @@ fn show_boss_bar(
         .style(bar_style(data.style));
     if let Some(mut player) = level.player(id) {
         player.show_boss_bar(&bar);
-        ledger.traces.boss_bars.insert(id);
+        ledger.traces.boss_bars.insert(id, bar);
     }
 }
 
