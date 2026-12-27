@@ -12,7 +12,7 @@ use xo_player::{Caller, ModuleOptions, OptionPlans, Reply, ServerRequest};
 use xo_storage::{Backup, StorageError, WorldBackup};
 
 use crate::access::ACCESS_PATH;
-use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed};
+use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed, wait_after_failures};
 use crate::ledger::{DATA_PATH, LedgerOrder};
 use crate::level::{Answers, LevelCommand};
 use crate::options::{OPTIONS_FOLDER, read_options};
@@ -64,6 +64,8 @@ impl Upkeep {
         ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut backups = JoinSet::new();
         let mut last_backup = None;
+        let mut failures = 0;
+        let mut next_try = Instant::now();
         let started = Instant::now();
         loop {
             let request = tokio::select! {
@@ -75,15 +77,20 @@ impl Upkeep {
                     request
                 }
                 Some(made) = backups.join_next(), if !backups.is_empty() => {
-                    if !made.unwrap_or(false) {
+                    if made.unwrap_or(false) {
+                        failures = 0;
+                    } else {
                         last_backup = None;
+                        failures += 1;
                     }
+                    next_try = Instant::now() + wait_after_failures(failures);
                     continue;
                 }
                 _ = ticker.tick() => {
                     let interval = self.settings.borrow().backup_minutes;
                     let interval = Duration::from_secs(u64::from(interval) * 60);
-                    if !backups.is_empty() || !is_backup_due(interval, last_backup).await {
+                    let is_early = Instant::now() + CHECK_INTERVAL / 2 < next_try;
+                    if !backups.is_empty() || is_early || !is_backup_due(interval, last_backup).await {
                         continue;
                     }
                     (None, ServerRequest::BackUp)

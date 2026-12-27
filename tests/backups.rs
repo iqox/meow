@@ -7,7 +7,7 @@ use std::{fs, io};
 use xo_config::AccessList;
 use xo_player::{Caller, ServerRequest};
 use xo_protocol::{BlockPalette, GameMode};
-use xo_server::BackupFolder;
+use xo_server::{BackupFolder, wait_after_failures};
 use xo_storage::{Storage, StorageError, StoredPlayer, WorldBackup};
 use xo_testing::TestServer;
 use xo_world::{BlockUpgrades, Column, UnsavedColumn};
@@ -331,4 +331,13 @@ fn only_an_operator_asks_for_a_backup_and_from_any_world() {
     server.console("backup");
     let asked = server.asked_of_server();
     assert_eq!(asked, [(Caller::Console, ServerRequest::BackUp)]);
+}
+
+#[test]
+fn a_failed_backup_waits_longer_each_time_up_to_about_an_hour() {
+    let minutes = [0, 1, 2, 3, 4, 5, 6, 7, 8, u32::MAX].map(|failures| {
+        let wait = wait_after_failures(failures);
+        wait.as_secs() / 60
+    });
+    assert_eq!(minutes, [0, 1, 2, 4, 8, 16, 32, 64, 64, 64]);
 }

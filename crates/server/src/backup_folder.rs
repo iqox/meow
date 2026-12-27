@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use xo_storage::{is_world, put_in_place, remove_world};
 
@@ -19,6 +19,8 @@ const OLD_HEADER: &str = "\
 # of this list over the ones of the server.
 ";
 const MAX_CONTENTS_BYTES: u64 = 1024 * 1024;
+const FIRST_WAIT: Duration = Duration::from_secs(60);
+const MAX_DOUBLINGS: u32 = 6;
 
 pub struct BackupFolder {
     path: PathBuf,
@@ -166,6 +168,14 @@ impl NewBackup {
         if let Err(err) = remove(&self.unfinished, &self.files) {
             tracing::warn!(%err, "an unfinished backup was not removed");
         }
+    }
+}
+
+#[must_use]
+pub fn wait_after_failures(failures: u32) -> Duration {
+    match failures.checked_sub(1) {
+        Some(doublings) => FIRST_WAIT * 2_u32.pow(doublings.min(MAX_DOUBLINGS)),
+        None => Duration::ZERO,
     }
 }
 

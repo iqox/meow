@@ -58,7 +58,7 @@ use xo_protocol::{
 };
 use xo_raknet::{Connection, ListenerConfig, RakNetListener, ServerAdvertisement};
 
-pub use backup_folder::{BackupFolder, NewBackup};
+pub use backup_folder::{BackupFolder, NewBackup, wait_after_failures};
 pub use generator::{GeneratorPool, MAX_GENERATOR_THREADS, MAX_PENDING_GENERATIONS};
 use ledger::open_data;
 pub use ledger::{DATA_PATH, LedgerOrder, LedgerThread};
