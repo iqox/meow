@@ -194,6 +194,7 @@ fn info(slot: u8, count: u8, stack_id: i32) -> SlotInfo {
         slot,
         count,
         stack_id,
+        name: String::new(),
         damage: 0,
     }
 }
@@ -216,6 +217,20 @@ fn picks_a_full_stack_from_the_creative_inventory() {
         Some((1, 64))
     );
     assert_eq!(held.map(|item| item.block_runtime_id), Some(STONE));
+}
+
+#[test]
+fn an_answer_names_a_renamed_item() {
+    let mut content = CreativeContent::clone(&creative());
+    let stone = &mut content.items[0].item;
+    *stone = stone.clone().named("Lucky");
+    let catalog = SpawnCatalog {
+        creative: Arc::new(content),
+        ..catalog()
+    };
+    let mut inventory = PlayerInventory::new(&catalog, GameMode::Creative);
+    let containers = accepted(&mut inventory, &pick(-1, 1, slot(HOTBAR, 0, 0)));
+    assert_eq!(containers[0].slots[0].name, "Lucky");
 }
 
 #[test]

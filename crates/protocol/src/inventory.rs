@@ -217,11 +217,12 @@ pub struct StackRequest {
     pub actions: Vec<StackAction>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SlotInfo {
     pub slot: u8,
     pub count: u8,
     pub stack_id: i32,
+    pub name: String,
     pub damage: i32,
 }
 
@@ -663,7 +664,7 @@ fn write_containers(
             if slot.stack_id > 0 {
                 writer.write_var_i32(slot.stack_id);
             }
-            writer.write_str("")?;
+            writer.write_str(&slot.name)?;
             writer.write_bool(false);
             writer.write_var_i32(slot.damage.clamp(0, i16::MAX.into()));
         }

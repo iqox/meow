@@ -1197,12 +1197,14 @@ impl Transaction<'_> {
                     slot: reference.slot,
                     count: u8::try_from(slot.item.count).unwrap_or(DEFAULT_MAX_STACK_SIZE),
                     stack_id: slot.id,
+                    name: slot.item.custom_name().unwrap_or_default().to_owned(),
                     damage: slot.item.damage(),
                 },
                 None => SlotInfo {
                     slot: reference.slot,
                     count: 0,
                     stack_id: 0,
+                    name: String::new(),
                     damage: 0,
                 },
             };
