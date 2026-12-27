@@ -324,6 +324,41 @@ fn a_gap_is_asked_for_once_when_its_time_comes() {
 }
 
 #[test]
+#[ignore = "takes about a minute"]
+fn every_gap_is_asked_for_once_when_the_numbers_start_again() {
+    const LAST: u32 = 0x00ff_ffff;
+    const FIRST_GAP: u32 = LAST - 400;
+    let peer = SocketAddr::from(([127, 0, 0, 1], 50_000));
+    let mut session = Session::new(peer, MTU, 0);
+    let step = u32::try_from(MAX_DATAGRAM_WINDOW).unwrap() - 1;
+    let mut newest = 0;
+    let mut now_ms = 0;
+    while newest < FIRST_GAP - 1 {
+        newest = (newest + step).min(FIRST_GAP - 1);
+        session.receive_datagram(datagram(newest), now_ms).unwrap();
+        now_ms += NACK_DELAY_MS;
+        let _ = session.tick(now_ms);
+    }
+    let mut expected = Vec::new();
+    for gap in (FIRST_GAP..FIRST_GAP + 800).step_by(2) {
+        expected.push(gap & LAST);
+        let next = datagram((gap + 1) & LAST);
+        session.receive_datagram(next, now_ms).unwrap();
+    }
+    let (outgoing, _) = session.tick(now_ms + NACK_DELAY_MS);
+    let mut asked: Vec<u32> = outgoing
+        .iter()
+        .filter_map(|bytes| xo_raknet::decode_ack(bytes).ok())
+        .filter(|ack| ack.kind == xo_raknet::AckKind::Nack)
+        .flat_map(|ack| ack.sequences)
+        .map(Seq24::raw)
+        .collect();
+    asked.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(asked, expected);
+}
+
+#[test]
 fn a_session_does_not_outlive_a_message_it_could_not_read() {
     let peer = SocketAddr::from(([127, 0, 0, 1], 50_000));
     let mut session = Session::new(peer, MTU, 0);

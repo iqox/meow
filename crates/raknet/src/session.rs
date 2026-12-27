@@ -878,43 +878,26 @@ impl Session {
     }
 
     fn flush_ack_queue(&mut self, outgoing: &mut Vec<Bytes>) {
-        if self.pending_acks.is_empty() {
-            return;
-        }
-        let mut sorted = std::mem::take(&mut self.pending_acks);
-        sorted.sort_unstable_by_key(|s| s.raw());
-        sorted.dedup();
-        let mut offset = 0;
-        let mut buf = BytesMut::new();
-        while offset < sorted.len() {
-            buf.clear();
-            let count = encode_ack(
-                AckKind::Ack,
-                &sorted[offset..],
-                self.mtu,
-                &mut Writer::new(&mut buf),
-            );
-            if count == 0 {
-                break;
-            }
-            outgoing.push(buf.split().freeze());
-            offset += count;
-        }
+        let received = std::mem::take(&mut self.pending_acks);
+        self.answer(AckKind::Ack, received, outgoing);
     }
 
     fn flush_nack_queue(&mut self, now_ms: u64, outgoing: &mut Vec<Bytes>) {
         let mut missing = Vec::new();
         self.datagram_window.collect_missing(now_ms, &mut missing);
-        if missing.is_empty() {
-            return;
-        }
+        self.answer(AckKind::Nack, missing, outgoing);
+    }
+
+    fn answer(&self, kind: AckKind, mut sequences: Vec<Seq24>, outgoing: &mut Vec<Bytes>) {
+        sequences.sort_unstable_by_key(|sequence| sequence.raw());
+        sequences.dedup();
         let mut offset = 0;
         let mut buf = BytesMut::new();
-        while offset < missing.len() {
+        while offset < sequences.len() {
             buf.clear();
             let count = encode_ack(
-                AckKind::Nack,
-                &missing[offset..],
+                kind,
+                &sequences[offset..],
                 self.mtu,
                 &mut Writer::new(&mut buf),
             );
