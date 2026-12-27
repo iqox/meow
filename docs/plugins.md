@@ -499,6 +499,48 @@ it is. Changes reach the disk about a second later, and at once with `stop` or
 `backup now`, so a power cut can lose the last second. Make related changes to
 values that must never disagree in one key, because each key is its own file.
 
+## Your own files
+
+`Config` is a file of your plugin that you read and change from code, such as
+kits, shops, or places. The end of its name chooses the format: `.toml`,
+`.json`, `.yml`, or `.yaml`. Without one it is `.toml`.
+
+```rust
+static KITS: Config = config("kits.json");
+static ARENA: Config = config_from("arena.yml", include_str!("../arena.yml"));
+
+#[command("Sets the size of a team", operator)]
+fn size(player: Player, team: String, size: u8) {
+    let old = ARENA.get::<u8>(&format!("{team}.size")).unwrap_or(1);
+    ARENA.set(&format!("{team}.size"), size);
+    KITS.set("last.place", player.position());
+    player.message(format!("{old} -> {size}"));
+}
+```
+
+- The files are in `plugin_data/<plugin>/`. `config_from` writes the file the
+  first time with the text you give it, comments included.
+- `get` answers at once with `Some(value)`, or `None` when it is missing or is
+  of another type. Dots go inside: `red.items.0` is the first of the `items` of
+  `red`.
+- `set` writes one value and leaves the rest, `remove` deletes one, `has` says
+  if it exists, and `names("red")` lists what is inside. An empty path, `""`, is
+  the whole file.
+- The types are `bool`, whole numbers up to `i64`, `f32`, `f64`, `String`, lists
+  such as `Vec<String>` or `[f32; 3]`, `Position`, `BTreeMap<String, T>`, and `ConfigValue`
+  for anything.
+- Every world sees a change at once, and it reaches the disk about a second
+  later. Changing a file from code removes its comments.
+- The owner can edit the files: `reload` reads them again. A mistake stops the
+  start, or is refused on `reload`, and says in which file it is.
+- Names have 1 to 64 characters of `a-z`, `0-9`, `-`, and `_`. `config` is taken
+  by the [options](#options). A plugin has up to 64 files of 1 MiB each, and
+  reads or writes up to 60 KB at once. They cannot be used in `prepare`.
+
+Use `options!` for what only the owner changes, `Saved` for coins and anything
+of each player, and `Config` for the rest. To count with `get` and then `set`
+from several worlds can lose a step; `Saved` never does.
+
 ## Items, blocks and packs
 
 A plugin can turn off parts of the game, add items and blocks in `prepare` (up

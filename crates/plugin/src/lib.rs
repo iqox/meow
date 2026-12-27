@@ -6,6 +6,7 @@ mod building;
 mod camera;
 mod chest_menu;
 mod combat;
+mod config;
 mod custom;
 mod display;
 mod firework;
@@ -31,6 +32,7 @@ pub use building::Building;
 pub use camera::{Scene, View};
 pub use chest_menu::ChestMenu;
 pub use combat::{Armour, Combat, Effect, Projectile};
+pub use config::{Config, ConfigValue, FromConfig, IntoConfig, config, config_from};
 pub use custom::{
     BlockValue, CustomBlock, CustomItem, Feature, Look, add_block, add_item, turn_off,
 };

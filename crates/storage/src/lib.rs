@@ -25,7 +25,7 @@ pub use convert::convert;
 pub use database_file::put_in_place;
 pub use import::{ImportError, ImportReport, import};
 pub use level_data::{LevelData, LevelDataError, MAX_LEVEL_DATA_BYTES};
-pub use saved::SavedData;
+pub use saved::{SavedData, plugin_folder};
 pub use snapshot::{MAX_SNAPSHOT_BYTES, Snapshot};
 pub use world_folder::{is_world, remove_world};
 

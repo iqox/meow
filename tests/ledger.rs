@@ -12,6 +12,7 @@ use xo_player::{
     MAX_WORDS_BYTES, MemoryLedger, Module, Modules, Number, Owner, PlayerId, PlayerProfile, Record,
     Setup, SetupError, Standing, Words,
 };
+use xo_plugins::PluginConfigs;
 use xo_protocol::GameMode;
 use xo_server::{LedgerOrder, LedgerThread};
 use xo_storage::SavedData;
@@ -426,7 +427,7 @@ async fn ask(
 #[tokio::test]
 async fn two_worlds_changing_the_same_number_lose_nothing() {
     let folder = Folder::new("worlds");
-    let ledger = LedgerThread::start(folder.data()).unwrap();
+    let ledger = LedgerThread::start(folder.data(), PluginConfigs::default()).unwrap();
     let worlds = [ledger.orders(), ledger.orders()].map(|orders| {
         tokio::spawn(async move {
             let (sender, mut answers) = mpsc::channel(MAX_WAITING_DATA_REQUESTS);
@@ -456,7 +457,7 @@ async fn two_worlds_changing_the_same_number_lose_nothing() {
 #[tokio::test]
 async fn changes_reach_the_disk_soon_when_asked_and_when_closing() {
     let folder = Folder::new("closing");
-    let ledger = LedgerThread::start(folder.data()).unwrap();
+    let ledger = LedgerThread::start(folder.data(), PluginConfigs::default()).unwrap();
     let orders = ledger.orders();
     let (sender, mut answers) = mpsc::channel(1);
     let add = |count| request(Change::new().add(&player(1), &COINS, count));

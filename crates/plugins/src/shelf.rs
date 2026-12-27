@@ -11,21 +11,44 @@ use xo_player::{
 
 use crate::blocks;
 use crate::check::NAMESPACE;
+use crate::configs::PluginConfigs;
 use crate::plugin::{Plugin, PluginError};
 use crate::running::RunningPlugin;
 use crate::setup;
 use crate::worlds;
 
 #[derive(Clone, Default)]
-pub struct Plugins(Arc<[Plugin]>);
+pub struct Plugins {
+    list: Arc<[Plugin]>,
+    configs: PluginConfigs,
+}
 
 impl FromIterator<Plugin> for Plugins {
     fn from_iter<T: IntoIterator<Item = Plugin>>(plugins: T) -> Self {
-        Self(plugins.into_iter().collect())
+        Self {
+            list: plugins.into_iter().collect(),
+            configs: PluginConfigs::default(),
+        }
     }
 }
 
 impl Plugins {
+    #[must_use]
+    pub fn with_configs(&self, configs: &PluginConfigs) -> Self {
+        let plugins = self.list.iter();
+        Self {
+            list: plugins
+                .map(|plugin| plugin.with_configs(configs.clone()))
+                .collect(),
+            configs: configs.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn configs(&self) -> &PluginConfigs {
+        &self.configs
+    }
+
     #[must_use]
     pub fn add_to(self, modules: Modules) -> Modules {
         let setup = self.clone();
@@ -35,15 +58,15 @@ impl Plugins {
     }
 
     pub fn prepare_in(&self, setup: &mut Setup) -> Result<(), SetupError> {
-        setup.try_with(|target| setup::prepare_in(&self.0, target))
+        setup.try_with(|target| setup::prepare_in(&self.list, target))
     }
 
     pub fn check_reload(&self, next: &Self) -> Result<(), PluginError> {
-        setup::check_reload(&self.0, &next.0)
+        setup::check_reload(&self.list, &next.list)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Plugin> {
-        self.0.iter()
+        self.list.iter()
     }
 }
 

@@ -2,7 +2,11 @@ use std::path::Path;
 use std::{fs, io};
 
 use xo_player::{MAX_OPTIONS_NAME_BYTES, vanilla_commands};
-use xo_plugins::{MAX_PLUGIN_FILE_BYTES, Plugin, PluginError, Plugins};
+use xo_plugins::{
+    ConfigFileError, MAX_CONFIG_FILE_BYTES, MAX_CONFIG_FILES, MAX_PLUGIN_FILE_BYTES, Plugin,
+    PluginConfigs, PluginError, Plugins, ReadConfig,
+};
+use xo_storage::plugin_folder;
 
 use crate::{MAX_CONFIG_BYTES, move_old_file, read_settings, write_defaults};
 
@@ -29,7 +33,7 @@ pub fn move_old_options(
             continue;
         };
         if old.extension().is_some_and(|end| end == "toml") && old.is_file() {
-            let folder = data_folder.join(name);
+            let folder = data_folder.join(plugin_folder(name));
             fs::create_dir_all(&folder)?;
             move_old_file(&old, &folder.join(OPTIONS_FILE))?;
         }
@@ -46,14 +50,14 @@ pub fn read_plugins(folder: &Path, data_folder: &Path) -> io::Result<Plugins> {
             folder.display()
         );
     }
-    configure_plugins(loaded, data_folder)
+    configure_plugins(loaded, data_folder, &PluginConfigs::default())
 }
 
 pub fn reload_plugins(folder: &Path, data_folder: &Path, opened: &Plugins) -> io::Result<Plugins> {
     let loaded = load_plugins(folder)?;
     let next: Plugins = loaded.iter().cloned().collect();
     opened.check_reload(&next).map_err(io::Error::other)?;
-    configure_plugins(loaded, data_folder)
+    configure_plugins(loaded, data_folder, opened.configs())
 }
 
 fn load_plugins(folder: &Path) -> io::Result<Vec<Plugin>> {
@@ -104,7 +108,39 @@ fn load_plugins(folder: &Path) -> io::Result<Vec<Plugin>> {
     Ok(loaded)
 }
 
-fn configure_plugins(loaded: Vec<Plugin>, data_folder: &Path) -> io::Result<Plugins> {
+fn read_configs(plugin: &str, data_folder: &Path) -> io::Result<Vec<ReadConfig>> {
+    let entries = match fs::read_dir(data_folder.join(plugin_folder(plugin))) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
+    };
+    let mut configs = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        let name = path.file_name().and_then(|name| name.to_str());
+        let Some(name) = name.filter(|name| PluginConfigs::is_config_name(name)) else {
+            continue;
+        };
+        let wrong =
+            |err: &dyn std::fmt::Display| io::Error::other(format!("{}: {err}", path.display()));
+        if configs.len() == MAX_CONFIG_FILES {
+            return Err(wrong(&ConfigFileError::TooManyFiles));
+        }
+        let source = read_settings(&path, MAX_CONFIG_FILE_BYTES as u64)?;
+        configs.push(ReadConfig::parse(plugin, name, &source).map_err(|err| wrong(&err))?);
+    }
+    Ok(configs)
+}
+
+fn configure_plugins(
+    loaded: Vec<Plugin>,
+    data_folder: &Path,
+    configs: &PluginConfigs,
+) -> io::Result<Plugins> {
+    let since = configs.revision();
+    let mut read = Vec::new();
+    for plugin in &loaded {
+        read.extend(read_configs(plugin.name(), data_folder)?);
+    }
     let mut pending = Vec::new();
     let mut plugins = Vec::with_capacity(loaded.len());
     for plugin in loaded {
@@ -112,7 +148,9 @@ fn configure_plugins(loaded: Vec<Plugin>, data_folder: &Path) -> io::Result<Plug
             plugins.push(plugin);
             continue;
         };
-        let path = data_folder.join(plugin.name()).join(OPTIONS_FILE);
+        let path = data_folder
+            .join(plugin_folder(plugin.name()))
+            .join(OPTIONS_FILE);
         if path.try_exists()? {
             let written = read_settings(&path, MAX_CONFIG_BYTES)?;
             let configured = plugin.with_options(&written).map_err(io::Error::other)?;
@@ -131,7 +169,9 @@ fn configure_plugins(loaded: Vec<Plugin>, data_folder: &Path) -> io::Result<Plug
         let names: Vec<&str> = plugins.iter().map(Plugin::name).collect();
         tracing::info!("plugins: {}", names.join(", "));
     }
-    Ok(plugins.into_iter().collect())
+    configs.replace(read, since);
+    let plugins: Plugins = plugins.into_iter().collect();
+    Ok(plugins.with_configs(configs))
 }
 
 fn check_options_name(name: &str) -> Result<(), String> {

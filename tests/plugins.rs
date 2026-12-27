@@ -8800,3 +8800,103 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     assert_eq!(new_names(&server.packets(ben)), 2);
     assert_eq!(server.level().combat(), None);
 }
+
+const FILE_OWNER: &str = r##"use std::collections::BTreeMap;
+use xo::*;
+
+static KITS: Config = config_from("kits.yml", "# Kits of the arena\nred:\n  size: 2\n");
+static SPOTS: Config = config("spots");
+static WRONG: Config = config("Wrong.txt");
+
+#[command("Adds one to a size")]
+fn grow(team: String) -> String {
+    let path = format!("{team}.size");
+    let size = KITS.get::<i32>(&path).unwrap_or(0) + 1;
+    KITS.set(&path, size);
+    let now: i32 = KITS.get(&path).unwrap_or(-1);
+    format!("{now} {:?}", KITS.names(""))
+}
+
+#[command("Keeps every kind of value")]
+fn mark(player: Player) -> String {
+    SPOTS.set("last.place", player.position());
+    SPOTS.set("last.name", player.name());
+    SPOTS.set("chance", 0.1_f32);
+    SPOTS.set("open", true);
+    SPOTS.set("items", vec!["bow", "arrow"]);
+    SPOTS.set("prices", BTreeMap::from([("bow", 5_u32)]));
+    SPOTS.set("old", 1);
+    SPOTS.remove("old");
+    WRONG.set("a", 1);
+    let place: Option<Position> = SPOTS.get("last.place");
+    let items: Vec<String> = SPOTS.get("items").unwrap_or_default();
+    let prices: BTreeMap<String, u32> = SPOTS.get("prices").unwrap_or_default();
+    let chance: Option<f32> = SPOTS.get("chance");
+    let wrong: Option<i32> = SPOTS.get("last.name");
+    format!(
+        "{} {items:?} {prices:?} {chance:?} {wrong:?} {} {} {}",
+        place.is_some() && place == player.position(),
+        SPOTS.has("open"),
+        SPOTS.has("old"),
+        WRONG.has("a"),
+    )
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    SPOTS.set("said", &message);
+    allow_if(SPOTS.get("said") == Some(message))
+}
+"##;
+
+#[test]
+fn a_plugin_keeps_its_own_files_and_every_world_sees_them() {
+    let folder = PluginFolder::new("configs");
+    folder.write(
+        "keeper.wasm",
+        &build(&written("keeper", FILE_OWNER), "keeper"),
+    );
+    let opened = read_plugins(&folder.plugins(), &folder.options()).unwrap();
+    let configs = opened.configs().clone();
+    let mut world = server(GameMode::Creative, opened.iter().cloned());
+    let mut other = server(GameMode::Creative, opened.iter().cloned());
+    let (ana, luis) = (world.join("Ana"), other.join("Luis"));
+    assert_eq!(world.run(ana, "/grow red"), ["3 [\"red\"]"]);
+    assert_eq!(other.run(luis, "/grow red"), ["4 [\"red\"]"]);
+    assert_eq!(world.run(ana, "/grow blue"), ["1 [\"red\", \"blue\"]"]);
+    assert_eq!(
+        world.run(ana, "/mark"),
+        [r#"true ["bow", "arrow"] {"bow": 5} Some(0.1) None true false false"#]
+    );
+    world.messages(ana);
+    world.say(ana, "hello");
+    assert!(
+        world
+            .messages(ana)
+            .iter()
+            .any(|text| text.contains("hello"))
+    );
+
+    let unsaved = configs.unsaved();
+    let files: Vec<&str> = unsaved.iter().map(|it| it.file.name.as_str()).collect();
+    assert_eq!(files, ["kits.yml", "spots.toml"]);
+    let own = folder.options().join("keeper");
+    std::fs::create_dir_all(&own).unwrap();
+    for config in &unsaved {
+        std::fs::write(own.join(&config.file.name), config.text().unwrap()).unwrap();
+        configs.mark_saved(config);
+    }
+    let spots = std::fs::read_to_string(own.join("spots.toml")).unwrap();
+    assert!(spots.contains("chance = 0.1\n"), "{spots}");
+
+    std::fs::write(own.join("kits.yml"), "red:\n  size: 40\n").unwrap();
+    let reloaded = reload_plugins(&folder.plugins(), &folder.options(), &opened).unwrap();
+    assert_eq!(reloaded.iter().count(), 1);
+    assert_eq!(world.run(ana, "/grow red"), ["41 [\"red\"]"]);
+
+    std::fs::write(own.join("spots.toml"), "chance = ").unwrap();
+    let refused = reload_plugins(&folder.plugins(), &folder.options(), &opened);
+    let told = refused.err().unwrap().to_string();
+    assert!(told.contains("spots.toml"), "{told}");
+    assert_eq!(world.run(ana, "/grow red"), ["42 [\"red\"]"]);
+}

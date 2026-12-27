@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use xo_command::{Argument, Call, Target};
 use xo_contract::{
-    DataAnswer, Event, Happening, ItemData, Mode, OptionValue, Order, Question, Reply as Told,
-    Value, Verdict,
+    DataAnswer, Event, Happening, ItemData, Mode, Order, Question, Reply as Told, Value, Verdict,
 };
 use xo_player::{
     Caller, Control, DataError, Level, MAX_FILLED_BLOCKS, PlayerId, PlayerView, Reply, Terrain,
@@ -16,6 +16,7 @@ use crate::act;
 use crate::blocks;
 use crate::check::{Ledger, contract_mode, item_data};
 use crate::combat::{MAX_EXPLOSIONS, MAX_THROWN_PROJECTILES};
+use crate::files;
 use crate::fireworks::MAX_FIREWORKS;
 use crate::menu::MenuKind;
 use crate::plugin::{Compiled, Loaded, PluginError};
@@ -99,7 +100,7 @@ struct Acting<'a, 'b> {
     ledger: &'a mut Ledger,
     plugin: &'a str,
     start: u64,
-    options: Option<&'a [(String, OptionValue)]>,
+    code: &'a Loaded,
 }
 
 struct Judging<'a> {
@@ -111,27 +112,40 @@ struct Judging<'a> {
     terrain: Option<&'a Terrain<'a>>,
     crowd: &'a BTreeMap<PlayerId, Seen>,
     later: &'a mut Vec<Order>,
-    options: Option<&'a [(String, OptionValue)]>,
+    code: &'a Loaded,
 }
 
 impl Server for Acting<'_, '_> {
     fn obey(&mut self, order: Order) {
-        act::obey(self.level, self.ledger, self.plugin, self.start, order);
+        if let Some(order) = files::obey(self.code, order) {
+            act::obey(self.level, self.ledger, self.plugin, self.start, order);
+        }
     }
 
     fn answer(&mut self, question: Question) -> Told {
-        act::answer(self.level, self.ledger, self.plugin, self.options, question)
+        match files::answer(self.code, question) {
+            ControlFlow::Break(told) => told,
+            ControlFlow::Continue(question) => {
+                act::answer(self.level, self.ledger, self.plugin, question)
+            }
+        }
     }
 }
 
 impl Server for Judging<'_> {
     fn obey(&mut self, order: Order) {
-        if self.later.len() < MAX_LATER_ORDERS {
+        if let Some(order) = files::obey(self.code, order)
+            && self.later.len() < MAX_LATER_ORDERS
+        {
             self.later.push(order);
         }
     }
 
     fn answer(&mut self, question: Question) -> Told {
+        let question = match files::answer(self.code, question) {
+            ControlFlow::Break(told) => return told,
+            ControlFlow::Continue(question) => question,
+        };
         let seen = |id: PlayerId| self.crowd.get(&id);
         let told = match question {
             Question::Players => Some(Told::Players(self.crowd.keys().copied().collect())),
@@ -146,7 +160,6 @@ impl Server for Judging<'_> {
             Question::GameMode(id) => seen(id).map(|seen| Told::GameMode(seen.game_mode)),
             Question::HeldItem(id) => seen(id).and_then(|seen| seen.held.clone()).map(Told::Item),
             Question::IsMainWorld => Some(Told::Bool(self.is_main_world)),
-            Question::Options => self.options.map(|values| Told::Options(values.to_vec())),
             Question::TakeItem(..) | Question::IsCoolingDown(..) => Some(Told::Bool(false)),
             Question::CountItem(..) => Some(Told::Count(0)),
             Question::LookDirection(id) => {
@@ -161,7 +174,11 @@ impl Server for Judging<'_> {
             | Question::StartRecording(..)
             | Question::StopRecording(_)
             | Question::PlayReplay(_)
-            | Question::ReplayTick(_) => None,
+            | Question::ReplayTick(_)
+            | Question::Options
+            | Question::ReadConfig(_)
+            | Question::HasConfig(_)
+            | Question::ConfigNames(_) => None,
             Question::IsBot(id) => seen(id).map(|seen| Told::Bool(seen.is_bot)),
             Question::IsOperator(id) => seen(id).map(|seen| Told::Bool(seen.is_operator)),
             Question::Rotation(id) => seen(id).map(|seen| Told::Rotation(seen.rotation)),
@@ -290,7 +307,7 @@ impl RunningPlugin {
             ledger: &mut ledger,
             plugin: &code.compiled.name,
             start: self.start,
-            options: code.option_values.as_deref(),
+            code: &code,
         };
         let failures = self.failures;
         let verdict = self.call(export, happening, &mut acting);
@@ -479,7 +496,7 @@ impl RunningPlugin {
             terrain,
             crowd: &crowd,
             later: &mut later,
-            options: code.option_values.as_deref(),
+            code: &code,
         };
         let export = format!("xo1:event:{event}");
         let failures = self.failures;

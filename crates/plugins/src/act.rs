@@ -1,4 +1,4 @@
-use xo_contract::{AimData, OptionValue, Order, Question, Reply};
+use xo_contract::{AimData, Order, Question, Reply};
 use xo_player::{
     Control, FULL_FOOD, HOTBAR_SLOTS, INVENTORY_SLOTS, Level, MAX_AIM_DISTANCE, MAX_GIVEN_ITEMS,
     MAX_SIDEBAR_LINES, PlayerId, Sidebar, Sound, Struck, Title, Zone,
@@ -355,7 +355,6 @@ pub(crate) fn answer(
     level: &mut Control<'_, Shelf>,
     ledger: &mut Ledger,
     plugin: &str,
-    options: Option<&[(String, OptionValue)]>,
     question: Question,
 ) -> Reply {
     let shared: &Level = level;
@@ -379,7 +378,10 @@ pub(crate) fn answer(
             .and_then(|stack| item_data(stack, shared.item_name(stack)))
             .map(Reply::Item),
         Question::IsMainWorld => Some(Reply::Bool(shared.name().is_main())),
-        Question::Options => options.map(|values| Reply::Options(values.to_vec())),
+        Question::Options
+        | Question::ReadConfig(_)
+        | Question::HasConfig(_)
+        | Question::ConfigNames(_) => None,
         Question::TakeItem(id, name, count) => {
             if level.player(id).is_none()
                 || resolve_item(level, plugin, &mut ledger.unknowns, &name).is_none()

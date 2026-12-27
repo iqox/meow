@@ -8,8 +8,10 @@ mod buildings;
 mod camera;
 mod check;
 mod combat;
+mod configs;
 mod displays;
 mod events;
+mod files;
 mod fireworks;
 mod maps;
 mod menu;
@@ -27,6 +29,10 @@ mod traces;
 mod world;
 mod worlds;
 
+pub use configs::{
+    ConfigChanges, ConfigFile, ConfigFileError, MAX_CONFIG_FILE_BYTES, MAX_CONFIG_FILES,
+    PluginConfigs, ReadConfig, UnsavedConfig,
+};
 pub use options::{
     MAX_OPTION_COMMENT_BYTES, MAX_OPTION_NAME_BYTES, MAX_OPTION_TEXT_BYTES, MAX_OPTIONS,
     MAX_OPTIONS_FILE_BYTES, OptionError,

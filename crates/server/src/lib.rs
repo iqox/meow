@@ -292,6 +292,7 @@ async fn serve() -> Result<(), io::Error> {
     let modules = with_features(modules, &mut setup, is_wanted).map_err(io::Error::other)?;
     let packs = read_packs(Path::new(PACKS_FOLDER), &config.packs, &mut setup)?;
     let packs = Arc::new(packs);
+    let configs = initial_plugins.configs().clone();
     let plugins = setup.options_from(move || {
         Ok(reload_plugins(
             Path::new(PLUGINS_FOLDER),
@@ -300,7 +301,7 @@ async fn serve() -> Result<(), io::Error> {
         )?)
     });
     plugins.map_err(io::Error::other)?;
-    let ledger = LedgerThread::start(open_data()?)?;
+    let ledger = LedgerThread::start(open_data()?, configs)?;
     let option_files = Arc::new(setup.take_options());
     let (options_tx, options) = watch::channel(read_options(&option_files)?);
     let max_players = u32::from(config.max_players);

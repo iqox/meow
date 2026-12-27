@@ -11,6 +11,7 @@ use xo_contract::{
 };
 use xo_player::MAX_PACK_BYTES;
 
+use crate::configs::PluginConfigs;
 use crate::options::{OptionError, format_toml, hash_fingerprint, parse_options, validate_entries};
 use crate::sandbox::{Sandbox, Server};
 use crate::setup::{PluginSetup, extract_pack, run_prepare};
@@ -116,6 +117,7 @@ pub(crate) struct Loaded {
     pub(crate) compiled: Arc<Compiled>,
     pub(crate) fingerprint: u64,
     pub(crate) option_values: Option<Vec<(String, OptionValue)>>,
+    pub(crate) configs: PluginConfigs,
 }
 
 struct Nobody;
@@ -224,6 +226,7 @@ impl Plugin {
             compiled,
             fingerprint,
             option_values: None,
+            configs: PluginConfigs::default(),
         })))
     }
 
@@ -274,7 +277,18 @@ impl Plugin {
             compiled: Arc::clone(compiled),
             fingerprint,
             option_values: Some(values),
+            configs: self.0.configs.clone(),
         })))
+    }
+
+    #[must_use]
+    pub fn with_configs(&self, configs: PluginConfigs) -> Self {
+        Self(Arc::new(Loaded {
+            compiled: Arc::clone(&self.0.compiled),
+            fingerprint: self.0.fingerprint,
+            option_values: self.0.option_values.clone(),
+            configs,
+        }))
     }
 }
 

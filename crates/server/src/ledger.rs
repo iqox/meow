@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::{Instant, sleep_until, timeout};
 use xo_config::MAX_COPIES;
 use xo_player::{
     DataAnswer, DataError, DataRequest, MAX_OTHER_WORLDS, MAX_WAITING_DATA_REQUESTS,
     answer_requests,
 };
-use xo_storage::{SavedData, StorageError};
+use xo_plugins::{PluginConfigs, UnsavedConfig};
+use xo_storage::{SavedData, plugin_folder, private_file};
 
 pub(crate) const PLUGIN_DATA_FOLDER: &str = "plugin_data";
 const OLD_DATA_PATH: &str = "data.redb";
@@ -27,7 +28,7 @@ pub enum LedgerOrder {
         request: DataRequest,
         answers: mpsc::Sender<(u64, DataAnswer)>,
     },
-    Save(oneshot::Sender<Result<(), StorageError>>),
+    Save(oneshot::Sender<Result<(), io::Error>>),
 }
 
 pub(crate) fn ask_ledger(
@@ -75,7 +76,7 @@ pub struct LedgerThread {
 }
 
 impl LedgerThread {
-    pub fn start(data: SavedData) -> Result<Self, io::Error> {
+    pub fn start(data: SavedData, configs: PluginConfigs) -> Result<Self, io::Error> {
         let (orders, received) = mpsc::channel(ASKERS * MAX_WAITING_DATA_REQUESTS);
         let (end, ended) = oneshot::channel();
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -84,7 +85,7 @@ impl LedgerThread {
         std::thread::Builder::new()
             .name("ledger".to_owned())
             .spawn(move || {
-                runtime.block_on(keep(data, received));
+                runtime.block_on(keep(Keeper { data, configs }, received));
                 let _ = end.send(());
             })?;
         Ok(Self { orders, ended })
@@ -103,47 +104,83 @@ impl LedgerThread {
     }
 }
 
-async fn keep(mut data: SavedData, mut orders: mpsc::Receiver<LedgerOrder>) {
+struct Keeper {
+    data: SavedData,
+    configs: PluginConfigs,
+}
+
+impl Keeper {
+    fn has_changes(&self) -> bool {
+        self.data.has_changes() || self.configs.has_unsaved()
+    }
+
+    fn save(&mut self) -> Result<(), io::Error> {
+        let mut result = self.data.save().map_err(io::Error::other);
+        for config in self.configs.unsaved() {
+            let written = write_config(self.data.folder(), &config);
+            if written.is_ok() {
+                self.configs.mark_saved(&config);
+            }
+            result = result.and(written);
+        }
+        result
+    }
+}
+
+fn write_config(folder: &Path, config: &UnsavedConfig) -> Result<(), io::Error> {
+    let folder = folder.join(plugin_folder(&config.file.plugin));
+    let path = folder.join(&config.file.name);
+    let wrong =
+        |err: &dyn std::fmt::Display| io::Error::other(format!("{}: {err}", path.display()));
+    let text = config.text().map_err(|err| wrong(&err))?;
+    std::fs::create_dir_all(&folder).map_err(|err| wrong(&err))?;
+    private_file::write(&path, text.as_bytes()).map_err(|err| wrong(&err))
+}
+
+async fn keep(mut keeper: Keeper, mut orders: mpsc::Receiver<LedgerOrder>) {
+    let mut changes = keeper.configs.changes();
     let mut batch = Vec::with_capacity(BATCH);
     let mut next_save = None;
     let mut pause = SAVE_PAUSE;
     let mut is_failing = false;
     loop {
-        let receive = orders.recv_many(&mut batch, BATCH);
-        let received = match next_save {
-            Some(moment) => timeout_at(moment, receive).await.ok(),
-            None => Some(receive.await),
+        if next_save.is_none() && keeper.has_changes() {
+            next_save = Some(Instant::now() + pause);
+        }
+        let received = tokio::select! {
+            received = orders.recv_many(&mut batch, BATCH) => Some(received),
+            () = changes.wait() => None,
+            () = sleep_until(next_save.unwrap_or_else(Instant::now)), if next_save.is_some() => None,
         };
-        serve(&mut data, batch.drain(..));
+        serve(&mut keeper, batch.drain(..));
         let is_closing = received == Some(0);
         if is_closing || next_save.is_some_and(|moment| moment <= Instant::now()) {
             let began = Instant::now();
-            is_failing = save(&mut data, is_failing);
+            is_failing = save(&mut keeper, is_failing);
             pause = SAVE_PAUSE.max(began.elapsed() * PAUSE_PER_SAVE_TIME);
-            next_save = data.has_changes().then(|| Instant::now() + pause);
+            next_save = None;
         }
         if is_closing {
             return;
         }
-        if next_save.is_none() && data.has_changes() {
-            next_save = Some(Instant::now() + pause);
-        }
     }
 }
 
-fn save(data: &mut SavedData, was_failing: bool) -> bool {
-    match data.save() {
+fn save(keeper: &mut Keeper, was_failing: bool) -> bool {
+    match keeper.save() {
         Ok(()) if was_failing => tracing::info!("the data of the plugins is saved again"),
-        Err(err) if !was_failing => {
-            tracing::error!(%err, "the data of the plugins was not saved, trying again soon");
-        }
         Ok(()) => {}
-        Err(_) => return true,
+        Err(err) => {
+            if !was_failing {
+                tracing::error!(%err, "the data of the plugins was not saved, trying again soon");
+            }
+            return true;
+        }
     }
-    data.has_changes()
+    false
 }
 
-fn serve(data: &mut SavedData, orders: impl Iterator<Item = LedgerOrder>) {
+fn serve(keeper: &mut Keeper, orders: impl Iterator<Item = LedgerOrder>) {
     let mut askers = Vec::new();
     let mut requests = Vec::new();
     let mut savers = Vec::new();
@@ -160,7 +197,7 @@ fn serve(data: &mut SavedData, orders: impl Iterator<Item = LedgerOrder>) {
             LedgerOrder::Save(saver) => savers.push(saver),
         }
     }
-    let work = AssertUnwindSafe(|| answer_requests(data, requests));
+    let work = AssertUnwindSafe(|| answer_requests(&mut keeper.data, requests));
     let answers = if let Ok((answers, errors)) = catch_unwind(work) {
         for err in errors {
             tracing::error!(%err, "the data of the plugins could not be read");
@@ -174,6 +211,6 @@ fn serve(data: &mut SavedData, orders: impl Iterator<Item = LedgerOrder>) {
         let _ = asker.try_send((id, answer));
     }
     for saver in savers {
-        let _ = saver.send(data.save());
+        let _ = saver.send(keeper.save());
     }
 }

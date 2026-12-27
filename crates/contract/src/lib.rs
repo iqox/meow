@@ -1,9 +1,13 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod config;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned};
+
+pub use config::{ConfigNode, ConfigPlace, ConfigValue, MAX_CONFIG_DEPTH};
 
 pub const EXPORT_PREFIX: &str = "xo1:";
 pub const EVENT: &str = "event:";
@@ -864,6 +868,8 @@ pub enum Order {
     HideHealthBelowNames,
     HideScoresInList,
     AddEffectWithoutParticles(PlayerNumber, String, u8, u32),
+    StartConfig(String, String),
+    ChangeConfig(ConfigPlace, Vec<ConfigNode>),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -899,6 +905,9 @@ pub enum Question {
     IsOperator(PlayerNumber),
     CopyBuilding([i32; 3], [i32; 3]),
     Cause,
+    ReadConfig(ConfigPlace),
+    HasConfig(ConfigPlace),
+    ConfigNames(ConfigPlace),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -925,6 +934,8 @@ pub enum Reply {
     Tick(u32),
     Aim(AimData),
     Building(u64),
+    Config(Vec<ConfigNode>),
+    Names(Vec<String>),
 }
 
 pub fn write<T: Serialize>(message: &T) -> Option<Vec<u8>> {

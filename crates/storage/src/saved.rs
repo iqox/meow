@@ -82,6 +82,11 @@ impl SavedData {
     }
 
     #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    #[must_use]
     pub fn has_changes(&self) -> bool {
         !self.changed.is_empty()
     }
@@ -123,7 +128,7 @@ impl SavedData {
 
     fn write_key(&self, key: &str) -> Result<(), io::Error> {
         let (plugin, name) = key.split_once(':').unwrap_or((key, key));
-        let folder = self.folder.join(encoded(plugin)).join(SAVED_FOLDER);
+        let folder = self.folder.join(plugin_folder(plugin)).join(SAVED_FOLDER);
         let file = folder.join(format!("{}.{EXTENSION}", encoded(name)));
         let mut values = self.ledger.values_of(key).peekable();
         if values.peek().is_none() {
@@ -224,6 +229,11 @@ fn parse_uuid(text: &str) -> Option<[u8; 16]> {
     let is_hex = text.len() == 32 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     let id = u128::from_str_radix(text, 16).ok().filter(|_| is_hex)?;
     Some(id.to_be_bytes())
+}
+
+#[must_use]
+pub fn plugin_folder(name: &str) -> String {
+    encoded(name)
 }
 
 fn encoded(name: &str) -> String {
