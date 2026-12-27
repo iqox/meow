@@ -11,7 +11,6 @@ use crate::custom::{CustomContent, CustomItem};
 use crate::custom_block::CustomBlock;
 use crate::data::{Ledger, LedgerError};
 use crate::generators::{GeneratorBlocks, GeneratorPlans};
-use crate::hall::{Hall, HallPlan, MAX_HALLS};
 use crate::options::OptionPlans;
 use crate::recipe::Recipe;
 
@@ -62,7 +61,6 @@ impl Feature {
 pub struct Setup {
     turned_off: BTreeSet<Feature>,
     ledger: Option<Box<dyn Ledger>>,
-    halls: Vec<HallPlan>,
     packs: Vec<Pack>,
     are_packs_required: bool,
     content: CustomContent,
@@ -113,21 +111,6 @@ impl Setup {
             return Err("another module already chose where to keep the data".into());
         }
         self.ledger = Some(connect()?);
-        Ok(())
-    }
-
-    pub fn hall<H: Hall>(
-        &mut self,
-        create: impl Fn() -> H + Send + 'static,
-    ) -> Result<(), SetupError> {
-        let plan = HallPlan::new(create);
-        if self.halls.iter().any(|known| known.kind == plan.kind) {
-            return Err(format!("the hall {} is already open", plan.name).into());
-        }
-        if self.halls.len() == MAX_HALLS {
-            return Err(format!("no more than {MAX_HALLS} halls can be open").into());
-        }
-        self.halls.push(plan);
         Ok(())
     }
 
@@ -212,10 +195,6 @@ impl Setup {
 
     pub fn take_recipes(&mut self) -> Vec<Recipe> {
         std::mem::take(&mut self.recipes)
-    }
-
-    pub fn take_halls(&mut self) -> Vec<HallPlan> {
-        std::mem::take(&mut self.halls)
     }
 
     pub fn take_ledger(&mut self) -> Option<Box<dyn Ledger>> {

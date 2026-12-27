@@ -36,7 +36,6 @@ use crate::fact::{Fact, News};
 use crate::firework::Firework;
 use crate::form::{Answers, Confirm, FormHandler, Menu, Questions};
 use crate::furnace::Furnace;
-use crate::hall::{Hall, HallError};
 use crate::hunger::Hunger;
 use crate::inventory::ItemPlace;
 use crate::module::{DataHandler, Decision, Module};
@@ -602,10 +601,6 @@ impl<M: Module> Control<'_, M> {
         self.level.options.get()
     }
 
-    pub fn tell_hall<H: Hall>(&mut self, message: H::Message) -> Result<(), HallError<H::Message>> {
-        self.level.tell_hall::<H>(message)
-    }
-
     pub fn send_player(&mut self, id: PlayerId, world: &str) -> bool {
         let world = self.level.world_called(world);
         world.is_some_and(|world| self.level.send_to(id, &world))
@@ -723,10 +718,6 @@ impl PlayerControl<'_> {
 
     pub fn show_popup(&mut self, text: impl Into<String>) -> &mut Self {
         self.show_text(Text::Popup, text.into())
-    }
-
-    pub fn show_jukebox_popup(&mut self, text: impl Into<String>) -> &mut Self {
-        self.show_text(Text::JukeboxPopup, text.into())
     }
 
     pub fn show_toast(

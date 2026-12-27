@@ -11,16 +11,15 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep};
 use xo_config::{AccessList, WorldName};
 use xo_player::{
-    Caller, DataAnswer, Dispatch, HallOrder, JournalEntry, Level, LevelEvent,
-    MAX_WAITING_DATA_REQUESTS, ModuleOptions, Order, PlayerId, PlayerProfile, Reply, Report,
-    TICKS_PER_SECOND, clean_message, join_packets,
+    Caller, DataAnswer, Dispatch, JournalEntry, Level, LevelEvent, MAX_WAITING_DATA_REQUESTS,
+    ModuleOptions, Order, PlayerId, PlayerProfile, Reply, Report, TICKS_PER_SECOND, clean_message,
+    join_packets,
 };
 use xo_protocol::GamePacket;
 use xo_storage::{Backup, StorageError};
 use xo_world::Generator;
 
 use crate::generator::GeneratorPool;
-use crate::halls::Mailbox;
 use crate::ledger::{LedgerOrder, ask_ledger};
 use crate::server_closed;
 use crate::status::{TickTimes, WorldStatus};
@@ -129,8 +128,6 @@ struct OtherWorld {
 }
 
 pub(crate) struct Hub {
-    pub(crate) mailboxes: Vec<Mailbox>,
-    pub(crate) hall_orders: mpsc::Receiver<(usize, HallOrder)>,
     pub(crate) opener: Arc<WorldOpener>,
     pub(crate) ledger: mpsc::Sender<LedgerOrder>,
     pub(crate) generators: GeneratorPool,
@@ -380,9 +377,6 @@ impl LevelTask {
                     let mut answers = vec![answer];
                     answers.extend(std::iter::from_fn(|| self.data.try_recv().ok()));
                     self.level.answer_data_requests(answers, &mut self.out);
-                }
-                Some((hall, order)) = next_hall_order(&mut self.role), if !self.is_closing => {
-                    self.level.follow_hall(hall, order, &mut self.out);
                 }
                 Ok(()) = self.options.changed(), if !self.is_closing => {
                     let options = self.options.borrow_and_update().clone();
@@ -734,21 +728,8 @@ impl LevelTask {
         {
             main.hub.access.send_replace(changed);
         }
-        if let Role::Main(main) = &mut self.role {
-            main.hub.mailboxes.iter_mut().for_each(Mailbox::send);
-        }
         for dispatch in self.level.take_dispatches() {
             match dispatch {
-                Dispatch::ToHalls(hall, news) => {
-                    if let Role::Main(main) = &mut self.role {
-                        let mailboxes = main.hub.mailboxes.iter_mut().enumerate();
-                        for (_, mailbox) in
-                            mailboxes.filter(|(number, _)| hall.is_none_or(|hall| hall == *number))
-                        {
-                            mailbox.add(news.clone());
-                        }
-                    }
-                }
                 Dispatch::Open { name, is_new } => self.open_world(name, is_new),
                 Dispatch::Copy(name) => self.copy_world(name),
                 Dispatch::Ask(caller, request) => {
@@ -905,13 +886,6 @@ impl LevelTask {
         requests
             .into_iter()
             .all(|request| self.storage.try_send(request).is_ok())
-    }
-}
-
-async fn next_hall_order(role: &mut Role) -> Option<(usize, HallOrder)> {
-    match role {
-        Role::Main(main) => main.hub.hall_orders.recv().await,
-        Role::Other(_) => None,
     }
 }
 

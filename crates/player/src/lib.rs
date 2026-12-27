@@ -30,7 +30,6 @@ mod form;
 mod frame;
 mod furnace;
 mod generators;
-mod hall;
 mod health;
 mod hit;
 mod hunger;
@@ -121,10 +120,6 @@ pub use form::{
 };
 pub use furnace::Furnace;
 pub use generators::{FLAT_GENERATOR, GeneratorBlocks, GeneratorPlans, Generators};
-pub use hall::{
-    Hall, HallControl, HallDoors, HallError, HallEvent, HallNews, HallOrder, HallPlace, HallPlan,
-    MAX_HALL_RESTARTS, MAX_HALLS, OpenHall, Start,
-};
 pub use health::{
     DEFAULT_MAX_HEALTH, HIGHEST_MAX_HEALTH, KILL_CREDIT_TICKS, RESPAWN_PROTECTION_TICKS,
 };

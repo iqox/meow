@@ -5,7 +5,7 @@ use xo_config::GENERATOR_CHARACTERS;
 use xo_protocol::BlockPalette;
 use xo_world::Generator;
 
-use crate::level::{full_name, with_block_property};
+use crate::level::full_name;
 use crate::setup::SetupError;
 
 pub const FLAT_GENERATOR: &str = "flat";
@@ -28,11 +28,6 @@ impl GeneratorBlocks<'_> {
     pub fn block(&self, name: &str) -> Result<u32, SetupError> {
         let block = self.palette.default_state(&full_name(name));
         block.ok_or_else(|| format!("the block {name} does not exist").into())
-    }
-
-    #[must_use]
-    pub fn with_property(&self, block: u32, name: &str, value: i32) -> Option<u32> {
-        with_block_property(self.palette, block, name, value)
     }
 }
 

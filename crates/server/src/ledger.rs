@@ -8,8 +8,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 use xo_config::MAX_COPIES;
 use xo_player::{
-    DataAnswer, DataError, DataRequest, Ledger, MAX_HALLS, MAX_OTHER_WORLDS,
-    MAX_WAITING_DATA_REQUESTS, answer_requests,
+    DataAnswer, DataError, DataRequest, Ledger, MAX_OTHER_WORLDS, MAX_WAITING_DATA_REQUESTS,
+    answer_requests,
 };
 use xo_storage::{Backup, DataFile, StorageError};
 
@@ -17,7 +17,7 @@ use crate::private_file;
 
 pub const DATA_PATH: &str = "data.redb";
 const BATCH: usize = 256;
-const ASKERS: usize = 1 + MAX_OTHER_WORLDS + MAX_COPIES as usize + MAX_HALLS;
+const ASKERS: usize = 1 + MAX_OTHER_WORLDS + MAX_COPIES as usize;
 const CLOSING_GRACE: Duration = Duration::from_secs(5);
 
 pub enum LedgerOrder {

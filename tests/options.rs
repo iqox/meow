@@ -3,10 +3,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use xo_config::WorldName;
-use xo_player::{
-    Control, Hall, HallControl, Module, Modules, Note, PlayerId, Setup, SetupError, Start,
-};
+use xo_player::{Control, Module, Modules, Note, PlayerId, Setup, SetupError};
 use xo_protocol::{GameMode, GamePacket};
 use xo_testing::TestServer;
 
@@ -30,8 +27,7 @@ impl Module for Greeter {
     type Player = ();
 
     fn prepare(setup: &mut Setup) -> Result<(), SetupError> {
-        setup.options::<Options>("greeter", DEFAULTS)?;
-        setup.hall(Office::default)
+        setup.options::<Options>("greeter", DEFAULTS)
     }
 
     fn started(&mut self, level: &mut Control<'_, Self>) {
@@ -63,24 +59,6 @@ impl Module for Greeter {
             let is_shared = Arc::ptr_eq(theirs, &self.options);
             level.broadcast(format!("{world} shares: {is_shared}"));
         }
-    }
-}
-
-#[derive(Default)]
-struct Office;
-
-impl Hall for Office {
-    type Message = ();
-
-    fn started(&mut self, hall: &mut HallControl<'_, Self>, _: Start) {
-        assert!(hall.options::<Options>().is_some());
-    }
-
-    fn heard(&mut self, _: &mut HallControl<'_, Self>, _: &WorldName, (): ()) {}
-
-    fn reloaded(&mut self, hall: &mut HallControl<'_, Self>) {
-        let price = hall.options::<Options>().map_or(0, |options| options.price);
-        hall.tell(1, format!("the office asks {price}"));
     }
 }
 
@@ -140,7 +118,6 @@ fn every_world_reads_the_same_copy_and_hears_of_a_reload() {
     server.tick();
     let texts = told(&mut server, ana);
     assert!(texts.contains("Hola 5 2 1"), "{texts}");
-    assert!(texts.contains("the office asks 5"), "{texts}");
     let luis = server.join("Luis");
     let texts = told(&mut server, luis);
     assert!(texts.contains("Hola"), "{texts}");

@@ -59,7 +59,6 @@ use crate::terrain::Terrain;
 use atlas::Atlas;
 use copies::Copies;
 use data::Departed;
-use halls::Halls;
 use post::Post;
 use replays::Replays;
 
@@ -72,7 +71,6 @@ mod control;
 mod copies;
 mod data;
 mod gate;
-mod halls;
 mod hang;
 mod harm;
 mod maps;
@@ -89,7 +87,6 @@ mod travel;
 pub use admission::{LISTED_PLAYERS_SHOWN, MAX_RECENT_PLAYERS};
 pub use atlas::{Dispatch, MAX_OTHER_WORLDS, Order, Report, ServerRequest, Stage, Traveller};
 pub use blocks::MAX_CHANGED_BLOCKS;
-pub(crate) use blocks::with_block_property;
 pub(crate) use control::is_inside;
 pub use control::{Control, EditError, MAX_FILLED_BLOCKS, MAX_KEPT_COLUMNS, PlayerControl};
 pub use copies::{CopyError, CopyNumbers, EMPTY_COPY_TICKS};
@@ -421,7 +418,6 @@ pub struct Level {
     copies: Copies,
     data: DataDesk,
     departed: Departed,
-    halls: Halls,
     pictures: MapPictures,
     recipes: Arc<RecipeBook>,
     options: ModuleOptions,
@@ -584,7 +580,6 @@ impl Level {
             copies: Copies::default(),
             data: DataDesk::default(),
             departed: Departed::default(),
-            halls: Halls::default(),
             pictures: MapPictures::default(),
             recipes: Arc::default(),
             options: ModuleOptions::default(),
@@ -1587,7 +1582,6 @@ impl Level {
         self.pasted_this_tick = 0;
         self.release_buttons(self.ticks);
         self.tell_refused_requests(out);
-        self.note_departures();
         if self.modules.is_empty() {
             self.settling.clear();
         } else {
@@ -2212,7 +2206,6 @@ impl Level {
         if spawned {
             self.announce(id, true, out);
             self.facts.push_back(News::Of(id, Fact::Joined));
-            self.note_arrival(id);
         }
     }
 

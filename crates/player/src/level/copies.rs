@@ -8,7 +8,6 @@ use xo_config::{MAX_COPIES, WorldName};
 use super::atlas::{Dispatch, MAX_OTHER_WORLDS, Order, Report};
 use super::{Caller, JournalEntry, Level, Member, PlayerId, TICKS_PER_SECOND};
 use crate::fact::News;
-use crate::hall::HallNews;
 
 pub const EMPTY_COPY_TICKS: u64 = 1_200;
 
@@ -34,12 +33,6 @@ impl CopyNumbers {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum Asker {
-    World(WorldName),
-    Hall(usize),
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Progress {
     AwaitsTemplate,
@@ -49,7 +42,7 @@ enum Progress {
 
 #[derive(Debug)]
 struct OrderedCopy {
-    asker: Asker,
+    asker: WorldName,
     progress: Progress,
 }
 
@@ -75,10 +68,6 @@ impl Default for Copies {
 }
 
 impl Copies {
-    pub(super) fn numbers(&self) -> CopyNumbers {
-        self.numbers.clone()
-    }
-
     pub(super) fn ask(&mut self, copy: WorldName) {
         self.asked.insert(copy, BTreeSet::new());
     }
@@ -112,7 +101,6 @@ impl Level {
     pub fn introduce(&self, other: &mut Self) {
         other.copies.limit = self.copies.limit;
         other.copies.numbers = self.copies.numbers.clone();
-        other.halls.doors.clone_from(&self.halls.doors);
     }
 
     pub(super) fn open_copy(&mut self, template: &str) -> Result<String, CopyError> {
@@ -122,7 +110,7 @@ impl Level {
         let copy = self.copies.numbers.name_copy(&template);
         self.copies.ask(copy.clone());
         if self.is_main() {
-            self.order_copy(copy.clone(), Asker::World(self.atlas.name.clone()));
+            self.order_copy(copy.clone(), self.atlas.name.clone());
         } else {
             self.atlas.reports.push(Report::OpenCopy(copy.clone()));
         }
@@ -177,7 +165,7 @@ impl Level {
         worlds + self.atlas.opening.len() < MAX_OTHER_WORLDS
     }
 
-    pub(super) fn order_copy(&mut self, copy: WorldName, asker: Asker) {
+    pub(super) fn order_copy(&mut self, copy: WorldName, asker: WorldName) {
         let Some(template) = copy.template() else {
             return;
         };
@@ -284,7 +272,7 @@ impl Level {
         self.tell_asker(asker, copy.clone(), REASON_CLOSED.to_owned());
     }
 
-    fn fail_copy(&mut self, asker: Asker, copy: WorldName, reason: String) {
+    fn fail_copy(&mut self, asker: WorldName, copy: WorldName, reason: String) {
         self.journal.push(JournalEntry::CopyFailed {
             name: copy.clone(),
             reason: reason.clone(),
@@ -292,17 +280,11 @@ impl Level {
         self.tell_asker(asker, copy, reason);
     }
 
-    fn tell_asker(&mut self, asker: Asker, copy: WorldName, reason: String) {
-        match asker {
-            Asker::World(world) if world == self.atlas.name => self.lose_copy(&copy, reason),
-            Asker::World(world) => self.dispatch(world, Order::LoseCopy(copy, reason)),
-            Asker::Hall(hall) => {
-                let waiting = self.copies.asked.remove(&copy);
-                for id in waiting.into_iter().flatten() {
-                    self.fail_errand(id);
-                }
-                self.tell_one_hall(hall, HallNews::CopyFailed(copy, reason));
-            }
+    fn tell_asker(&mut self, asker: WorldName, copy: WorldName, reason: String) {
+        if asker == self.atlas.name {
+            self.lose_copy(&copy, reason);
+        } else {
+            self.dispatch(asker, Order::LoseCopy(copy, reason));
         }
     }
 
