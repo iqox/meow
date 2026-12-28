@@ -492,3 +492,37 @@ fn the_table_stays_closed_without_the_part() {
     assert!(!open(&mut server, id));
     assert_eq!(server.player(id).unwrap().position(), SPAWN);
 }
+
+#[test]
+fn the_table_gives_every_enchantment_of_its_items() {
+    use Enchantment::{
+        BaneOfArthropods, Breach, Channeling, Density, Impaling, Looting, Loyalty, LuckOfTheSea,
+        Lunge, Lure, Piercing, Riptide, Smite,
+    };
+    let wanted: [(&str, &[Enchantment]); 6] = [
+        ("trident", &[Loyalty, Impaling, Riptide, Channeling]),
+        ("fishing_rod", &[LuckOfTheSea, Lure]),
+        ("mace", &[Density, Breach]),
+        ("crossbow", &[Piercing]),
+        ("iron_sword", &[Smite, BaneOfArthropods, Looting]),
+        ("iron_spear", &[Lunge]),
+    ];
+    for (item, wanted) in wanted {
+        let (mut server, id) = at_the_table(GameMode::Creative, 40, true);
+        let mut missing = wanted.to_vec();
+        for _ in 0..150 {
+            let options = offered(&mut server, id, item);
+            let seen = options.iter().flat_map(|option| &option.enchantments);
+            for (enchantment, _) in seen {
+                missing.retain(|other| other != enchantment);
+            }
+            if missing.is_empty() {
+                break;
+            }
+            assert!(choose(&mut server, id, options[2].id));
+            server.console("clear Ana");
+            server.ticks(5);
+        }
+        assert!(missing.is_empty(), "{item} never got {missing:?}");
+    }
+}

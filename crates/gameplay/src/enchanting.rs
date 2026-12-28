@@ -74,7 +74,7 @@ const fn odds(enchantment: Enchantment, first: u32, step: u32, reach: Reach) -> 
     }
 }
 
-const ODDS: [Odds; 22] = [
+const ODDS: [Odds; 35] = [
     odds(Protection, 1, 11, Reach::Above(11)),
     odds(FireProtection, 10, 8, Reach::Above(8)),
     odds(FeatherFalling, 5, 6, Reach::Above(6)),
@@ -97,6 +97,19 @@ const ODDS: [Odds; 22] = [
     odds(Infinity, 20, 0, Reach::UpTo(50)),
     odds(Multishot, 20, 0, Reach::UpTo(50)),
     odds(QuickCharge, 12, 20, Reach::UpTo(50)),
+    odds(Piercing, 1, 10, Reach::UpTo(50)),
+    odds(Smite, 5, 8, Reach::Above(20)),
+    odds(BaneOfArthropods, 5, 8, Reach::Above(20)),
+    odds(Looting, 15, 9, Reach::Above(50)),
+    odds(LuckOfTheSea, 15, 9, Reach::Above(50)),
+    odds(Lure, 15, 9, Reach::Above(50)),
+    odds(Loyalty, 12, 7, Reach::UpTo(50)),
+    odds(Impaling, 1, 8, Reach::Above(20)),
+    odds(Riptide, 17, 7, Reach::UpTo(50)),
+    odds(Channeling, 25, 0, Reach::UpTo(50)),
+    odds(Density, 5, 8, Reach::Above(20)),
+    odds(Breach, 15, 9, Reach::Above(50)),
+    odds(Lunge, 5, 8, Reach::Above(20)),
 ];
 
 impl Odds {
