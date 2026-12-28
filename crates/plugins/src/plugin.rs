@@ -78,7 +78,7 @@ pub enum PluginError {
     Stuck,
     #[error("it stopped: {0}")]
     Stopped(String),
-    #[error("it sent a message that xo does not know")]
+    #[error("it sent a message that this xo does not know, so it may need a newer version of xo")]
     UnknownMessage,
     #[error("it has more than {MAX_COMMANDS} commands")]
     TooManyCommands,
