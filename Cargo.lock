@@ -2841,7 +2841,7 @@ dependencies = [
 
 [[package]]
 name = "xo"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "xo-auth"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "reqwest",
@@ -2896,7 +2896,7 @@ dependencies = [
 
 [[package]]
 name = "xo-binary"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "thiserror",
@@ -2904,7 +2904,7 @@ dependencies = [
 
 [[package]]
 name = "xo-command"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "thiserror",
  "xo-protocol",
@@ -2912,7 +2912,7 @@ dependencies = [
 
 [[package]]
 name = "xo-config"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "xo-contract"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "postcard",
  "serde",
@@ -2930,7 +2930,7 @@ dependencies = [
 
 [[package]]
 name = "xo-gameplay"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "xo-player",
@@ -2940,7 +2940,7 @@ dependencies = [
 
 [[package]]
 name = "xo-leveldb"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "thiserror",
@@ -2949,7 +2949,7 @@ dependencies = [
 
 [[package]]
 name = "xo-nbt"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "thiserror",
  "xo-binary",
@@ -2957,7 +2957,7 @@ dependencies = [
 
 [[package]]
 name = "xo-nethernet"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -2977,7 +2977,7 @@ dependencies = [
 
 [[package]]
 name = "xo-pack"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "flate2",
@@ -2990,7 +2990,7 @@ dependencies = [
 
 [[package]]
 name = "xo-player"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "serde",
@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "xo-plugin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "xo-contract",
@@ -3017,7 +3017,7 @@ dependencies = [
 
 [[package]]
 name = "xo-plugin-macros"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3026,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "xo-plugins"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.3.4",
  "serde-saphyr",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "xo-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -3063,7 +3063,7 @@ dependencies = [
 
 [[package]]
 name = "xo-raknet"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "socket2",
@@ -3075,7 +3075,7 @@ dependencies = [
 
 [[package]]
 name = "xo-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -3100,7 +3100,7 @@ dependencies = [
 
 [[package]]
 name = "xo-storage"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "redb",
@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "xo-testing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "serde_json",
@@ -3134,7 +3134,7 @@ dependencies = [
 
 [[package]]
 name = "xo-vanilla"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "thiserror",
@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "xo-workshop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3156,7 +3156,7 @@ dependencies = [
 
 [[package]]
 name = "xo-world"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "thiserror",
