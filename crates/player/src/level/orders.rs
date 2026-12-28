@@ -381,6 +381,7 @@ impl Level {
         let second = arguments.next();
         let third = arguments.next();
         let fourth = arguments.next();
+        let fifth = arguments.next();
         match (name, first, second, third) {
             (HELP, None, ..) => Ok(self.describe(access, None)),
             (HELP, Some(Argument::Word(command)), ..) => {
@@ -438,7 +439,7 @@ impl Level {
                     effect,
                     level: amplifier.unwrap_or(0).saturating_add(1),
                     ticks: seconds.saturating_mul(TICKS_PER_SECOND),
-                    has_particles: true,
+                    has_particles: fifth != Some(Argument::Choice("true")),
                 };
                 self.give_effect(caller, &target, active, out)
             }

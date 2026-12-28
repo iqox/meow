@@ -806,6 +806,22 @@ fn an_operator_gives_and_takes_effects() {
 }
 
 #[test]
+fn an_operator_hides_the_particles_of_an_effect() {
+    let mut server = Server::playing(GameMode::Survival);
+    for (end, has_particles) in [("", true), (" true", false), (" false", true)] {
+        server.take(ANA);
+        server.console(&format!("effect Ana speed 10 1{end}"));
+        let shown = server.take(ANA);
+        let given = shown.iter().find_map(|packet| match packet {
+            GamePacket::MobEffect(effect) => Some(effect.has_particles),
+            _ => None,
+        });
+        assert_eq!(given, Some(has_particles), "{end}");
+    }
+    assert_eq!(server.run(ANA, "/effect @s speed 10 1 maybe").len(), 1);
+}
+
+#[test]
 fn an_operator_moves_the_spawn_of_the_world() {
     let mut server = Server::playing(GameMode::Survival);
     assert_eq!(

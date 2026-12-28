@@ -39,6 +39,10 @@ const NO_EFFECTS: Kind = Kind::Choice {
     name: "EffectClear",
     values: &["clear"],
 };
+const YES_OR_NO: Kind = Kind::Choice {
+    name: "Boolean",
+    values: &["true", "false"],
+};
 const ENCHANTMENTS: Kind = Kind::Choice {
     name: "EnchantmentName",
     values: &NAMES,
@@ -208,6 +212,7 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
                     Parameter::required("effect", EFFECTS),
                     Parameter::optional("seconds", Kind::Integer(0..=LONGEST_EFFECT_SECONDS)),
                     Parameter::optional("amplifier", Kind::Integer(0..=HIGHEST_AMPLIFIER)),
+                    Parameter::optional("hideParticles", YES_OR_NO),
                 ],
             ],
         ),
