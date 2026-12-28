@@ -1,5 +1,7 @@
+use std::sync::mpsc::{Sender, channel};
+
 use xo_gameplay::{fire, gravity};
-use xo_player::{PlayerId, Zone, ZoneRules, Zones};
+use xo_player::{Control, Damage, Impact, Module, PlayerId, Zone, ZoneRules, Zones};
 use xo_protocol::{
     ACTOR_FLAG_IGNITED, AddActor, GameMode, GamePacket, METADATA_FLAGS, METADATA_FUSE,
     MetadataValue,
@@ -277,4 +279,42 @@ fn a_cube_of_tnt_explodes_without_stopping_the_world() {
     assert!(slowest.as_secs() < 1, "{slowest:?}");
     assert_eq!(primed(server.packets(ana)).len(), 512);
     assert_eq!(lying(&server, "minecraft:tnt"), 0);
+}
+
+struct Witness(Sender<Option<PlayerId>>);
+
+impl Module for Witness {
+    type Player = ();
+
+    fn projectile_hit(&mut self, _: &mut Control<'_, Self>, impact: &Impact) {
+        unreachable!("lit TNT is not thrown at anything: {impact:?}");
+    }
+
+    fn hurt(&mut self, _: &mut Control<'_, Self>, _: PlayerId, damage: &Damage) {
+        assert!(self.0.send(damage.cause.attacker()).is_ok());
+    }
+}
+
+#[test]
+fn tnt_blames_who_lit_it_only_while_they_are_there() {
+    for stays in [true, false] {
+        let (mut server, ana) = yard(GameMode::Survival, None);
+        let (sender, blamed) = channel();
+        assert_eq!(server.level_mut().install(Witness(sender)), Ok(()));
+        server.join("Leo");
+        let place = above(NEAR);
+        fill(&mut server, place, place, "tnt");
+        assert!(server.hold(ana, "flint_and_steel", 1));
+        click(&mut server, ana, place);
+        if !stays {
+            server.leave(ana);
+        }
+        server.ticks(FUSE);
+        let blamed: Vec<_> = blamed.try_iter().collect();
+        assert!(!blamed.is_empty());
+        assert!(
+            blamed.iter().all(|by| *by == stays.then_some(ana)),
+            "{blamed:?}"
+        );
+    }
 }

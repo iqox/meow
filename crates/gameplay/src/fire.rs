@@ -186,7 +186,7 @@ fn blow_up(
     let Some(blast) = blast else {
         return;
     };
-    let cause = Cause::Explosion(lit_by);
+    let cause = Cause::Explosion(lit_by.filter(|id| level.player(*id).is_some()));
     for hit in &blast.reached {
         if let Some(mut player) = level.player(hit.id) {
             let damage = player

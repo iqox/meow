@@ -440,7 +440,9 @@ impl Projectiles {
             let is_rocket = flying.projectile.firework.is_some();
             if is_rocket && !matches!(flight, Flight::Going) {
                 bursts.push((*id, flying.clone()));
-            } else if let Flight::Struck(struck) = flight {
+            } else if let Flight::Struck(struck) = flight
+                && flying.projectile.fuse.is_none()
+            {
                 impacts.push(Impact {
                     id: *id,
                     kind: flying.projectile.kind.clone(),
