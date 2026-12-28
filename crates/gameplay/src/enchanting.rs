@@ -12,6 +12,7 @@ const AIR: &str = "minecraft:air";
 const MOST_SHELVES: u32 = 15;
 const SHELF_DISTANCE: i32 = 2;
 const BOOK_WORTH: u32 = 1;
+const TOOL_FOUND_WORTH: u32 = 1;
 const FEWEST_BONUS: u32 = 850;
 const BONUS_STEPS: u32 = 151;
 const WHOLE: u32 = 1_000;
@@ -167,13 +168,8 @@ impl Module for Enchanting {
         let armour = made_of(&ARMOUR_WORTH, &ARMOUR);
         let others = OTHER_WORTH.map(|(name, worth)| (name.to_owned(), worth));
         for (name, worth) in tools.chain(armour).chain(others) {
-            let fitting = ODDS.iter().filter(|odds| {
-                let is_first_choice = odds.enchantment != Thorns || name.ends_with("_chestplate");
-                is_first_choice && enchantment_fits(odds.enchantment, &name)
-            });
             if let Some(item) = level.item(&name, 1) {
-                let odds = fitting.collect();
-                self.kinds.insert(item.network_id, Kind { worth, odds });
+                self.kinds.insert(item.network_id, Kind::of(&name, worth));
             }
         }
         self.book = level.item("book", 1).map(|item| item.network_id);
@@ -284,7 +280,26 @@ impl Module for Enchanting {
     }
 }
 
+pub(crate) fn enchant_tool(name: &str, tool: ItemStack, levels: u32, seed: u64) -> ItemStack {
+    let kind = Kind::of(name, TOOL_FOUND_WORTH);
+    let chosen = kind.choose(&mut Dice(seed), levels).into_iter();
+    chosen.fold(tool, |tool, (enchantment, level)| {
+        tool.enchanted(enchantment, level)
+    })
+}
+
 impl Kind {
+    fn of(name: &str, worth: u32) -> Self {
+        let fitting = ODDS.iter().filter(|odds| {
+            let is_first_choice = odds.enchantment != Thorns || name.ends_with("_chestplate");
+            is_first_choice && enchantment_fits(odds.enchantment, name)
+        });
+        Self {
+            worth,
+            odds: fitting.collect(),
+        }
+    }
+
     fn offers(&self, seed: u64, shelves: u32) -> Vec<EnchantOffer> {
         let mut dice = Dice(seed);
         let base = 1 + dice.below(8) + shelves / 2 + dice.below(shelves + 1);

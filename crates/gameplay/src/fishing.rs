@@ -6,6 +6,7 @@ use xo_player::{
 };
 use xo_protocol::{ACTOR_EVENT_FISH_HOOK_BITE, Enchantment, GameMode, ItemStack};
 
+use crate::enchanting::enchant_tool;
 use crate::experience::{points_between, reward};
 
 const ROD: &str = "minecraft:fishing_rod";
@@ -26,6 +27,7 @@ const PRIZE_SURFACE_OFFSET: f32 = 0.02;
 const HOOKED_HEIGHT_RATIO: f32 = 0.5;
 const PULL_SCALE: f32 = 0.1;
 const PULL_UP_SCALE: f32 = 0.08;
+const TREASURE_LEVELS: u32 = 30;
 const XP_MIN: u8 = 1;
 const XP_MAX: u8 = 6;
 const SPLASH_SOUND: &str = "random.splash";
@@ -499,7 +501,10 @@ fn choose_treasure(level: &mut Control<'_, Fishing>) -> Option<ItemStack> {
     let stack = level.item(name, 1)?;
     Some(match kind {
         TreasureKind::Plain => stack,
-        TreasureKind::WornTool => worn_item(level, stack),
+        TreasureKind::WornTool => {
+            let tool = worn_item(level, stack);
+            enchant_tool(name, tool, TREASURE_LEVELS, level.roll().to_bits())
+        }
         TreasureKind::EnchantedBook => {
             let ench_index = index_below(Enchantment::ALL.len(), level.roll());
             let enchantment = Enchantment::ALL[ench_index];

@@ -687,7 +687,11 @@ fn each_prize_exists_and_loot_is_valid() {
     let book_id = item(&server, "enchanted_book", 1).network_id;
     let potion_id = item(&server, "potion", 1).network_id;
 
-    for _ in 0..20 {
+    let mut found_tools = 0;
+    for _ in 0..200 {
+        if found_tools == 3 {
+            break;
+        }
         server.packets(ana);
         server.click_air(ana);
         server.tick();
@@ -697,10 +701,11 @@ fn each_prize_exists_and_loot_is_valid() {
         server.tick();
         for (_, dropped) in server.level().dropped_items().iter() {
             let stack = dropped.stack();
-            if stack.network_id == bow_id
-                || stack.network_id == rod_id
-                || stack.network_id == boots_id
-            {
+            if stack.network_id == bow_id || stack.network_id == rod_id {
+                assert!(stack.damage() > 0);
+                assert!(!stack.enchantments().is_empty());
+                found_tools += 1;
+            } else if stack.network_id == boots_id {
                 assert!(stack.damage() > 0);
             } else if stack.network_id == book_id {
                 assert_eq!(stack.enchantments().len(), 1);
@@ -710,4 +715,5 @@ fn each_prize_exists_and_loot_is_valid() {
         }
         server.ticks(25);
     }
+    assert!(found_tools > 0, "no bow or rod was ever fished");
 }
