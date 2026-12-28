@@ -399,6 +399,7 @@ const fn player_feature(feature: ContractFeature) -> Feature {
         ContractFeature::Beds => Feature::Beds,
         ContractFeature::Frames => Feature::Frames,
         ContractFeature::Paintings => Feature::Paintings,
+        ContractFeature::Fire => Feature::Fire,
     }
 }
 

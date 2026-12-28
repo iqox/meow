@@ -1,0 +1,280 @@
+use xo_gameplay::{fire, gravity};
+use xo_player::{PlayerId, Zone, ZoneRules, Zones};
+use xo_protocol::{
+    ACTOR_FLAG_IGNITED, AddActor, GameMode, GamePacket, METADATA_FLAGS, METADATA_FUSE,
+    MetadataValue,
+};
+use xo_testing::{GROUND, TestServer};
+
+const NEAR: [i32; 3] = [2, GROUND, 2];
+const FUSE: u32 = 80;
+
+fn yard(mode: GameMode, zones: Option<Zones>) -> (TestServer, PlayerId) {
+    let Ok(mut server) = TestServer::new(mode) else {
+        unreachable!("the game data is valid");
+    };
+    if let Some(zones) = zones {
+        assert_eq!(server.level_mut().install(zones), Ok(()));
+    }
+    assert_eq!(server.level_mut().install(gravity::module()), Ok(()));
+    assert_eq!(server.level_mut().install(fire::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.ticks(30);
+    fill(&mut server, NEAR, NEAR, "stone");
+    (server, ana)
+}
+
+fn fill(server: &mut TestServer, from: [i32; 3], to: [i32; 3], block: &str) {
+    let [[x, y, z], [far_x, far_y, far_z]] = [from, to];
+    let told = server.console(&format!("fill {x} {y} {z} {far_x} {far_y} {far_z} {block}"));
+    assert!(told.iter().any(|line| line.contains("filled")), "{told:?}");
+}
+
+fn above([x, y, z]: [i32; 3]) -> [i32; 3] {
+    [x, y + 1, z]
+}
+
+fn click(server: &mut TestServer, id: PlayerId, position: [i32; 3]) {
+    server.click_block(id, position);
+    server.ticks(6);
+}
+
+fn held_damage(server: &TestServer, id: PlayerId) -> Option<i32> {
+    Some(server.player(id)?.inventory().held()?.damage())
+}
+
+fn lying(server: &TestServer, name: &str) -> u32 {
+    let level = server.level();
+    let items = level.dropped_items().iter();
+    items
+        .filter(|(_, item)| level.item_name(item.stack()) == Some(name))
+        .map(|(_, item)| u32::from(item.stack().count))
+        .sum()
+}
+
+fn primed(packets: Vec<GamePacket>) -> Vec<AddActor> {
+    let shown = packets.into_iter().filter_map(|packet| match packet {
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:tnt" => Some(*actor),
+        _ => None,
+    });
+    shown.collect()
+}
+
+#[test]
+fn flint_and_steel_lights_fire_that_goes_out_without_spreading() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let [x, y, z] = NEAR;
+    let planks = [x + 1, y + 1, z];
+    fill(&mut server, planks, planks, "oak_planks");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:fire"));
+    assert_eq!(held_damage(&server, ana), Some(1));
+    click(&mut server, ana, NEAR);
+    assert_eq!(held_damage(&server, ana), Some(1));
+    server.ticks(6_000);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
+    assert_eq!(server.block_at(planks), Some("minecraft:oak_planks"));
+    assert_eq!(server.block_at(above(planks)), Some("minecraft:air"));
+}
+
+#[test]
+fn fire_burns_forever_on_the_ground_of_the_nether() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    for (ground, flame) in [
+        ("netherrack", "minecraft:fire"),
+        ("soul_soil", "minecraft:soul_fire"),
+    ] {
+        fill(&mut server, above(NEAR), above(NEAR), "air");
+        fill(&mut server, NEAR, NEAR, ground);
+        click(&mut server, ana, NEAR);
+        assert_eq!(server.block_at(above(NEAR)), Some(flame));
+        server.ticks(3_000);
+        assert_eq!(server.block_at(above(NEAR)), Some(flame));
+    }
+    fill(&mut server, NEAR, NEAR, "air");
+    server.ticks(2);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
+}
+
+#[test]
+fn a_fire_charge_is_used_up_only_when_it_lights_something() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    assert!(server.hold(ana, "fire_charge", 3));
+    let count = |server: &TestServer| {
+        server
+            .player(ana)?
+            .inventory()
+            .held()
+            .map(|held| held.count)
+    };
+    click(&mut server, ana, NEAR);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:fire"));
+    assert_eq!(count(&server), Some(2));
+    click(&mut server, ana, NEAR);
+    assert_eq!(count(&server), Some(2));
+}
+
+#[test]
+fn a_chest_opens_instead_of_catching_fire() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    fill(&mut server, NEAR, NEAR, "chest");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
+    assert_eq!(held_damage(&server, ana), Some(0));
+}
+
+#[test]
+fn a_punch_puts_fire_out_and_keeps_the_ground() {
+    for mode in [GameMode::Survival, GameMode::Creative] {
+        let (mut server, ana) = yard(mode, None);
+        assert!(server.hold(ana, "flint_and_steel", 1));
+        click(&mut server, ana, NEAR);
+        assert_eq!(server.block_at(above(NEAR)), Some("minecraft:fire"));
+        server.break_block(ana, NEAR);
+        server.ticks(2);
+        assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
+        assert_eq!(server.block_at(NEAR), Some("minecraft:stone"));
+    }
+}
+
+#[test]
+fn campfires_and_candles_are_lit_and_a_shovel_puts_campfires_out() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let place = above(NEAR);
+    let state = |server: &TestServer, property: &str| {
+        let level = server.level();
+        level.block_property(level.world().block(place)?, property)
+    };
+    fill(&mut server, place, place, "campfire");
+    assert!(server.hold(ana, "iron_shovel", 1));
+    click(&mut server, ana, place);
+    assert_eq!(state(&server, "extinguished"), Some(1));
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, place);
+    assert_eq!(state(&server, "extinguished"), Some(0));
+    fill(&mut server, place, place, "red_candle");
+    assert_eq!(state(&server, "lit"), Some(0));
+    click(&mut server, ana, place);
+    assert_eq!(state(&server, "lit"), Some(1));
+}
+
+#[test]
+fn lit_tnt_hops_waits_and_explodes() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let place = above(NEAR);
+    fill(&mut server, place, place, "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    server.packets(ana);
+    click(&mut server, ana, place);
+    assert_eq!(server.block_at(place), Some("minecraft:air"));
+    let [tnt] = primed(server.packets(ana)).try_into().unwrap();
+    let flags = tnt.metadata.0.get(&METADATA_FLAGS);
+    assert!(
+        matches!(flags, Some(MetadataValue::Long(flags)) if flags & (1 << ACTOR_FLAG_IGNITED) != 0)
+    );
+    assert!(matches!(
+        tnt.metadata.0.get(&METADATA_FUSE),
+        Some(MetadataValue::Int(75..=80))
+    ));
+    server.ticks(FUSE - 10);
+    assert_eq!(server.block_at(NEAR), Some("minecraft:stone"));
+    let health = |server: &TestServer| server.player(ana).map(|session| session.health());
+    let before = health(&server);
+    server.ticks(10);
+    assert_eq!(server.block_at(NEAR), Some("minecraft:air"));
+    assert!(health(&server) < before);
+    assert!(lying(&server, "minecraft:dirt") > 0 || lying(&server, "minecraft:cobblestone") > 0);
+}
+
+#[test]
+fn an_explosion_lights_other_tnt_and_spills_chests() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let [x, y, z] = above(NEAR);
+    fill(&mut server, [x, y, z], [x + 2, y, z], "tnt");
+    fill(&mut server, [x, y, z + 1], [x, y, z + 1], "chest");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    server.packets(ana);
+    click(&mut server, ana, [x, y, z]);
+    server.ticks(FUSE);
+    assert_eq!(primed(server.packets(ana)).len(), 3);
+    server.ticks(40);
+    assert_eq!(lying(&server, "minecraft:tnt"), 0);
+    assert_eq!(lying(&server, "minecraft:chest"), 1);
+    assert_eq!(server.block_at([x + 2, y - 1, z]), Some("minecraft:air"));
+}
+
+#[test]
+fn fire_lights_the_tnt_beside_it() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let [x, y, z] = above(NEAR);
+    fill(&mut server, [x + 1, y, z], [x + 1, y, z], "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    server.ticks(41);
+    assert_eq!(server.block_at([x + 1, y, z]), Some("minecraft:air"));
+}
+
+#[test]
+fn lit_tnt_falls_when_its_ground_breaks() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let place = above(NEAR);
+    let [x, y, z] = NEAR;
+    fill(&mut server, [x, y - 1, z], [x, y - 1, z], "stone");
+    fill(&mut server, place, place, "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, place);
+    server.ticks(20);
+    fill(&mut server, NEAR, NEAR, "air");
+    server.packets(ana);
+    server.ticks(20);
+    let heights = server
+        .packets(ana)
+        .into_iter()
+        .filter_map(|packet| match packet {
+            GamePacket::MoveActorAbsolute(moved) => Some(moved.position[1]),
+            _ => None,
+        });
+    let lowest = heights.fold(f32::MAX, f32::min);
+    #[allow(clippy::cast_precision_loss)]
+    let ground = GROUND as f32;
+    assert!((lowest - ground - 0.49).abs() < 0.01, "{lowest} {ground}");
+}
+
+#[test]
+fn protected_ground_neither_burns_nor_breaks() {
+    let [x, y, z] = above(NEAR);
+    let wall = Zone::between([x - 9, y - 9, z - 1], [x + 9, y + 9, z - 9]);
+    let zones = Zones::default().with(wall, ZoneRules::protected());
+    let (mut server, ana) = yard(GameMode::Creative, Some(zones));
+    fill(&mut server, [x, y, z], [x, y, z], "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, [x, y - 1, z - 1]);
+    assert_eq!(server.block_at([x, y, z - 1]), Some("minecraft:air"));
+    let kept = server.block_at([x, y - 1, z - 1]).map(str::to_owned);
+    click(&mut server, ana, [x, y, z]);
+    server.ticks(FUSE + 2);
+    assert_eq!(server.block_at(NEAR), Some("minecraft:air"));
+    assert_eq!(server.block_at([x, y - 1, z - 1]), kept.as_deref());
+}
+
+#[test]
+fn a_cube_of_tnt_explodes_without_stopping_the_world() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let [x, y, z] = above(NEAR);
+    fill(&mut server, [x, y, z], [x + 7, y + 7, z + 7], "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, [x, y + 1, z]);
+    let mut slowest = std::time::Duration::ZERO;
+    for _ in 0..400 {
+        let start = std::time::Instant::now();
+        server.tick();
+        slowest = slowest.max(start.elapsed());
+    }
+    assert!(slowest.as_secs() < 1, "{slowest:?}");
+    assert_eq!(primed(server.packets(ana)).len(), 512);
+    assert_eq!(lying(&server, "minecraft:tnt"), 0);
+}

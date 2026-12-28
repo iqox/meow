@@ -53,6 +53,7 @@ This project is not driven by money. Nothing is being sold here, and there is no
 - Water and lava that flow, buckets, sand that falls, and crops that grow
 - Beds, where everyone sleeping skips the night and where players appear after dying
 - Item frames, glow item frames, and paintings
+- Flint and steel, fire charges, and TNT, with fire that does not spread
 - Flat land, or mountains, forests, deserts, snow, and seas with `generator = "terrain"`
 - Fireballs, explosions, floating texts, and the weather, for the plugins that use them
 - Plugins in Rust, one `.wasm` file each, that change the rules, react to what players do, and add commands, timers, protected zones, menus, forms, scoreboards, and players controlled by code

@@ -40,6 +40,7 @@ pub enum Feature {
     Beds,
     Frames,
     Paintings,
+    Fire,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

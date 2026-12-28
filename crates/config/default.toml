@@ -88,6 +88,8 @@ beds = true
 frames = true
 # Paintings hang on walls and break when hit.
 paintings = true
+# Flint and steel and fire charges light fire, campfires, candles, and TNT, which explodes.
+fire = true
 
 [view]
 # Greatest distance, in chunks, that a player can see, from 4 to 12.

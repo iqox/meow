@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use xo_protocol::{
-    ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ActorEvent,
-    ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY, METADATA_FIREWORK,
-    METADATA_HEIGHT, METADATA_OWNER, METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND,
-    MetadataValue, MoveActorAbsolute,
+    ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_IGNITED,
+    ActorEvent, ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY,
+    METADATA_FIREWORK, METADATA_FUSE, METADATA_HEIGHT, METADATA_OWNER, METADATA_VARIANT,
+    METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
 };
 
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
@@ -26,6 +26,10 @@ const DEFAULT_GRAVITY: f32 = 0.03;
 const ARROW_GRAVITY: f32 = 0.05;
 const XP_BOTTLE_GRAVITY: f32 = 0.07;
 const DEFAULT_DRAG: f32 = 0.01;
+const TNT_GRAVITY: f32 = 0.04;
+const TNT_DRAG: f32 = 0.02;
+const TNT_SIZE: f32 = 0.98;
+const TNT_CENTER: f32 = 0.49;
 const ROCKET_VOLUME: f32 = 3.0;
 const ROCKET_LIFT: f32 = 0.04;
 
@@ -40,6 +44,7 @@ pub struct Projectile {
     stays: u32,
     variant: Option<i32>,
     parks: bool,
+    fuse: Option<u32>,
 }
 
 impl Projectile {
@@ -60,6 +65,7 @@ impl Projectile {
             stays: 0,
             variant: None,
             parks: false,
+            fuse: None,
         }
     }
 
@@ -108,6 +114,17 @@ impl Projectile {
         Self::new("wind_charge_projectile")
             .with_gravity(0.0)
             .with_drag(0.0)
+    }
+
+    #[must_use]
+    pub fn primed_tnt(fuse: u32) -> Self {
+        Self {
+            gravity: TNT_GRAVITY,
+            drag: TNT_DRAG,
+            stays: MAX_PROJECTILE_STAY_TICKS,
+            fuse: Some(fuse),
+            ..Self::new("tnt")
+        }
     }
 
     pub(crate) fn rocket(firework: Firework) -> Self {
@@ -380,7 +397,11 @@ impl Projectiles {
             return;
         };
         for id in ids {
-            if self.flying.remove(&id).is_some() {
+            let primed = self.flying.get_mut(&id);
+            if let Some(primed) = primed.filter(|flying| flying.projectile.fuse.is_some()) {
+                primed.stuck = None;
+                primed.velocity = [0.0; 3];
+            } else if self.flying.remove(&id).is_some() {
                 self.gone.push(id);
             }
         }
@@ -519,10 +540,16 @@ impl Moving for Flying {
             let owner = MetadataValue::Long(owner.cast_signed());
             metadata.0.insert(METADATA_OWNER, owner);
         }
+        if let Some(fuse) = self.projectile.fuse {
+            metadata.set_flag(ACTOR_FLAG_IGNITED);
+            let left = i32::try_from(fuse.saturating_sub(self.age)).unwrap_or(i32::MAX);
+            metadata.0.insert(METADATA_FUSE, MetadataValue::Int(left));
+        }
+        let size = self.projectile.fuse.map_or(SIZE, |_| TNT_SIZE);
         let sides = [METADATA_WIDTH, METADATA_HEIGHT];
         metadata
             .0
-            .extend(sides.map(|side| (side, MetadataValue::Float(SIZE))));
+            .extend(sides.map(|side| (side, MetadataValue::Float(size))));
         let velocity = if self.parked || self.stuck.is_some() {
             [0.0; 3]
         } else {
@@ -531,11 +558,11 @@ impl Moving for Flying {
         GamePacket::AddActor(Box::new(AddActor {
             runtime_id: id,
             kind: self.projectile.kind.clone(),
-            position: if self.is_new() {
+            position: self.shown_at(if self.is_new() {
                 to_wire(self.origin)
             } else {
                 self.position()
-            },
+            }),
             velocity,
             rotation: self.rotation(),
             metadata,
@@ -557,14 +584,22 @@ impl Moving for Flying {
             } else {
                 0
             },
-            position: self.position(),
+            position: self.shown_at(self.position()),
             rotation: self.rotation(),
         }))
     }
 }
 
 impl Flying {
+    fn shown_at(&self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let raised = self.projectile.fuse.map_or(0.0, |_| TNT_CENTER);
+        [x, y + raised, z]
+    }
+
     fn rotation(&self) -> [f32; 3] {
+        if self.projectile.fuse.is_some() {
+            return [0.0; 3];
+        }
         let [x, y, z] = to_wire(self.velocity);
         let yaw = x.atan2(z).to_degrees();
         [y.atan2(x.hypot(z)).to_degrees(), yaw, yaw]
@@ -662,7 +697,7 @@ impl Flying {
             .filter(|_| is_near_thrower || self.projectile.parks);
         let players = targets
             .iter()
-            .filter(|_| self.projectile.firework.is_none())
+            .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
             .filter(|target| Some(target.id) != thrower && is_seen(target))
             .filter_map(|target| {
                 let (part, _) = entry(target.body.grown(PLAYER_MARGIN), start, step)?;

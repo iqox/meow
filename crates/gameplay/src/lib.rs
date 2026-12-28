@@ -8,6 +8,7 @@ pub mod combat;
 pub mod crafting;
 pub mod enchanting;
 pub mod experience;
+pub mod fire;
 pub mod fishing;
 pub mod frames;
 pub mod furnaces;
@@ -73,6 +74,7 @@ pub fn with_features(
             Feature::Beds => unless_brought(after, &modules, beds::module),
             Feature::Frames => unless_brought(after, &modules, frames::module),
             Feature::Paintings => unless_brought(after, &modules, paintings::module),
+            Feature::Fire => unless_brought(after, &modules, fire::module),
         };
     }
     before.prepare_in(setup)?;

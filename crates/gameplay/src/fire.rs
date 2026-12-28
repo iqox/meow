@@ -1,0 +1,367 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use xo_player::{
+    Blast, Cause, Click, Control, Level, Module, PlayerId, Projectile, Sound, Weather, Zone,
+};
+use xo_protocol::{GameMode, ItemStack};
+
+use crate::light::sees_sky;
+use crate::plants::center;
+
+const FLINT: &str = "minecraft:flint_and_steel";
+const FIRE_CHARGE: &str = "minecraft:fire_charge";
+const TNT: &str = "minecraft:tnt";
+const FIRE: &str = "minecraft:fire";
+const SOUL_FIRE: &str = "minecraft:soul_fire";
+const FLINT_SOUND: &str = "fire.ignite";
+const FIRE_CHARGE_SOUND: &str = "mob.blaze.shoot";
+const FUSE_SOUND: &str = "random.fuse";
+const FIZZ_SOUND: &str = "random.fizz";
+const FUSE_TICKS: u32 = 80;
+const SHORTEST_CHAINED_FUSE: u32 = 10;
+const CHAINED_FUSES: f64 = 20.0;
+const HOP: [f32; 3] = [0.0, 0.2, 0.0];
+const HALF_HEIGHT: f32 = 0.49;
+const POWER: f32 = 4.0;
+const BLAST_REACH: i32 = 8;
+const MAX_BLASTS_PER_TICK: usize = 8;
+const BURNING_STEP: f64 = 30.0;
+const BURNING_VARIATION: f64 = 10.0;
+const FADING_CHANCE: f64 = 1.0 / 12.0;
+const AROUND: [[i32; 3]; 6] = [
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [1, 0, 0],
+];
+
+struct Primed {
+    ticks_left: u32,
+    lit_by: Option<PlayerId>,
+}
+
+#[derive(Default)]
+pub struct Fire {
+    primed: BTreeMap<u64, Primed>,
+}
+
+#[must_use]
+pub fn module() -> Fire {
+    Fire::default()
+}
+
+impl Module for Fire {
+    type Player = ();
+
+    fn applied(&mut self, level: &mut Control<'_, Self>, id: PlayerId, click: Click) {
+        let shared: &Level = level;
+        let held = shared
+            .player(id)
+            .and_then(|session| shared.item_name(session.inventory().held()?));
+        let (Some(tool), Some(position)) = (held.map(str::to_owned), click.block) else {
+            return;
+        };
+        match tool.as_str() {
+            FLINT | FIRE_CHARGE => {}
+            _ if tool.ends_with("_shovel") => {
+                put_out(level, id, position);
+                return;
+            }
+            _ => return,
+        }
+        let is_lit = if level.terrain().name_at(position) == Some(TNT) {
+            may_change(level, id, position, None)
+                && prime(level, position, FUSE_TICKS, Some(id), &mut self.primed)
+        } else {
+            light(level, id, position, click.face)
+        };
+        if is_lit {
+            use_up(level, id, position, &tool);
+        }
+    }
+
+    fn settled(&mut self, level: &mut Control<'_, Self>, changed: &[[i32; 3]]) {
+        for position in changed {
+            let above = beside(*position, [0, 1, 0]);
+            if is_fire(level, above)
+                && !holds_fire(level, above)
+                && level.may_edit(Zone::between(above, above))
+            {
+                let air = level.world().air();
+                let _ = level.set_block(above, air);
+            }
+        }
+    }
+
+    fn due(&mut self, level: &mut Control<'_, Self>, position: [i32; 3]) {
+        if !is_fire(level, position) {
+            return;
+        }
+        for place in AROUND.map(|side| beside(position, side)) {
+            if level.terrain().name_at(place) == Some(TNT)
+                && level.may_edit(Zone::between(place, place))
+            {
+                prime(level, place, FUSE_TICKS, None, &mut self.primed);
+            }
+        }
+        let is_rained_on = level.weather() != Weather::Clear && sees_sky(level, position);
+        let goes_out = !burns_forever(level, position)
+            && (is_rained_on || level.roll() < FADING_CHANCE)
+            && level.may_edit(Zone::between(position, position));
+        if goes_out {
+            let air = level.world().air();
+            let _ = level.set_block(position, air);
+        } else {
+            keep_burning(level, position);
+        }
+    }
+
+    fn ticked(&mut self, level: &mut Control<'_, Self>) {
+        let mut ready = Vec::new();
+        for (id, primed) in &mut self.primed {
+            primed.ticks_left = primed.ticks_left.saturating_sub(1);
+            if primed.ticks_left == 0 && ready.len() < MAX_BLASTS_PER_TICK {
+                ready.push(*id);
+            }
+        }
+        for id in ready {
+            let position = level.projectile_position(id);
+            level.remove_projectile(id);
+            if let (Some(primed), Some([x, y, z])) = (self.primed.remove(&id), position) {
+                blow_up(
+                    level,
+                    [x, y + HALF_HEIGHT, z],
+                    primed.lit_by,
+                    &mut self.primed,
+                );
+            }
+        }
+    }
+}
+
+fn prime(
+    level: &mut Control<'_, Fire>,
+    position: [i32; 3],
+    fuse: u32,
+    lit_by: Option<PlayerId>,
+    primed: &mut BTreeMap<u64, Primed>,
+) -> bool {
+    let [x, _, z] = center(position);
+    let [_, y, _] = position;
+    #[allow(clippy::cast_precision_loss)]
+    let start = [x, y as f32, z];
+    let air = level.world().air();
+    let Some(id) = level.launch(Projectile::primed_tnt(fuse), None, start, HOP) else {
+        return false;
+    };
+    let is_there = level.terrain().name_at(position) == Some(TNT);
+    if is_there && level.set_block(position, air).is_err() {
+        level.remove_projectile(id);
+        return false;
+    }
+    level.play_sound(&Sound::new(FUSE_SOUND), start);
+    let ticks_left = fuse;
+    primed.insert(id, Primed { ticks_left, lit_by });
+    true
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn blow_up(
+    level: &mut Control<'_, Fire>,
+    position: [f32; 3],
+    lit_by: Option<PlayerId>,
+    primed: &mut BTreeMap<u64, Primed>,
+) {
+    let breakable = breakable_around(level, position.map(|axis| axis.floor() as i32));
+    let mut chained = Vec::new();
+    let blast = level.explode(position, POWER, |place, name| {
+        let breaks = breakable.contains(&place);
+        if breaks && name == TNT {
+            chained.push(place);
+        }
+        breaks
+    });
+    let Some(blast) = blast else {
+        return;
+    };
+    let cause = Cause::Explosion(lit_by);
+    for hit in &blast.reached {
+        if let Some(mut player) = level.player(hit.id) {
+            let damage = player
+                .session()
+                .map_or(hit.damage, |session| session.resist(hit.damage, cause));
+            player.hurt(damage, cause).push(hit.push);
+        }
+    }
+    chained.retain(|place| {
+        let fuse = SHORTEST_CHAINED_FUSE + (level.roll() * CHAINED_FUSES) as u32;
+        prime(level, *place, fuse, lit_by, primed)
+    });
+    scatter(level, blast, &chained);
+}
+
+fn breakable_around(level: &mut Control<'_, Fire>, [x, y, z]: [i32; 3]) -> BTreeSet<[i32; 3]> {
+    let whole = Zone::between(
+        [x - BLAST_REACH, y - BLAST_REACH, z - BLAST_REACH],
+        [x + BLAST_REACH, y + BLAST_REACH, z + BLAST_REACH],
+    );
+    let is_free = level.may_edit(whole);
+    let sides = || -BLAST_REACH..=BLAST_REACH;
+    sides()
+        .flat_map(|east| sides().map(move |up| [east, up]))
+        .flat_map(|[east, up]| sides().map(move |south| [x + east, y + up, z + south]))
+        .filter(|place| is_free || level.may_edit(Zone::between(*place, *place)))
+        .collect()
+}
+
+fn scatter(level: &mut Control<'_, Fire>, blast: Blast, chained: &[[i32; 3]]) {
+    let mut piles: Vec<([i32; 3], ItemStack)> = Vec::new();
+    for (place, block) in blast.broken {
+        if chained.contains(&place) {
+            continue;
+        }
+        for drop in level.block_drops(block) {
+            let same = piles.iter_mut().find(|(_, pile)| {
+                let count = drop.count;
+                *pile
+                    == ItemStack {
+                        count: pile.count,
+                        ..drop.clone()
+                    }
+                    && count > 0
+            });
+            match same {
+                Some((_, pile)) => pile.count = pile.count.saturating_add(drop.count),
+                None => piles.push((place, drop)),
+            }
+        }
+    }
+    for (place, stack) in piles.into_iter().chain(blast.spilled) {
+        level.drop_item(place, stack);
+    }
+}
+
+fn light(level: &mut Control<'_, Fire>, id: PlayerId, position: [i32; 3], face: u8) -> bool {
+    let kindled = level.world().block(position).and_then(|block| {
+        let name = level.terrain().name_of(block)?;
+        if name.ends_with("campfire") {
+            level.with_block_property(block, "extinguished", 0)
+        } else if name.ends_with("candle") || name.ends_with("candle_cake") {
+            level.with_block_property(block, "lit", 1)
+        } else {
+            None
+        }
+        .filter(|kindled| *kindled != block)
+    });
+    if let Some(kindled) = kindled {
+        return may_change(level, id, position, Some(kindled))
+            && level.set_block(position, kindled).is_ok();
+    }
+    let Some(side) = AROUND.get(usize::from(face)) else {
+        return false;
+    };
+    let place = beside(position, *side);
+    let is_open = level.world().block(place) == Some(level.world().air());
+    let is_soul = is_soul_ground(level, place);
+    let flame = level.block(if is_soul { SOUL_FIRE } else { FIRE });
+    let Some(flame) = flame.filter(|_| is_open && holds_fire(level, place)) else {
+        return false;
+    };
+    let is_lit = may_change(level, id, place, Some(flame)) && level.set_block(place, flame).is_ok();
+    if is_lit {
+        keep_burning(level, place);
+    }
+    is_lit
+}
+
+fn put_out(level: &mut Control<'_, Fire>, id: PlayerId, position: [i32; 3]) {
+    let doused = level.world().block(position).and_then(|block| {
+        let is_campfire = level.terrain().name_of(block)?.ends_with("campfire");
+        let doused = level.with_block_property(block, "extinguished", 1)?;
+        (is_campfire && doused != block).then_some(doused)
+    });
+    if let Some(doused) = doused
+        && may_change(level, id, position, Some(doused))
+        && level.set_block(position, doused).is_ok()
+    {
+        level.play_sound(&Sound::new(FIZZ_SOUND), center(position));
+        if let Some(mut player) = level.player(id) {
+            player.damage_held(1);
+        }
+    }
+}
+
+fn use_up(level: &mut Control<'_, Fire>, id: PlayerId, position: [i32; 3], tool: &str) {
+    let sound = if tool == FLINT {
+        FLINT_SOUND
+    } else {
+        FIRE_CHARGE_SOUND
+    };
+    level.play_sound(&Sound::new(sound), center(position));
+    let Some(mut player) = level.player(id) else {
+        return;
+    };
+    let mode = player.session().map(|session| session.game_mode());
+    if tool == FLINT {
+        player.damage_held(1);
+    } else if mode == Some(GameMode::Survival) {
+        player.take_item(FIRE_CHARGE, 1);
+    }
+}
+
+fn may_change(
+    level: &mut Control<'_, Fire>,
+    id: PlayerId,
+    position: [i32; 3],
+    block: Option<u32>,
+) -> bool {
+    level.player(id).is_some_and(|mut player| match block {
+        Some(block) => player.may_place(position, block),
+        None => player.may_break(position),
+    })
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn keep_burning(level: &mut Control<'_, Fire>, position: [i32; 3]) {
+    let ticks = BURNING_STEP + level.roll() * BURNING_VARIATION;
+    level.schedule(position, ticks as u32);
+}
+
+fn is_fire(level: &Level, position: [i32; 3]) -> bool {
+    matches!(level.terrain().name_at(position), Some(FIRE | SOUL_FIRE))
+}
+
+fn is_soul_ground(level: &Level, position: [i32; 3]) -> bool {
+    let ground = level.terrain().name_at(beside(position, [0, -1, 0]));
+    matches!(ground, Some("minecraft:soul_sand" | "minecraft:soul_soil"))
+}
+
+fn burns_forever(level: &Level, position: [i32; 3]) -> bool {
+    let ground = level.terrain().name_at(beside(position, [0, -1, 0]));
+    is_soul_ground(level, position)
+        || matches!(ground, Some("minecraft:netherrack" | "minecraft:magma"))
+}
+
+fn holds_fire(level: &Level, position: [i32; 3]) -> bool {
+    let ground = level.world().block(beside(position, [0, -1, 0]));
+    ground.is_none_or(|ground| level.is_full_block(ground))
+        || AROUND.iter().any(|side| {
+            let name = level.terrain().name_at(beside(position, *side));
+            name.is_some_and(feeds_fire)
+        })
+}
+
+fn feeds_fire(name: &str) -> bool {
+    let is_nether_wood = name.contains("crimson") || name.contains("warped");
+    !is_nether_wood
+        && ["_planks", "_log", "_wood", "_wool", "_leaves", "bookshelf"]
+            .iter()
+            .any(|kind| name.ends_with(kind))
+        || matches!(name, TNT | "minecraft:hay_block" | "minecraft:coal_block")
+}
+
+fn beside(position: [i32; 3], side: [i32; 3]) -> [i32; 3] {
+    std::array::from_fn(|axis| position[axis].saturating_add(side[axis]))
+}

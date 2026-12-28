@@ -95,6 +95,7 @@ pub const PLAYER_HEIGHT: f32 = 1.8;
 pub const SNEAKING_HEIGHT: f32 = 1.49;
 pub const LOW_POSE_HEIGHT: f32 = 0.6;
 pub const MAX_MOVE_DISTANCE: f32 = 15.0;
+const FLAMES: [&str; 2] = ["minecraft:fire", "minecraft:soul_fire"];
 const ELYTRA: &str = "minecraft:elytra";
 const ELYTRA_ARMOUR_SLOT: usize = 1;
 const ELYTRA_DURABILITY: u16 = 432;
@@ -3507,6 +3508,16 @@ impl PlaySession {
         out: &mut Vec<GamePacket>,
     ) {
         if self.take_from_frame(world, dropped, around, position, out) {
+            return;
+        }
+        let flame = neighbour(position, face).filter(|beside| {
+            let block = world.block(*beside);
+            let state = block.and_then(|block| self.blocks.state(block));
+            state.is_some_and(|state| FLAMES.contains(&state.name.as_str()))
+        });
+        if let Some(flame) = flame {
+            self.break_block(world, dropped, around, flame, out);
+            send_block(world, position, out);
             return;
         }
         if self.game_mode != GameMode::Survival {
