@@ -440,6 +440,10 @@ pub(crate) trait Moving {
     fn is_new(&self) -> bool {
         false
     }
+
+    fn news(&self, _: u64) -> Option<GamePacket> {
+        None
+    }
 }
 
 struct Scene<'a> {
@@ -2521,8 +2525,9 @@ fn show_moving<T: Moving>(
             } else if member.visible_things.insert(thing) {
                 packets.push(moving.appearance(thing));
                 packets.extend(moving.movement(thing).filter(|_| moving.is_new()));
-            } else if let Some(packet) = moving.movement(thing) {
-                packets.push(packet);
+            } else {
+                packets.extend(moving.movement(thing));
+                packets.extend(moving.news(thing));
             }
         }
         if !packets.is_empty() {

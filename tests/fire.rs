@@ -193,6 +193,30 @@ fn lit_tnt_hops_waits_and_explodes() {
 }
 
 #[test]
+fn lit_tnt_keeps_telling_how_much_fuse_is_left() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let place = above(NEAR);
+    fill(&mut server, place, place, "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    server.packets(ana);
+    server.click_block(ana, place);
+    server.ticks(FUSE + 2);
+    let told = server
+        .packets(ana)
+        .into_iter()
+        .filter_map(|packet| match packet {
+            GamePacket::SetActorData(data) => match data.metadata.0.get(&METADATA_FUSE) {
+                Some(MetadataValue::Int(left)) => Some(*left),
+                _ => None,
+            },
+            _ => None,
+        });
+    let told: Vec<_> = told.collect();
+    let expected: Vec<_> = (1..16).rev().map(|step| step * 5).collect();
+    assert_eq!(told, expected);
+}
+
+#[test]
 fn an_explosion_lights_other_tnt_and_spills_chests() {
     let (mut server, ana) = yard(GameMode::Creative, None);
     let [x, y, z] = above(NEAR);

@@ -4,7 +4,7 @@ use xo_protocol::{
     ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_IGNITED,
     ActorEvent, ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY,
     METADATA_FIREWORK, METADATA_FUSE, METADATA_HEIGHT, METADATA_OWNER, METADATA_VARIANT,
-    METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
+    METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute, SetActorData,
 };
 
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
@@ -30,6 +30,7 @@ const TNT_GRAVITY: f32 = 0.04;
 const TNT_DRAG: f32 = 0.02;
 const TNT_SIZE: f32 = 0.98;
 const TNT_CENTER: f32 = 0.49;
+const FUSE_NEWS_TICKS: u32 = 5;
 const ROCKET_VOLUME: f32 = 3.0;
 const ROCKET_LIFT: f32 = 0.04;
 
@@ -542,10 +543,9 @@ impl Moving for Flying {
             let owner = MetadataValue::Long(owner.cast_signed());
             metadata.0.insert(METADATA_OWNER, owner);
         }
-        if let Some(fuse) = self.projectile.fuse {
+        if let Some(left) = self.fuse_left() {
             metadata.set_flag(ACTOR_FLAG_IGNITED);
-            let left = i32::try_from(fuse.saturating_sub(self.age)).unwrap_or(i32::MAX);
-            metadata.0.insert(METADATA_FUSE, MetadataValue::Int(left));
+            metadata.0.insert(METADATA_FUSE, left);
         }
         let size = self.projectile.fuse.map_or(SIZE, |_| TNT_SIZE);
         let sides = [METADATA_WIDTH, METADATA_HEIGHT];
@@ -575,6 +575,17 @@ impl Moving for Flying {
         self.age <= 1 && !self.parked && self.stuck.is_none_or(|stuck| stuck.just_landed)
     }
 
+    fn news(&self, id: u64) -> Option<GamePacket> {
+        let left = self
+            .fuse_left()
+            .filter(|_| self.age.is_multiple_of(FUSE_NEWS_TICKS))?;
+        Some(GamePacket::SetActorData(SetActorData {
+            runtime_id: id,
+            metadata: ActorMetadata([(METADATA_FUSE, left)].into()),
+            tick: 0,
+        }))
+    }
+
     fn movement(&self, id: u64) -> Option<GamePacket> {
         if (self.parked && !self.moved) || self.stuck.is_some_and(|stuck| !stuck.just_landed) {
             return None;
@@ -593,6 +604,11 @@ impl Moving for Flying {
 }
 
 impl Flying {
+    fn fuse_left(&self) -> Option<MetadataValue> {
+        let left = self.projectile.fuse?.saturating_sub(self.age);
+        Some(MetadataValue::Int(i32::try_from(left).unwrap_or(i32::MAX)))
+    }
+
     fn shown_at(&self, [x, y, z]: [f32; 3]) -> [f32; 3] {
         let raised = self.projectile.fuse.map_or(0.0, |_| TNT_CENTER);
         [x, y + raised, z]
@@ -622,6 +638,7 @@ impl Flying {
         }
         if let Some(stuck) = &mut self.stuck {
             stuck.just_landed = false;
+            self.age += u32::from(self.projectile.fuse.is_some());
             if terrain.world.block(stuck.block).is_none() {
                 return Flight::Lost;
             }
