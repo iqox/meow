@@ -101,10 +101,11 @@ There is one file for each day, in UTC. The files hold names and addresses of pl
 
 ## [packs]
 
-Put resource packs, as `.mcpack` or `.zip` files, in a folder named `packs`. Up to 16 packs, 64 MiB each and 256 MiB together. Without packs, players notice nothing.
+Put resource packs, as `.mcpack` or `.zip` files, in a folder named `packs`. Up to 16 packs, 64 MiB each and 256 MiB together, counting the one of `quiet_hits`. The game asks players to download the packs the first time that they join. Without packs, players notice nothing.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
+| `quiet_hits` | `true` | Sends a tiny pack that leaves only the sound of the damage when players fight, without the sounds of swings, strong hits, and critical hits. A player who does not accept it hears them all. Your packs are applied over it |
 | `required` | `false` | A player who does not accept the packs cannot join |
 | `order` | `[]` | File names in the order they are applied. The others go after them |
 

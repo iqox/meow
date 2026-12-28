@@ -17,12 +17,24 @@ pub(crate) struct Options {
     pub(crate) packs: PackOptions,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct PackOptions {
+    pub(crate) quiet_hits: bool,
     pub(crate) required: bool,
     pub(crate) order: Vec<String>,
     pub(crate) urls: BTreeMap<String, String>,
+}
+
+impl Default for PackOptions {
+    fn default() -> Self {
+        Self {
+            quiet_hits: true,
+            required: false,
+            order: Vec::new(),
+            urls: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Deserialize)]

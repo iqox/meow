@@ -19,6 +19,7 @@ use crate::{BoxError, SPAWN_TIMEOUT, Wire};
 pub const PACKS_FOLDER: &str = "packs";
 pub const MAX_PACKS_FOLDER_FILES: usize = 256;
 
+const QUIET_HITS: &[u8] = include_bytes!("../data/quiet_hits.mcpack");
 const EXTENSIONS: [&str; 2] = ["mcpack", "zip"];
 const PACKS_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
@@ -41,7 +42,12 @@ pub fn read_packs(
         let pack = pack.with_address(address);
         found.insert(name.clone(), pack.map_err(|err| wrong(name, &err))?);
     }
-    let mut packs = setup.take_packs();
+    let mut packs = Vec::new();
+    if config.quiet_hits {
+        let quiet = Pack::read(Bytes::from_static(QUIET_HITS));
+        packs.push(quiet.map_err(|err| wrong("quiet_hits", &err))?);
+    }
+    packs.extend(setup.take_packs());
     for name in &config.order {
         packs.push(
             found

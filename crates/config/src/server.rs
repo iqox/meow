@@ -41,6 +41,7 @@ pub struct WorldConfig {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PacksConfig {
+    pub quiet_hits: bool,
     pub is_required: bool,
     pub order: Vec<String>,
     pub addresses: BTreeMap<String, String>,
@@ -197,6 +198,7 @@ impl ServerConfig {
             backups_kept: number("backups.keep", backups.keep, &BACKUPS_KEPT)?,
             logs_kept: number("logs.keep", logs.keep, &LOGS_KEPT)?,
             packs: PacksConfig {
+                quiet_hits: packs.quiet_hits,
                 is_required: packs.required,
                 order: packs.order,
                 addresses: packs.urls,

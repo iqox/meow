@@ -109,6 +109,9 @@ keep = 10
 keep = 14
 
 [packs]
+# A tiny pack that leaves only the sound of the damage when players fight. It
+# silences the swings, the strong hits, and the critical hits.
+quiet_hits = true
 # Resource packs are the .mcpack and .zip files in the folder `packs`.
 # If this is true, a player who does not accept them cannot join.
 required = false

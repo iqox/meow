@@ -463,6 +463,7 @@ fn the_folder_of_packs_is_read_in_order() {
     );
     let address = "https:\x2f/example.com/a.mcpack";
     let config = PacksConfig {
+        quiet_hits: true,
         is_required: true,
         order: vec!["c.MCPACK".to_owned()],
         addresses: [("a.mcpack".to_owned(), address.to_owned())].into(),
@@ -472,12 +473,13 @@ fn the_folder_of_packs_is_read_in_order() {
     assert!(setup.pack(module).is_ok());
     let packs = read_packs(&folder.0, &config, &mut setup).unwrap();
     let offer = packs.offer();
+    assert_eq!(packs.packs()[0].name(), "xo quiet hits");
     let last = |pack: &OfferedPack| pack.uuid[15];
-    let order: Vec<u8> = offer.packs.iter().map(last).collect();
+    let order: Vec<u8> = offer.packs[1..].iter().map(last).collect();
     assert_eq!(order, [4, 3, 1, 2]);
     assert!(offer.is_required);
-    assert_eq!(offer.packs[2].address, address);
-    assert_eq!(offer.packs[3].key, KEY);
+    assert_eq!(offer.packs[3].address, address);
+    assert_eq!(offer.packs[4].key, KEY);
     let unknown = PacksConfig {
         order: vec!["../b.zip".to_owned()],
         ..PacksConfig::default()

@@ -50,7 +50,7 @@ fn the_default_file_names_every_option() {
     let options = DEFAULT_FILE
         .lines()
         .filter(|line| !line.starts_with('#') && line.contains(" = "));
-    assert_eq!(options.count(), 36);
+    assert_eq!(options.count(), 37);
 }
 
 #[test]
@@ -85,6 +85,7 @@ fn every_option_can_be_changed() {
         [logs]
         keep = 0
         [packs]
+        quiet_hits = false
         required = true
         order = ["b.zip"]
         [packs.urls]
@@ -120,6 +121,7 @@ fn every_option_can_be_changed() {
         backups_kept: 1_000,
         logs_kept: 0,
         packs: PacksConfig {
+            quiet_hits: false,
             is_required: true,
             order: vec!["b.zip".to_owned()],
             addresses: [("b.zip".to_owned(), "http:\x2f/example.com/b.zip".to_owned())].into(),
