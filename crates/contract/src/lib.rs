@@ -680,13 +680,14 @@ pub enum Value {
     Bool(bool),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Kind {
     Integer { min: i32, max: i32 },
     Decimal,
     Player,
     Word,
     Bool,
+    Choice(Vec<String>),
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -160,7 +160,27 @@ and completes them for the player. The function `go_home` is the command `/go-ho
 | `bool` | `true` or `false` |
 | `Player` | the name of a player |
 | `String` | a word |
+| an enum with `#[derive(Choice)]` | one of its names |
 | `Option<..>` | any of these, or nothing |
+
+Use an enum when the command has a fixed list of words. The game shows the list
+while the player types, and `TeamRed` is written `team_red`:
+
+```rust
+#[derive(Choice)]
+enum Shop {
+    Open,
+    Close,
+}
+
+#[command("Opens or closes the shop", operator)]
+fn shop(shop: Shop) -> &'static str {
+    match shop {
+        Shop::Open => "The shop is open",
+        Shop::Close => "The shop is closed",
+    }
+}
+```
 
 When the first parameter is a `Player`, it is who typed the command. Return a
 text (or `Option`) to answer, or a `Result` to answer with an error. `#[command("Heals you",

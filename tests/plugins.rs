@@ -25,8 +25,8 @@ use xo_protocol::{
     WORLD_EVENT_STOP_THUNDER,
 };
 use xo_protocol::{
-    CameraInstruction, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP, INPUT_LOCK_MOVEMENT, MAP_SIDE,
-    MapItemData,
+    CameraInstruction, CommandParameterType, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP,
+    INPUT_LOCK_MOVEMENT, MAP_SIDE, MapItemData,
 };
 use xo_server::{read_plugins, reload_plugins};
 use xo_testing::{GROUND, SPAWN, TestServer};
@@ -8899,4 +8899,73 @@ fn a_plugin_keeps_its_own_files_and_every_world_sees_them() {
     let told = refused.err().unwrap().to_string();
     assert!(told.contains("spots.toml"), "{told}");
     assert_eq!(world.run(ana, "/grow red"), ["42 [\"red\"]"]);
+}
+
+const CHOOSER: &str = r##"use xo::*;
+
+#[derive(Choice, Debug)]
+enum Order {
+    TeamRed,
+    Blue,
+    Off,
+}
+
+mod shop {
+    #[derive(xo::Choice, Debug)]
+    pub enum Order {
+        Open,
+        Close,
+    }
+}
+
+#[command("Joins a team")]
+fn team(order: Order, is_quiet: Option<bool>) -> String {
+    format!("{order:?} {is_quiet:?}")
+}
+
+#[command("Opens the shop")]
+fn my_shop(order: Option<shop::Order>) -> String {
+    format!("{order:?}")
+}
+"##;
+
+#[test]
+fn the_game_completes_the_choices_of_a_plugin() {
+    let code = build(&written("chooser", CHOOSER), "chooser");
+    let mut server = server(GameMode::Creative, [plugin("chooser", &code)]);
+    let ana = server.join("Ana");
+    let told = server
+        .packets(ana)
+        .into_iter()
+        .find_map(|packet| match packet {
+            GamePacket::AvailableCommands(commands) => Some(commands),
+            _ => None,
+        });
+    let commands = told.unwrap();
+    let kind = |command: &str| {
+        let command = commands.iter().find(|it| it.name == command).unwrap();
+        command.overloads[0][0].kind.clone()
+    };
+    let choices = |name: &str, values: &[&str]| CommandParameterType::OneOf {
+        name: name.to_owned(),
+        values: values.iter().map(|value| (*value).to_owned()).collect(),
+    };
+    assert_eq!(
+        kind("team"),
+        choices("team-order", &["team_red", "blue", "off"])
+    );
+    assert_eq!(
+        kind("my-shop"),
+        choices("my-shop-order", &["open", "close"])
+    );
+
+    assert_eq!(
+        server.run(ana, "/team team_red true"),
+        ["TeamRed Some(true)"]
+    );
+    assert_eq!(server.run(ana, "/team BLUE"), ["Blue None"]);
+    assert_eq!(server.run(ana, "/my-shop close"), ["Some(Close)"]);
+    assert_eq!(server.run(ana, "/my-shop"), ["None"]);
+    let refused = server.run(ana, "/team green");
+    assert!(!refused.concat().contains("Some"), "{refused:?}");
 }

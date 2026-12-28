@@ -64,6 +64,7 @@ const EVENTS: [&str; 37] = [
 pub const MAX_COMMANDS: usize = 256;
 const MAX_COMMAND_PARAMETERS: usize = 32;
 const MAX_COMMAND_TEXT_BYTES: usize = 256;
+const MAX_CHOICES: usize = 256;
 
 #[derive(Debug, Error)]
 pub enum PluginError {
@@ -300,6 +301,21 @@ fn is_short(name: &str, blueprint: &Blueprint) -> bool {
     let mut texts = names.chain([name, &blueprint.description]);
     blueprint.parameters.len() <= MAX_COMMAND_PARAMETERS
         && texts.all(|text| text.len() <= MAX_COMMAND_TEXT_BYTES)
+        && blueprint.parameters.iter().all(has_valid_choices)
+}
+
+fn has_valid_choices(parameter: &xo_contract::Parameter) -> bool {
+    let Kind::Choice(choices) = &parameter.kind else {
+        return true;
+    };
+    let is_valid = |byte: u8| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_');
+    let is_name = |choice: &String| {
+        (1..=MAX_COMMAND_TEXT_BYTES).contains(&choice.len()) && choice.bytes().all(is_valid)
+    };
+    let different: BTreeSet<&String> = choices.iter().collect();
+    (1..=MAX_CHOICES).contains(&choices.len())
+        && different.len() == choices.len()
+        && choices.iter().all(is_name)
 }
 
 fn lasting(text: &str) -> &'static str {
@@ -307,7 +323,8 @@ fn lasting(text: &str) -> &'static str {
 }
 
 fn build(name: &str, blueprint: Blueprint) -> Command {
-    let kind = |kind| match kind {
+    let name = name.replace('_', "-");
+    let kind = |parameter: &str, kind| match kind {
         Kind::Integer { min, max } => ParameterKind::Integer(min..=max),
         Kind::Decimal => ParameterKind::Decimal,
         Kind::Player => ParameterKind::Player,
@@ -316,14 +333,21 @@ fn build(name: &str, blueprint: Blueprint) -> Command {
             name: "Boolean",
             values: &["true", "false"],
         },
+        Kind::Choice(choices) => {
+            let choices: Vec<&str> = choices.iter().map(|choice| lasting(choice)).collect();
+            ParameterKind::Choice {
+                name: lasting(&format!("{name}-{parameter}")),
+                values: Vec::leak(choices),
+            }
+        }
     };
     let parameters = blueprint.parameters.into_iter().map(|parameter| Parameter {
         name: lasting(&parameter.name),
-        kind: kind(parameter.kind),
+        kind: kind(&parameter.name, parameter.kind),
         is_optional: parameter.is_optional,
     });
     Command {
-        name: lasting(&name.replace('_', "-")),
+        name: lasting(&name),
         aliases: &[],
         description: lasting(&blueprint.description),
         access: if blueprint.for_operators {

@@ -58,4 +58,4 @@ pub use world::{
     show_scores_in_list, world_name, write_sign,
 };
 pub use worlds::{close_copy, is_copy, open_copy, tell_world};
-pub use xo_plugin_macros::{command, event};
+pub use xo_plugin_macros::{Choice, command, event};

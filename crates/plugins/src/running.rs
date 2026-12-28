@@ -549,7 +549,9 @@ impl RunningPlugin {
             arguments.push(match argument {
                 Argument::Integer(number) => Value::Integer(*number),
                 Argument::Decimal(number) => Value::Decimal(*number),
-                Argument::Choice(chosen) => Value::Bool(*chosen == "true"),
+                Argument::Choice("true") => Value::Bool(true),
+                Argument::Choice("false") => Value::Bool(false),
+                Argument::Choice(chosen) => Value::Text((*chosen).to_owned()),
                 Argument::Word(text) => Value::Text(text.clone()),
                 Argument::Player(wanted) => match target(level, caller, wanted) {
                     Some(id) => Value::Player(id),

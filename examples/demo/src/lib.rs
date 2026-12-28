@@ -7,9 +7,47 @@ fn join(player: Player) {
     player.message("Use /demo");
 }
 
+#[derive(Choice, Clone, Copy)]
+enum Thing {
+    Rain,
+    Storm,
+    Sun,
+    Armour,
+    Firework,
+    Dust,
+    Map,
+    Copy,
+    Replay,
+    Coins,
+    Sand,
+    Float,
+    Npc,
+    Chest,
+    Sign,
+    Camera,
+    Zoom,
+    Shake,
+    Nojump,
+    Fire,
+    Xp,
+    Hearts,
+    Text,
+    Tag,
+    Freeze,
+    Lightning,
+    Compass,
+    Hud,
+    List,
+    Haste,
+    Sweep,
+    Hunger,
+    Face,
+    Aim,
+}
+
 #[command("Shows one of the new things")]
-fn demo(player: Player, thing: String) {
-    show(player, &thing);
+fn demo(player: Player, thing: Thing) {
+    show(player, thing);
 }
 
 #[event]
@@ -31,12 +69,12 @@ fn click_player(player: Player, other: Player) {
     player.message(format!("You clicked player {}", other.name()));
 }
 
-fn show(player: Player, thing: &str) {
+fn show(player: Player, thing: Thing) {
     match thing {
-        "rain" => return set_weather(Weather::Rain),
-        "storm" => return set_weather(Weather::Thunder),
-        "sun" => return set_weather(Weather::Clear),
-        "armour" => {
+        Thing::Rain => return set_weather(Weather::Rain),
+        Thing::Storm => return set_weather(Weather::Thunder),
+        Thing::Sun => return set_weather(Weather::Clear),
+        Thing::Armour => {
             for (piece, name) in [
                 (Armour::Head, "leather_helmet"),
                 (Armour::Chest, "leather_chestplate"),
@@ -55,7 +93,8 @@ fn show(player: Player, thing: &str) {
     let [x, y, z] = [place.x, place.y, place.z];
     let [bx, by, bz] = [x, y, z].map(|axis| axis.floor() as i32);
     match thing {
-        "firework" => {
+        Thing::Rain | Thing::Storm | Thing::Sun | Thing::Armour => {}
+        Thing::Firework => {
             for (side, shape, dye) in [
                 (-4.0, BurstShape::Star, Dye::Red),
                 (0.0, BurstShape::LargeBall, Dye::Lime),
@@ -68,7 +107,7 @@ fn show(player: Player, thing: &str) {
                     .launch([x + side, y + 1.0, z + 8.0]);
             }
         }
-        "dust" => {
+        Thing::Dust => {
             for (side, colour) in [(-1.5, [255, 0, 0]), (0.0, [0, 255, 0]), (1.5, [0, 0, 255])] {
                 for up in 0..10 {
                     show_dust(colour, [x + side, y + 0.5 + up as f32 * 0.2, z + 3.0]);
@@ -76,12 +115,12 @@ fn show(player: Player, thing: &str) {
             }
             player.message("Red, green and blue dust");
         }
-        "map" => {
+        Thing::Map => {
             draw_map("red", Picture::new(128, 128).fill([255, 0, 0]));
             player.give(Item::map("red"));
             player.message("Hold the map: it must be RED");
         }
-        "copy" => {
+        Thing::Copy => {
             let from = [bx - 4, by - 1, bz - 4];
             let to = [bx + 4, by + 5, bz + 4];
             if let Some(copy) = Building::copy(from, to) {
@@ -92,7 +131,7 @@ fn show(player: Player, thing: &str) {
                 player.message("It could not be copied");
             }
         }
-        "replay" => {
+        Thing::Replay => {
             let from = [bx - 40, (by - 10).max(-64), bz - 40];
             let to = [bx + 40, by + 40, bz + 40];
             if let Some(recording) = Recording::start(from, to, seconds(60)) {
@@ -111,13 +150,13 @@ fn show(player: Player, thing: &str) {
                 player.message("Recording could not start");
             }
         }
-        "coins" => {
+        Thing::Coins => {
             COINS
                 .add(player, 5)
                 .then(move |total| player.message(format!("{total} coins, saved")));
         }
-        "sand" => drop_sand(player, bx, by, bz),
-        "float" => {
+        Thing::Sand => drop_sand(player, bx, by, bz),
+        Thing::Float => {
             Display::item("golden_apple")
                 .labelled("§6First prize")
                 .at([x - 2.0, y + 1.5, z + 3.0])
@@ -127,14 +166,14 @@ fn show(player: Player, thing: &str) {
                 .at([x + 2.0, y + 1.5, z + 3.0])
                 .show();
         }
-        "npc" => {
+        Thing::Npc => {
             Display::character(player)
                 .labelled("Shop")
                 .watching(8.0)
                 .at([x, y, z + 4.0])
                 .show();
         }
-        "chest" => {
+        Thing::Chest => {
             let position = [bx, by, bz + 2];
             set_block(position, "chest");
             for (slot, name) in [
@@ -145,12 +184,12 @@ fn show(player: Player, thing: &str) {
                 set_chest_item(position, slot, name);
             }
         }
-        "sign" => {
+        Thing::Sign => {
             let position = [bx, by, bz + 2];
             set_block(position, "standing_sign");
             write_sign(position, "Red team\n0 / 4");
         }
-        "camera" => {
+        Thing::Camera => {
             let centre = [x, y, z];
             let views = [
                 [14.0, 8.0, 14.0],
@@ -167,10 +206,10 @@ fn show(player: Player, thing: &str) {
                 .wait(20);
             player.play_scene(scene);
         }
-        "zoom" => {
+        Thing::Zoom => {
             player.play_scene(Scene::new().unlocked().zoom(30.0, 20).wait(seconds(4)));
         }
-        "shake" => {
+        Thing::Shake => {
             player.play_scene(
                 Scene::new()
                     .unlocked()
@@ -178,44 +217,44 @@ fn show(player: Player, thing: &str) {
                     .wait(60),
             );
         }
-        "nojump" => {
+        Thing::Nojump => {
             player.lock_input(&[InputLock::Jumping]);
             after(seconds(8), move || player.unlock_input());
         }
-        "fire" => {
+        Thing::Fire => {
             player.set_burning(true);
             after(seconds(5), move || player.set_burning(false));
         }
-        "xp" => player.set_experience(7, 0.5),
-        "hearts" => player.add_effect(Effect::Absorption, 2, seconds(60), true),
-        "text" => {
+        Thing::Xp => player.set_experience(7, 0.5),
+        Thing::Hearts => player.add_effect(Effect::Absorption, 2, seconds(60), true),
+        Thing::Text => {
             Display::text("Hello!\nFloating text")
                 .at([x, y + 2.5, z + 2.0])
                 .show();
         }
-        "tag" => {
+        Thing::Tag => {
             player.set_name_tag("VIP Tester");
             player.set_text_below_name("10 wins");
         }
-        "freeze" => {
+        Thing::Freeze => {
             player.freeze();
             after(seconds(3), move || player.unfreeze());
         }
-        "lightning" => {
+        Thing::Lightning => {
             show_lightning([x, y, z + 6.0]);
             play_sound("ambient.weather.thunder", place);
         }
-        "compass" => player.point_compass([x + 100.0, y, z]),
-        "hud" => {
+        Thing::Compass => player.point_compass([x + 100.0, y, z]),
+        Thing::Hud => {
             player.hide_hud(&[HudElement::Health, HudElement::Food, HudElement::HotBar]);
             after(seconds(5), move || player.show_hud());
         }
-        "list" => player.set_list_name("§c[Red] Tester"),
-        "haste" => player.add_effect(Effect::Haste, 3, seconds(30), true),
-        "sweep" => clear_dropped_items([bx - 16, by - 16, bz - 16], [bx + 16, by + 16, bz + 16]),
-        "hunger" => player.set_food(6),
-        "face" => player.teleport_facing(place, 0.0, 90.0),
-        "aim" => {
+        Thing::List => player.set_list_name("§c[Red] Tester"),
+        Thing::Haste => player.add_effect(Effect::Haste, 3, seconds(30), true),
+        Thing::Sweep => clear_dropped_items([bx - 16, by - 16, bz - 16], [bx + 16, by + 16, bz + 16]),
+        Thing::Hunger => player.set_food(6),
+        Thing::Face => player.teleport_facing(place, 0.0, 90.0),
+        Thing::Aim => {
             let answer = match player.aims_at(50.0) {
                 Some(aim) => {
                     if let Some(other) = aim.player {
@@ -234,7 +273,6 @@ fn show(player: Player, thing: &str) {
             };
             player.message(answer);
         }
-        _ => player.message("Unknown demo"),
     }
 }
 

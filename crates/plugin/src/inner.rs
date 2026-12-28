@@ -1,9 +1,9 @@
 use std::vec::IntoIter;
 
-pub use xo_contract::Event;
 use xo_contract::{
-    BlockAt, Blueprint, Happening, Kind, Parameter, PlayerNumber, Question, Reply, Value, Verdict,
+    BlockAt, Blueprint, Happening, Parameter, PlayerNumber, Question, Reply, Verdict,
 };
+pub use xo_contract::{Event, Kind, Value};
 
 use crate::display::Shown;
 pub use crate::item::SlotItem;
@@ -167,20 +167,27 @@ pub fn command(
 pub fn parameter<T: Argument>(name: &str) -> Parameter {
     Parameter {
         name: name.to_owned(),
-        kind: T::KIND,
+        kind: T::kind(),
         is_optional: T::IS_OPTIONAL,
     }
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be the argument of a command",
+    note = "use a number, `bool`, `Player`, `String`, or an enum with `#[derive(Choice)]`"
+)]
 pub trait Argument: Sized {
-    const KIND: Kind;
     const IS_OPTIONAL: bool = false;
+    fn kind() -> Kind;
     fn read(value: Option<Value>) -> Option<Self>;
 }
 
 impl<T: Argument> Argument for Option<T> {
-    const KIND: Kind = T::KIND;
     const IS_OPTIONAL: bool = true;
+
+    fn kind() -> Kind {
+        T::kind()
+    }
 
     fn read(value: Option<Value>) -> Option<Self> {
         match value {
@@ -193,7 +200,9 @@ impl<T: Argument> Argument for Option<T> {
 macro_rules! whole_numbers {
     ($($number:ty: $min:expr, $max:expr;)*) => {$(
         impl Argument for $number {
-            const KIND: Kind = Kind::Integer { min: $min, max: $max };
+            fn kind() -> Kind {
+                Kind::Integer { min: $min, max: $max }
+            }
 
             fn read(value: Option<Value>) -> Option<Self> {
                 match value? {
@@ -213,7 +222,9 @@ whole_numbers! {
 }
 
 impl Argument for f32 {
-    const KIND: Kind = Kind::Decimal;
+    fn kind() -> Kind {
+        Kind::Decimal
+    }
 
     fn read(value: Option<Value>) -> Option<Self> {
         match value? {
@@ -224,7 +235,9 @@ impl Argument for f32 {
 }
 
 impl Argument for bool {
-    const KIND: Kind = Kind::Bool;
+    fn kind() -> Kind {
+        Kind::Bool
+    }
 
     fn read(value: Option<Value>) -> Option<Self> {
         match value? {
@@ -235,7 +248,9 @@ impl Argument for bool {
 }
 
 impl Argument for Player {
-    const KIND: Kind = Kind::Player;
+    fn kind() -> Kind {
+        Kind::Player
+    }
 
     fn read(value: Option<Value>) -> Option<Self> {
         match value? {
@@ -246,7 +261,9 @@ impl Argument for Player {
 }
 
 impl Argument for String {
-    const KIND: Kind = Kind::Word;
+    fn kind() -> Kind {
+        Kind::Word
+    }
 
     fn read(value: Option<Value>) -> Option<Self> {
         match value? {
@@ -254,6 +271,11 @@ impl Argument for String {
             _ => None,
         }
     }
+}
+
+#[must_use]
+pub fn choices(names: &[&str]) -> Kind {
+    Kind::Choice(names.iter().map(|name| (*name).to_owned()).collect())
 }
 
 pub trait Outcome {

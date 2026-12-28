@@ -4,9 +4,13 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
-use syn::{Error, Expr, ExprLit, FnArg, Ident, ItemFn, Lit, Pat, Token, Type, parse_macro_input};
+use syn::{
+    Data, DeriveInput, Error, Expr, ExprLit, FnArg, Ident, ItemFn, Lit, Pat, Token, Type,
+    parse_macro_input,
+};
 
 type EventShape = (&'static str, &'static str, &'static [&'static str]);
 
@@ -78,6 +82,67 @@ pub fn command(options: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as ItemFn);
     let call = expand_command(options, &function).unwrap_or_else(Error::into_compile_error);
     quote!(#function #call).into()
+}
+
+#[proc_macro_derive(Choice)]
+pub fn choice(item: TokenStream) -> TokenStream {
+    let choice = parse_macro_input!(item as DeriveInput);
+    expand_choice(&choice)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+fn expand_choice(choice: &DeriveInput) -> Result<Tokens, Error> {
+    let Data::Enum(listed) = &choice.data else {
+        return Err(Error::new_spanned(choice, "only an enum lists choices"));
+    };
+    if listed.variants.is_empty() {
+        return Err(Error::new_spanned(choice, "write at least one choice"));
+    }
+    let mut variants = Vec::new();
+    let mut names = Vec::new();
+    for variant in &listed.variants {
+        if !variant.fields.is_empty() {
+            return Err(Error::new_spanned(variant, "a choice has no values inside"));
+        }
+        let name = command_word(&variant.ident.unraw().to_string());
+        if name == "true" || name == "false" {
+            return Err(Error::new_spanned(variant, "use `bool` for true and false"));
+        }
+        variants.push(&variant.ident);
+        names.push(name);
+    }
+    let own = &choice.ident;
+    Ok(quote! {
+        impl ::xo::inner::Argument for #own {
+            fn kind() -> ::xo::inner::Kind {
+                ::xo::inner::choices(&[#(#names),*])
+            }
+
+            fn read(
+                value: ::core::option::Option<::xo::inner::Value>,
+            ) -> ::core::option::Option<Self> {
+                let ::xo::inner::Value::Text(chosen) = value? else {
+                    return ::core::option::Option::None;
+                };
+                match chosen.as_str() {
+                    #(#names => ::core::option::Option::Some(Self::#variants),)*
+                    _ => ::core::option::Option::None,
+                }
+            }
+        }
+    })
+}
+
+fn command_word(variant: &str) -> String {
+    let mut word = String::new();
+    for sign in variant.chars() {
+        if sign.is_ascii_uppercase() && !word.is_empty() && !word.ends_with('_') {
+            word.push('_');
+        }
+        word.push(sign.to_ascii_lowercase());
+    }
+    word
 }
 
 fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
