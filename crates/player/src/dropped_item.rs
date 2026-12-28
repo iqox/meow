@@ -40,6 +40,7 @@ const MAX_WATER_RISE: f64 = 0.06;
 const WATER_LEVELS: f64 = 9.0;
 const VOID_DEPTH: i32 = 16;
 const CONTACT: f64 = 1e-6;
+const CONTACT_PROBE: f64 = 0.05;
 const GROUND_PROBE: f64 = 0.1;
 const STANDING_GAP: f64 = 0.02;
 const FLOOR_MARGIN: f64 = 0.01;
@@ -723,8 +724,11 @@ impl DroppedItems {
             collision: &self.catalog.collision,
         };
         item.advance(&terrain, &|next| self.room(world, next) > 0);
+        let is_destroyed = self.is_destroyed(&terrain, &item);
         if before != (item.position, item.velocity, item.is_resting) {
-            self.changes.push(ItemChange::Moved(id));
+            if !is_destroyed {
+                self.changes.push(ItemChange::Moved(id));
+            }
             self.unsaved.insert(chunk);
         }
         if item.chunk() != chunk {
@@ -734,9 +738,51 @@ impl DroppedItems {
         }
         let is_resting = item.is_resting;
         self.items.insert(id, item);
-        if is_resting {
+        if is_destroyed {
+            self.remove(id, ItemChange::Removed(id));
+        } else if is_resting {
             self.merge(id);
         }
+    }
+
+    fn is_destroyed(&self, terrain: &Terrain<'_>, item: &DroppedItem) -> bool {
+        let here = terrain.name_at(item.position.map(|value| value as f32));
+        if here == Some("minecraft:cactus") {
+            return true;
+        }
+        let [x, y, z] = item.position;
+        let reach = f64::from(DROPPED_ITEM_SIZE) / 2.0 + CONTACT_PROBE;
+        let cactus_probes = [
+            [x, y - CONTACT_PROBE, z],
+            [x - reach, y, z],
+            [x + reach, y, z],
+            [x, y, z - reach],
+            [x, y, z + reach],
+        ];
+        if cactus_probes.into_iter().any(|probe| {
+            terrain.name_at(probe.map(|value| value as f32)) == Some("minecraft:cactus")
+        }) {
+            return true;
+        }
+        matches!(
+            here,
+            Some(
+                "minecraft:lava"
+                    | "minecraft:flowing_lava"
+                    | "minecraft:fire"
+                    | "minecraft:soul_fire"
+            )
+        ) && !self.is_fireproof(item.stack.network_id)
+    }
+
+    fn is_fireproof(&self, network_id: i32) -> bool {
+        self.catalog
+            .items
+            .iter()
+            .find(|entry| i32::from(entry.runtime_id) == network_id)
+            .is_some_and(|entry| {
+                entry.name.contains("netherite") || entry.name == "minecraft:ancient_debris"
+            })
     }
 
     pub(crate) fn shield_runtime_id(&self) -> i32 {

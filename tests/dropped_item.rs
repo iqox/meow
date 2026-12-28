@@ -690,6 +690,54 @@ fn items_end_with_age_or_in_the_void() {
 }
 
 #[test]
+fn items_burn_in_lava_or_fire_and_break_on_cactus() {
+    let mut server = physics(&[([4, 64, 4], block("lava"))], [4.5, 110.0, 4.5], [0.0; 3]);
+    server.ticks(40);
+    assert_eq!(server.items().len(), 1);
+    server.sent.clear();
+    server.ticks(50);
+    assert_eq!(server.items(), []);
+    let sent = server.take_sent(1);
+    assert!(
+        sent.iter()
+            .any(|packet| matches!(packet, GamePacket::RemoveActor(_)))
+    );
+
+    let mut server = physics(&[([4, 64, 4], block("fire"))], [4.5, 65.5, 4.5], [0.0; 3]);
+    server.settle();
+    assert_eq!(server.items(), []);
+
+    let mut server = physics(&[([4, 64, 4], block("cactus"))], [4.5, 65.5, 4.5], [0.0; 3]);
+    server.settle();
+    assert_eq!(server.items(), []);
+
+    let mut server = physics(&[([4, 64, 4], block("stone"))], [4.5, 65.5, 4.5], [0.0; 3]);
+    server.settle();
+    assert_eq!(server.items().len(), 1);
+
+    let entity = dropped_entity("netherite_ingot", 1, [4.5, 65.5, 4.5], [0.0; 3]);
+    let world = with_entities(flat(&[([4, 64, 4], block("lava"))]), vec![entity]);
+    let mut server = Server::new(world);
+    server.spawn_at(1, InventoryItems::default(), [40.5, FLOOR, 0.5], [0.0; 3]);
+    server.settle();
+    assert_eq!(server.items().len(), 1);
+}
+
+#[test]
+fn an_item_burned_in_the_next_chunk_leaves_the_saved_one_it_came_from() {
+    let lava: Vec<_> = (64..130).map(|y| ([16, y, 8], block("lava"))).collect();
+    let mut server = physics(&lava, [2.5, 130.0, 8.5], [0.4, 0.0, 0.0]);
+    assert_eq!(server.only_item().chunk(), [0, 0]);
+    while !server.items().is_empty() {
+        assert_eq!(server.only_item().chunk(), [0, 0]);
+        server.save();
+        server.tick();
+    }
+    let saved = server.save();
+    assert!(saved.iter().any(|unsaved| unsaved.position == [0, 0]));
+}
+
+#[test]
 fn items_appear_and_disappear_with_their_chunk() {
     let mut server = physics(&[], [4.5, FLOOR, 4.5], [0.0; 3]);
     server.settle();
