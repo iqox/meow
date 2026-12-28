@@ -251,7 +251,9 @@ fn show(player: Player, thing: Thing) {
         }
         Thing::List => player.set_list_name("§c[Red] Tester"),
         Thing::Haste => player.add_effect(Effect::Haste, 3, seconds(30), true),
-        Thing::Sweep => clear_dropped_items([bx - 16, by - 16, bz - 16], [bx + 16, by + 16, bz + 16]),
+        Thing::Sweep => {
+            clear_dropped_items([bx - 16, by - 16, bz - 16], [bx + 16, by + 16, bz + 16])
+        }
         Thing::Hunger => player.set_food(6),
         Thing::Face => player.teleport_facing(place, 0.0, 90.0),
         Thing::Aim => {
