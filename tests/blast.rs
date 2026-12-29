@@ -131,6 +131,21 @@ fn a_module_chooses_which_blocks_an_explosion_breaks() {
 }
 
 #[test]
+fn waterlogged_blocks_shield_the_surroundings_from_a_blast() {
+    let (mut server, _, _) = arena();
+    let [x, y, z] = ground();
+    let slab = [x, y + 1, z];
+    let blast = act(&mut server, move |level| {
+        put(level, "oak_slab", slab);
+        let water = level.block("water").unwrap();
+        assert_eq!(level.set_second_layer(slab, water), Ok(()));
+        level.explode([SPAWN[0], SPAWN[1] + 0.75, SPAWN[2]], 4.0, |_, _| true)
+    });
+    assert!(blast.unwrap().broken.is_empty());
+    assert_eq!(server.block_at(slab), Some("minecraft:oak_slab"));
+}
+
+#[test]
 fn an_explosion_reaches_the_players_it_sees() {
     let (mut server, ana, leo) = arena();
     let [x, y, z] = SPAWN;

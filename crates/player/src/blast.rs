@@ -57,6 +57,11 @@ pub(crate) fn blocks_reached(
             let Some(block) = terrain.world.block(position) else {
                 break;
             };
+            let block = terrain
+                .world
+                .second_layer(position)
+                .filter(|layer| *layer != air)
+                .unwrap_or(block);
             if block != air {
                 let resistance = *resistances.entry(block).or_insert_with(|| {
                     let state = terrain.blocks.state(block)?;
