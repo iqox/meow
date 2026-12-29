@@ -1,5 +1,5 @@
 use xo_player::{Control, Decision, Module, PlayerId, PlayerView, picked_item};
-use xo_protocol::{GameMode, GamePacket, StackRequest};
+use xo_protocol::{GameMode, GamePacket, ItemLock, StackRequest};
 use xo_testing::{TestServer, catalog};
 
 const PLANKS: [i32; 3] = [2, 65, 0];
@@ -102,6 +102,63 @@ fn a_full_hotbar_keeps_its_items() {
     pick(&mut server, ana, PLANKS);
     assert_eq!(held(&server, ana), Some((4, "oak_planks", 1)));
     assert_eq!(carried(&server, ana), before + 1);
+}
+
+struct LockedHotbar {
+    id: PlayerId,
+    lock: ItemLock,
+    filled: usize,
+}
+
+impl Module for LockedHotbar {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        let dirt = level.item("dirt", 64).unwrap();
+        let mut player = level.player(self.id).unwrap();
+        player.set_item(0, Some(dirt.clone().locked(self.lock)));
+        for slot in 1..self.filled {
+            player.set_item(slot, Some(dirt.clone()));
+        }
+        player.hold(0);
+    }
+}
+
+#[test]
+fn picking_moves_an_inventory_locked_item_only_if_there_is_space() {
+    let hotbar = usize::from(HOTBAR);
+    for (lock, filled, moves) in [
+        (ItemLock::Inventory, 36, false),
+        (ItemLock::Slot, hotbar, false),
+        (ItemLock::Inventory, hotbar, true),
+    ] {
+        let (mut server, ana) = server(GameMode::Creative, false);
+        let setup = LockedHotbar {
+            id: ana,
+            lock,
+            filled,
+        };
+        assert_eq!(server.level_mut().install(setup), Ok(()));
+        server.start();
+        let before = server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .slot(0)
+            .unwrap()
+            .clone();
+        assert_eq!(before.lock_mode(), Some(lock));
+
+        pick(&mut server, ana, PLANKS);
+        let inventory = server.player(ana).unwrap().inventory();
+        if moves {
+            assert_eq!(held(&server, ana), Some((0, "oak_planks", 1)));
+            assert_eq!(inventory.slot(hotbar), Some(&before));
+        } else {
+            assert_eq!(inventory.slot(0), Some(&before));
+        }
+        assert_eq!(carried(&server, ana), filled + usize::from(moves));
+    }
 }
 
 #[test]

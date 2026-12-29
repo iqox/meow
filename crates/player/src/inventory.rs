@@ -520,6 +520,7 @@ impl PlayerInventory {
                 .is_some_and(|slot| slot.item.lock_mode() == Some(ItemLock::Slot))
         };
         let replaces_locked = known.is_none()
+            && source == target
             && slots[target]
                 .as_ref()
                 .is_some_and(|slot| slot.item.lock_mode().is_some());
