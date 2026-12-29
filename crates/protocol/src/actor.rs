@@ -14,6 +14,7 @@ pub const METADATA_NAME: u32 = 4;
 pub const METADATA_OWNER: u32 = 5;
 pub const METADATA_AIR_SUPPLY: u32 = 7;
 pub const METADATA_EFFECT_COLOUR: u32 = 8;
+pub const METADATA_EXPERIENCE_VALUE: u32 = 15;
 pub const METADATA_FIREWORK: u32 = 16;
 pub const METADATA_CUSTOM_DISPLAY: u32 = 18;
 pub const METADATA_PLAYER_FLAGS: u32 = 26;

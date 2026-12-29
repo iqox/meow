@@ -32,6 +32,7 @@ fn orb_bytes(packets: &[GamePacket], id: u64) -> usize {
         let is_orb = match packet {
             GamePacket::AddActor(actor) => actor.runtime_id == id,
             GamePacket::MoveActorAbsolute(actor) => actor.runtime_id == id,
+            GamePacket::SetActorData(actor) => actor.runtime_id == id,
             GamePacket::RemoveActor(actor) => u64::try_from(actor.unique_id) == Ok(id),
             _ => false,
         };
@@ -75,6 +76,38 @@ fn experience_orbs_rise_in_water() {
     assert!(moves.len() >= 6);
     assert!(moves.windows(2).all(|pair| pair[1] > pair[0]));
     println!("per viewer in water: {} orb bytes", orb_bytes(&packets, id));
+}
+
+#[test]
+fn a_merged_orb_tells_viewers_how_much_experience_it_contains() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    let observer = server.join("Ana");
+    server.walk_to(observer, [0.5, 64.0, -7.5]);
+    drop_orbs(&mut server, vec![DROP; 24]);
+    server.tick();
+
+    let packets = server.packets(observer);
+    let orb = orbs(&packets).next().unwrap();
+    assert_eq!(
+        orb.metadata.0.get(&15),
+        Some(&xo_protocol::MetadataValue::Int(24))
+    );
+    println!(
+        "per viewer at spawn: {} orb bytes",
+        orb_bytes(&packets, orb.runtime_id)
+    );
+    drop_orbs(&mut server, vec![orb.position; 3]);
+    server.tick();
+    let updates = server.packets(observer);
+    assert!(updates.iter().any(|packet| matches!(
+        packet,
+        GamePacket::SetActorData(data) if data.runtime_id == orb.runtime_id
+            && data.metadata.0.get(&15) == Some(&xo_protocol::MetadataValue::Int(27))
+    )));
+    println!(
+        "per viewer after merging: {} orb bytes",
+        orb_bytes(&updates, orb.runtime_id)
+    );
 }
 
 #[test]

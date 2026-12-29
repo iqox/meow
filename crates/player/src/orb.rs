@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use xo_protocol::{
     ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ActorMetadata, AddActor, GamePacket,
-    MOVE_FLAG_ON_GROUND, MoveActorAbsolute,
+    METADATA_EXPERIENCE_VALUE, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute, SetActorData,
 };
 use xo_world::MIN_Y;
 
@@ -34,6 +34,8 @@ pub(crate) struct Orbs {
 #[derive(Debug)]
 pub(crate) struct Orb {
     points: u32,
+    shown_points: u32,
+    points_changed: bool,
     age: u64,
     remaining: u16,
     position: [f64; 3],
@@ -70,6 +72,8 @@ impl Orbs {
             id,
             Orb {
                 points,
+                shown_points: points,
+                points_changed: false,
                 age: 0,
                 remaining: LIFE,
                 position,
@@ -191,11 +195,19 @@ impl Orbs {
                 self.merge(id.min(other), id.max(other), &mut gone);
             }
         }
-        gone
-    }
+        for orb in self.active.values_mut() {
+            orb.points_changed = orb.points != orb.shown_points;
+            orb.shown_points = orb.points;
+        }
+        gone    }
 }
 
 impl Orb {
+    fn value(&self) -> (u32, MetadataValue) {
+        let points = i32::try_from(self.points).unwrap_or(i32::MAX);
+        (METADATA_EXPERIENCE_VALUE, MetadataValue::Int(points))
+    }
+
     fn body(&self) -> Body {
         Body {
             low: self.position.map(|axis| axis - HALF_SIZE),
@@ -275,6 +287,8 @@ impl Moving for Orb {
 
     fn appearance(&self, id: u64) -> GamePacket {
         let mut metadata = ActorMetadata::default();
+        let (key, value) = self.value();
+        metadata.0.insert(key, value);
         metadata.set_flag(ACTOR_FLAG_HAS_GRAVITY);
         metadata.set_flag(ACTOR_FLAG_HAS_COLLISION);
         GamePacket::AddActor(Box::new(AddActor {
@@ -298,6 +312,15 @@ impl Moving for Orb {
                 },
                 position: self.position(),
                 rotation: [0.0; 3],
+            })
+        })
+    }
+    fn news(&self, id: u64) -> Option<GamePacket> {
+        self.points_changed.then(|| {
+            GamePacket::SetActorData(SetActorData {
+                runtime_id: id,
+                metadata: ActorMetadata(BTreeMap::from([self.value()])),
+                tick: 0,
             })
         })
     }
