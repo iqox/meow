@@ -900,6 +900,7 @@ pub enum Order {
     SetAlwaysShowNameTag(PlayerNumber, bool),
     SetSkin(PlayerNumber, Vec<u8>, bool),
     ShowForm(PlayerNumber, u32, String, Vec<FormField>),
+    CloseForms(PlayerNumber),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

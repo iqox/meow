@@ -73,6 +73,10 @@ impl Player {
         crate::menu::show_form(self, form, Box::new(submit));
     }
 
+    pub fn close_forms(self) {
+        order(Order::CloseForms(self.0));
+    }
+
     pub fn show_menu(self, menu: Menu) {
         menu::show(self, menu);
     }

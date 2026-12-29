@@ -1129,3 +1129,17 @@ fn lantern_race(player: Player) {
     });
 }
 ```
+
+## Close forms when a round starts
+
+Call `close_forms` to dismiss forms and discard any queued forms for a player.
+
+```rust
+use xo::*;
+
+#[command("Start the round")]
+fn start_round(player: Player) {
+    player.close_forms();
+    player.message("The round starts now!");
+}
+```

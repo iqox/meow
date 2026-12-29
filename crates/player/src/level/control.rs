@@ -208,6 +208,15 @@ impl<M: Module> Control<'_, M> {
         self.show_form(id, json, handler)
     }
 
+    pub fn close_all_forms(&mut self, id: PlayerId) {
+        if self.level.open_form(id).is_none()
+            && let Some(mut player) = self.player(id)
+        {
+            player.send(GamePacket::CloseForms);
+        }
+        self.close_forms(id);
+    }
+
     pub fn close_forms(&mut self, id: PlayerId) {
         self.level.close_forms(id, self.out);
     }

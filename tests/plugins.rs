@@ -9311,3 +9311,31 @@ fn plugins_receive_only_valid_form_answers() {
             .any(|text| text.contains("A: 3 laps, night: true, trail: 1"))
     );
 }
+
+#[test]
+fn plugins_can_close_another_open_form() {
+    let source = r#"
+use xo::*;
+
+#[command("Opens a form")]
+fn waiting(player: Player) {
+    player.show_menu(Menu::new("Ready?").button("Yes", |who: Player| who.message("Ready")));
+}
+
+#[command("Closes forms")]
+fn dismiss(player: Player) {
+    player.close_forms();
+}
+"#;
+    let path = written("dismiss_form", source);
+    let code = build(&path, "dismiss_form");
+    let mut server = server(GameMode::Survival, [plugin("dismiss", &code)]);
+    let ana = server.join("Ana");
+    server.run(ana, "/waiting");
+    assert!(server.form(ana).is_some());
+    server.run(ana, "/dismiss");
+    assert!(server.form(ana).is_none());
+    assert!(server.packets(ana).contains(&GamePacket::CloseForms));
+    assert!(!server.press_button(ana, "Yes"));
+    assert!(!server.messages(ana).iter().any(|text| text == "Ready"));
+}
