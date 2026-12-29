@@ -9339,3 +9339,28 @@ fn dismiss(player: Player) {
     assert!(!server.press_button(ana, "Yes"));
     assert!(!server.messages(ana).iter().any(|text| text == "Ready"));
 }
+
+#[test]
+fn plugin_item_lore_reaches_the_inventory() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Add item descriptions")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let path = written("trail_lore", source);
+    let code = build(&path, "trail_lore");
+    let mut server = server(GameMode::Survival, [plugin("lore", &code)]);
+    let ana = server.join("Ana");
+    server.run(ana, "/trail-guide");
+    let stack = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(
+        stack.lore_lines().collect::<Vec<_>>(),
+        ["Follow the markers.", "Finish at the bridge."]
+    );
+}

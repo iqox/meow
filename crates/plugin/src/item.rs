@@ -1,4 +1,7 @@
-use xo_contract::{DYE_ITEM_PREFIX, ItemData, MAP_ITEM_PREFIX};
+use xo_contract::{
+    DYE_ITEM_PREFIX, ItemData, ItemDetail, MAP_ITEM_PREFIX, detailed_item_name, item_details,
+    item_name,
+};
 
 const NAMESPACE: &str = "minecraft:";
 
@@ -47,21 +50,47 @@ impl Item {
     }
 
     #[must_use]
+    pub fn lore<L: Into<String>>(self, lines: impl IntoIterator<Item = L>) -> Self {
+        self.with_detail(ItemDetail::Lore(
+            lines.into_iter().map(Into::into).collect(),
+        ))
+    }
+
+    fn with_detail(mut self, detail: ItemDetail) -> Self {
+        let (base, encoded) = item_name(&self.0.name);
+        let mut details = encoded.and_then(item_details).unwrap_or_default();
+        details.retain(|old| std::mem::discriminant(old) != std::mem::discriminant(&detail));
+        details.push(detail);
+        if let Some(name) = detailed_item_name(base, &details) {
+            self.0.name = name;
+        }
+        self
+    }
+
     pub fn dyed(mut self, [red, green, blue]: [u8; 3]) -> Self {
-        if self.0.name.starts_with(MAP_ITEM_PREFIX) {
+        let (name, details) = item_name(&self.0.name);
+        if name.starts_with(MAP_ITEM_PREFIX) {
             return self;
         }
-        let base = undye(&self.0.name);
-        self.0.name = format!("{DYE_ITEM_PREFIX}{red:02x}{green:02x}{blue:02x}:{base}");
+        let base = undye(name);
+        let dye = format!("{DYE_ITEM_PREFIX}{red:02x}{green:02x}{blue:02x}:{base}");
+        self.0.name = match details {
+            Some(details) => format!(
+                "{}:{details}:{dye}",
+                xo_contract::ITEM_DETAILS_PREFIX.trim_end_matches(':')
+            ),
+            None => dye,
+        };
         self
     }
 
     #[must_use]
     pub fn name(&self) -> &str {
-        if self.0.name.starts_with(MAP_ITEM_PREFIX) {
+        let (name, _) = item_name(&self.0.name);
+        if name.starts_with(MAP_ITEM_PREFIX) {
             return "filled_map";
         }
-        let name = undye(&self.0.name);
+        let name = undye(name);
         name.strip_prefix(NAMESPACE).unwrap_or(name)
     }
 

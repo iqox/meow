@@ -137,6 +137,15 @@ impl ItemStack {
         })
     }
 
+    pub fn lore_lines(&self) -> impl Iterator<Item = &str> {
+        self.nbt
+            .as_deref()
+            .and_then(|nbt| nbt.get(DISPLAY)?.get(LORE)?.as_list())
+            .into_iter()
+            .flatten()
+            .filter_map(NbtTag::as_str)
+    }
+
     #[must_use]
     pub fn enchanted(self, enchantment: Enchantment, level: u8) -> Self {
         self.with_fields(|fields| {

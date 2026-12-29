@@ -136,6 +136,55 @@ pub struct ItemData {
     pub enchantments: Vec<(String, u8)>,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum ItemDetail {
+    Lore(Vec<String>),
+}
+
+pub const ITEM_DETAILS_PREFIX: &str = "@item:";
+
+pub fn item_name(name: &str) -> (&str, Option<&str>) {
+    if let Some((details, base)) = name
+        .strip_prefix(ITEM_DETAILS_PREFIX)
+        .and_then(|rest| rest.split_once(':'))
+    {
+        return (base, Some(details));
+    }
+    (name, None)
+}
+
+pub fn item_details(encoded: &str) -> Option<Vec<ItemDetail>> {
+    if encoded.len() > 8192
+        || !encoded.len().is_multiple_of(2)
+        || !encoded.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let bytes = (0..encoded.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&encoded[index..index + 2], 16));
+    let bytes: Vec<u8> = bytes.collect::<Result<_, _>>().ok()?;
+    postcard::from_bytes(&bytes).ok()
+}
+
+pub fn detailed_item_name(name: &str, details: &[ItemDetail]) -> Option<String> {
+    use std::fmt::Write;
+    if details.is_empty() {
+        return Some(name.to_owned());
+    }
+    let bytes = postcard::to_stdvec(details).ok()?;
+    if bytes.len() > 4096 {
+        return None;
+    }
+    let mut result = ITEM_DETAILS_PREFIX.to_owned();
+    for byte in bytes {
+        write!(result, "{byte:02x}").ok()?;
+    }
+    result.push(':');
+    result.push_str(name);
+    Some(result)
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ProjectileData {
     pub kind: String,

@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use xo_contract::{DYE_ITEM_PREFIX, ItemData, MAP_ITEM_PREFIX, Mode};
+use xo_contract::{
+    DYE_ITEM_PREFIX, ItemData, ItemDetail, MAP_ITEM_PREFIX, Mode, detailed_item_name, item_details,
+    item_name,
+};
 use xo_player::{
     Control, EditError, Enchantment, GameMode, ItemStack, MAX_FILLED_BLOCKS, Owner, PlayerId,
     WorldError, enchantment_name, enchantment_named,
@@ -280,7 +283,12 @@ pub(crate) fn build_item(
     {
         return None;
     }
-    let (dye, item_name) = parse_dyed(&item.name)?;
+    let (name, encoded) = item_name(&item.name);
+    let details = match encoded {
+        Some(encoded) => item_details(encoded)?,
+        None => Vec::new(),
+    };
+    let (dye, item_name) = parse_dyed(name)?;
     let mut stack = if let Some(map) = item_name.strip_prefix(MAP_ITEM_PREFIX) {
         if map.is_empty() || map.len() > MAX_NAME_BYTES {
             return None;
@@ -326,11 +334,33 @@ pub(crate) fn build_item(
             None => unknowns.note(plugin, "enchantment", name),
         }
     }
+    for detail in details {
+        match detail {
+            ItemDetail::Lore(lines)
+                if lines.len() <= 20
+                    && lines.iter().all(|line| line.len() <= MAX_SCREEN_TEXT_BYTES) =>
+            {
+                stack = stack.lore(lines);
+            }
+            _ => return None,
+        }
+    }
     Some(stack)
 }
 
 pub(crate) fn item_data(stack: &ItemStack, name: Option<&str>) -> Option<ItemData> {
-    let name = name?.to_owned();
+    let name = name?;
+    let mut details = Vec::new();
+    let lore: Vec<_> = stack.lore_lines().take(21).collect();
+    if !lore.is_empty()
+        && lore.len() <= 20
+        && lore.iter().all(|line| line.len() <= MAX_SCREEN_TEXT_BYTES)
+    {
+        details.push(ItemDetail::Lore(
+            lore.into_iter().map(str::to_owned).collect(),
+        ));
+    }
+    let name = detailed_item_name(name, &details).unwrap_or_else(|| name.to_owned());
     let display_name = stack.custom_name().map(str::to_owned);
     let unbreakable = stack.is_unbreakable();
     let enchantments = stack

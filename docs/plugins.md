@@ -1143,3 +1143,14 @@ fn start_round(player: Player) {
     player.message("The round starts now!");
 }
 ```
+
+## Add item descriptions
+
+```rust
+use xo::*;
+
+#[command("Pick up a trail guide")]
+fn trail_guide(player: Player) {
+    player.give(Item::new("book").named("Forest trail").lore(["Follow the markers.", "Finish at the bridge."]));
+}
+```
