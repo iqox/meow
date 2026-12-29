@@ -183,3 +183,48 @@ fn an_orb_reaches_a_player_across_a_full_chunk_border() {
     assert_eq!(orbs(&flying).count(), 0);
     assert_eq!(xp(&server, ana), Experience::default().plus(2));
 }
+
+fn collect_after_old_orbs_would_expire(old: Vec<[f32; 3]>, fresh: [f32; 3], collector: [f32; 3]) {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    assert_eq!(server.level_mut().install(experience::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.walk_to(ana, [0.5, 64.0, -7.5]);
+    server.ticks(20);
+    server.packets(ana);
+
+    let count = old.len();
+    drop_orbs(&mut server, old);
+    server.ticks(5_980);
+    assert_eq!(orbs(&server.packets(ana)).count(), count);
+    drop_orbs(&mut server, vec![fresh]);
+    server.ticks(30);
+    assert_eq!(xp(&server, ana), Experience::default());
+    server.walk_to(ana, [collector[0], 64.0, 0.5]);
+    server.tick();
+    server.walk_to(ana, collector);
+    server.ticks(30);
+    assert_eq!(server.player(ana).unwrap().position(), collector);
+    assert_eq!(xp(&server, ana), Experience::default().plus(2));
+}
+
+#[test]
+fn a_fresh_drop_renews_a_nearby_orb() {
+    collect_after_old_orbs_would_expire(vec![DROP], [4.5, 64.125, 4.5], [4.5, 64.0, 4.5]);
+}
+
+#[test]
+fn a_fresh_drop_renews_an_orb_even_in_a_full_chunk() {
+    let mut positions = Vec::new();
+    for x in [2.5, 5.5, 8.5, 11.5] {
+        for z in [2.5, 5.5, 8.5, 11.5] {
+            positions.push([x, 64.5, z]);
+        }
+    }
+    collect_after_old_orbs_would_expire(positions, [13.5, 64.5, 13.5], [11.5, 64.0, 11.5]);
+}
+
+#[test]
+fn an_orb_that_falls_into_an_older_one_preserves_its_remaining_time() {
+    collect_after_old_orbs_would_expire(vec![DROP], [4.5, 66.0, 4.5], [4.5, 64.0, 4.5]);
+}

@@ -14,8 +14,8 @@ const FIRST_ORB: u64 = 1 << 46;
 const MAX_ORBS: usize = 1_024;
 const MAX_PER_CHUNK: usize = 16;
 const LIFE: u16 = 6_000;
-const PICKUP_DELAY: u16 = 6;
-const SEND_EVERY: u16 = 5;
+const PICKUP_DELAY: u64 = 6;
+const SEND_EVERY: u64 = 5;
 const REACH: f64 = 7.25;
 const MERGE_DISTANCE: f64 = 0.75;
 const HALF_SIZE: f64 = 0.125;
@@ -33,7 +33,8 @@ pub(crate) struct Orbs {
 #[derive(Debug)]
 pub(crate) struct Orb {
     points: u32,
-    age: u16,
+    age: u64,
+    remaining: u16,
     position: [f64; 3],
     velocity: [f64; 3],
     sent: [f32; 3],
@@ -56,7 +57,7 @@ impl Orbs {
             }
         };
         if let Some(id) = nearby.or_else(fallback) {
-            self.add_points(id, points);
+            self.add_points(id, points, LIFE);
             return;
         }
         if at_limit {
@@ -69,6 +70,7 @@ impl Orbs {
             Orb {
                 points,
                 age: 0,
+                remaining: LIFE,
                 position,
                 velocity: [0.0; 3],
                 sent: to_wire(position),
@@ -107,9 +109,10 @@ impl Orbs {
         .map(|(id, _)| id)
     }
 
-    fn add_points(&mut self, id: u64, points: u32) {
+    fn add_points(&mut self, id: u64, points: u32, remaining: u16) {
         if let Some(orb) = self.active.get_mut(&id) {
             orb.points = orb.points.saturating_add(points);
+            orb.remaining = orb.remaining.max(remaining);
         }
     }
 
@@ -124,7 +127,7 @@ impl Orbs {
 
     fn merge(&mut self, kept: u64, merged: u64, gone: &mut Vec<u64>) {
         if let Some(orb) = self.active.remove(&merged) {
-            self.add_points(kept, orb.points);
+            self.add_points(kept, orb.points, orb.remaining);
             self.leave(merged, chunk_of(orb.position()));
             gone.push(merged);
         }
@@ -140,16 +143,20 @@ impl Orbs {
             let before = orb.position;
             let chunk = chunk_of(orb.position());
             orb.age += 1;
+            orb.remaining -= 1;
             orb.moved = false;
             let mut collector = None;
-            if orb.age < LIFE && terrain.world.is_loaded(chunk) {
+            if orb.remaining != 0 && terrain.world.is_loaded(chunk) {
                 collector = orb.advance(&terrain, targets);
             }
             if let Some(player) = collector {
                 let points = self.collected.entry(player).or_default();
                 *points = points.saturating_add(orb.points);
             }
-            if collector.is_some() || orb.age >= LIFE || orb.position[1] < f64::from(MIN_Y) - 16.0 {
+            if collector.is_some()
+                || orb.remaining == 0
+                || orb.position[1] < f64::from(MIN_Y) - 16.0
+            {
                 self.active.remove(&id);
                 self.leave(id, chunk);
                 gone.push(id);
