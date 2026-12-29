@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
@@ -23,6 +23,7 @@ const SIGN_OWNER: &str = "TextOwner";
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BlockData {
     placed: BTreeMap<[i32; 3], Arc<NbtTag>>,
+    frames: BTreeSet<[i32; 3]>,
     misplaced: Vec<Arc<NbtTag>>,
 }
 
@@ -35,16 +36,32 @@ impl BlockData {
         self.placed.iter()
     }
 
+    pub(crate) fn frames(&self) -> impl Iterator<Item = &NbtTag> {
+        self.frames
+            .iter()
+            .filter_map(|position| self.placed.get(position).map(Arc::as_ref))
+    }
+
     pub(crate) fn insert(&mut self, position: [i32; 3], data: NbtTag) -> Option<Arc<NbtTag>> {
-        self.placed.insert(local(position), Arc::new(data))
+        let slot = local(position);
+        let id = data.get(ID).and_then(NbtTag::as_str);
+        if matches!(id, Some("ItemFrame" | "GlowItemFrame")) {
+            self.frames.insert(slot);
+        } else {
+            self.frames.remove(&slot);
+        }
+        self.placed.insert(slot, Arc::new(data))
     }
 
     pub(crate) fn remove(&mut self, position: [i32; 3]) -> Option<Arc<NbtTag>> {
-        self.placed.remove(&local(position))
+        let slot = local(position);
+        self.frames.remove(&slot);
+        self.placed.remove(&slot)
     }
 
     pub(crate) fn retain(&mut self, keep: impl Fn([i32; 3]) -> bool) {
         self.placed.retain(|position, _| keep(*position));
+        self.frames.retain(|slot| self.placed.contains_key(slot));
     }
 
     pub(crate) fn write_visible(&self, writer: &mut Writer<'_>) {
@@ -86,7 +103,7 @@ impl BlockData {
                 .filter(|slot| !found.placed.contains_key(slot));
             match slot {
                 Some(slot) => {
-                    found.placed.insert(slot, Arc::new(data));
+                    found.insert(slot, data);
                 }
                 None => found.misplaced.push(Arc::new(data)),
             }

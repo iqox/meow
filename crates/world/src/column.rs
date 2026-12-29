@@ -127,6 +127,10 @@ impl Column {
         self.block_data.iter()
     }
 
+    pub fn frame_data(&self) -> impl Iterator<Item = &NbtTag> {
+        self.block_data.frames()
+    }
+
     pub(crate) fn set_block_data(&mut self, position: [i32; 3], data: NbtTag) -> bool {
         let Some(data) = placed_at(data, position) else {
             return false;

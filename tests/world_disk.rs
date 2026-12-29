@@ -680,6 +680,36 @@ fn block_data_survives_whatever_its_type() {
 }
 
 #[test]
+fn frame_data_follows_edits_and_disk_loads() {
+    let [x, z] = HERE.map(|axis| axis << 4);
+    let frame = [x + 1, 2, z + 3];
+    let glow = [x + 2, 2, z + 3];
+    let mut world = World::flat(air(), &[]);
+    world.load(HERE, Column::empty(air()));
+    world.set(frame, block("minecraft:frame")).unwrap();
+    world.set(glow, block("minecraft:glow_frame")).unwrap();
+    let normal = data("ItemFrame", frame, &[]);
+    let glowing = data("GlowItemFrame", glow, &[]);
+    world.set_block_data(frame, normal.clone()).unwrap();
+    world.set_block_data(glow, glowing.clone()).unwrap();
+
+    let column = world.column(HERE).unwrap();
+    assert!(column.frame_data().eq([&normal, &glowing]));
+    let restored = load(&save(column)).unwrap().unwrap();
+    assert!(restored.frame_data().eq([&normal, &glowing]));
+
+    world
+        .set_block_data(frame, data("Chest", frame, &[]))
+        .unwrap();
+    assert!(world.column(HERE).unwrap().frame_data().eq([&glowing]));
+    world.clear_block_data(glow).unwrap();
+    assert_eq!(world.column(HERE).unwrap().frame_data().count(), 0);
+    world.set_block_data(frame, normal).unwrap();
+    world.set(frame, air()).unwrap();
+    assert_eq!(world.column(HERE).unwrap().frame_data().count(), 0);
+}
+
+#[test]
 fn clients_do_not_see_what_a_closed_chest_holds() {
     let text = |value: &str| NbtTag::String(value.to_owned());
     let side = |fields: &[(&str, &str)]| {

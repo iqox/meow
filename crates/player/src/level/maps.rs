@@ -102,10 +102,11 @@ impl Level {
 }
 
 fn framed_maps(world: &World, chunk: [i32; 2]) -> impl Iterator<Item = i64> {
-    world.block_data_in(chunk).filter_map(|(_, data)| {
-        if !matches!(data.get("id")?.as_str()?, "ItemFrame" | "GlowItemFrame") {
-            return None;
-        }
+    let frames = world
+        .column(chunk)
+        .into_iter()
+        .flat_map(|column| column.frame_data());
+    frames.filter_map(|data| {
         let item = framed(data)?;
         (item.get(NAME)?.as_str()? == MAP_ITEM).then_some(())?;
         map_in_tag(item.get(TAG)?)
