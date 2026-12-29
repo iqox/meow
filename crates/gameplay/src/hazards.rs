@@ -148,13 +148,9 @@ fn breathe(level: &mut Control<'_, Hazards>, id: PlayerId) {
     let is_under = is_water(level, eyes(session));
     if !is_mortal
         || !is_under
-        || [
-            Effect::WaterBreathing,
-            Effect::ConduitPower,
-            Effect::BreathOfTheNautilus,
-        ]
-        .into_iter()
-        .any(|effect| session.effect_level(effect) > 0)
+        || [Effect::WaterBreathing, Effect::ConduitPower]
+            .into_iter()
+            .any(|effect| session.effect_level(effect) > 0)
     {
         if air < FULL_AIR
             && let Some(mut player) = level.player(id)
@@ -164,6 +160,9 @@ fn breathe(level: &mut Control<'_, Hazards>, id: PlayerId) {
         if let Some(exposure) = level.data(id) {
             exposure.without_air = 0;
         }
+        return;
+    }
+    if session.effect_level(Effect::BreathOfTheNautilus) > 0 {
         return;
     }
     let [helmet, ..] = session.inventory().armour();

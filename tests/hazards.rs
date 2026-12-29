@@ -308,6 +308,24 @@ fn water_breathing_keeps_the_air() {
 }
 
 #[test]
+fn breath_of_the_nautilus_pauses_air_loss_underwater() {
+    let (mut server, ana) = field(GameMode::Survival);
+    put(&mut server, ana, 0, "minecraft:water");
+    put(&mut server, ana, 1, "minecraft:water");
+    server.ticks(80);
+    let air_left = air(&server, ana).unwrap();
+    assert!(air_left > 0 && air_left < FULL_AIR);
+
+    change(&mut server, ana, |player| {
+        player.add_effect(Effect::BreathOfTheNautilus, 1, seconds(2));
+    });
+    server.ticks(20);
+    assert_eq!(air(&server, ana), Some(air_left));
+    server.ticks(30);
+    assert!(air(&server, ana).unwrap() < air_left);
+}
+
+#[test]
 fn a_death_puts_the_fire_out_and_gives_the_air_back() {
     let (mut server, ana) = field(GameMode::Survival);
     change(&mut server, ana, |player| {
