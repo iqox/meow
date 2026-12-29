@@ -471,6 +471,11 @@ impl<M: Module> Control<'_, M> {
         self.level.projectiles.position(id)
     }
 
+    #[must_use]
+    pub fn projectile_is_burning(&self, id: u64) -> bool {
+        self.level.projectiles.is_burning(id)
+    }
+
     pub fn move_projectile(&mut self, id: u64, position: [f32; 3]) -> bool {
         self.level.projectiles.move_to(id, position)
     }

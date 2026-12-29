@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use xo_protocol::{
     ACTOR_EVENT_FIREWORK, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_IGNITED,
-    ActorEvent, ActorMetadata, AddActor, GamePacket, ItemStack, METADATA_CUSTOM_DISPLAY,
-    METADATA_FIREWORK, METADATA_FUSE, METADATA_HEIGHT, METADATA_OWNER, METADATA_VARIANT,
-    METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute, SetActorData,
+    ACTOR_FLAG_ON_FIRE, ActorEvent, ActorMetadata, AddActor, GamePacket, ItemStack,
+    METADATA_CUSTOM_DISPLAY, METADATA_FIREWORK, METADATA_FUSE, METADATA_HEIGHT, METADATA_OWNER,
+    METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
+    SetActorData,
 };
 
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
@@ -42,6 +43,7 @@ pub struct Projectile {
     drag: f32,
     firework: Option<Firework>,
     launched_rocket: bool,
+    burning: bool,
     attached_to: Option<PlayerId>,
     item: Option<ItemStack>,
     stays: u32,
@@ -65,6 +67,7 @@ impl Projectile {
             drag: DEFAULT_DRAG,
             firework: None,
             launched_rocket: false,
+            burning: false,
             attached_to: None,
             item: None,
             stays: 0,
@@ -166,6 +169,12 @@ impl Projectile {
         if gravity.is_finite() {
             self.gravity = gravity.clamp(-1.0, 1.0);
         }
+        self
+    }
+
+    #[must_use]
+    pub fn with_fire(mut self, burning: bool) -> Self {
+        self.burning = burning;
         self
     }
 
@@ -342,6 +351,12 @@ impl Projectiles {
 
     pub(crate) fn position(&self, id: u64) -> Option<[f32; 3]> {
         self.flying.get(&id).map(Moving::position)
+    }
+
+    pub(crate) fn is_burning(&self, id: u64) -> bool {
+        self.flying
+            .get(&id)
+            .is_some_and(|flying| flying.projectile.burning)
     }
 
     pub(crate) fn move_to(&mut self, id: u64, position: [f32; 3]) -> bool {
@@ -557,6 +572,9 @@ impl Moving for Flying {
 
     fn appearance(&self, id: u64) -> GamePacket {
         let mut metadata = ActorMetadata::default();
+        if self.projectile.burning {
+            metadata.set_flag(ACTOR_FLAG_ON_FIRE);
+        }
         if let Some(firework) = &self.projectile.firework {
             let content = MetadataValue::Compound(firework.to_nbt());
             metadata.0.insert(METADATA_FIREWORK, content);

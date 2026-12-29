@@ -690,7 +690,9 @@ impl Projectiles {
         let power = held.enchantment_level(Enchantment::Power);
         let punch = held.enchantment_level(Enchantment::Punch);
         let flame = held.enchantment_level(Enchantment::Flame) > 0;
-        let mut projectile = Projectile::arrow().stays(PROJECTILE_LIFE_TICKS);
+        let mut projectile = Projectile::arrow()
+            .stays(PROJECTILE_LIFE_TICKS)
+            .with_fire(flame);
         if arrow.metadata > 0 {
             projectile = projectile.with_variant(arrow.metadata.cast_signed());
         }

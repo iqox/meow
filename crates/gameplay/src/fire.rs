@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use xo_player::{
-    Blast, Cause, Click, Control, Level, Module, PlayerId, Projectile, Sound, Weather, Zone,
+    Blast, Cause, Click, Control, Impact, Level, Module, PlayerId, Projectile, Sound, Struck,
+    Weather, Zone,
 };
-use xo_protocol::{GameMode, ItemStack};
+use xo_protocol::{Enchantment, GameMode, ItemStack};
 
 use crate::light::sees_sky;
 use crate::plants::center;
@@ -59,19 +60,33 @@ impl Module for Fire {
         let shared: &Level = level;
         let held = shared
             .player(id)
-            .and_then(|session| shared.item_name(session.inventory().held()?));
-        let (Some(tool), Some(position)) = (held.map(str::to_owned), click.block) else {
+            .and_then(|session| session.inventory().held());
+        let (Some(held), Some(position)) = (held, click.block) else {
             return;
         };
+        let Some(tool) = shared.item_name(held).map(str::to_owned) else {
+            return;
+        };
+        let is_tnt = shared.terrain().name_at(position) == Some(TNT);
+        let fire_aspect = held.enchantment_level(Enchantment::FireAspect) > 0;
         match tool.as_str() {
             FLINT | FIRE_CHARGE => {}
+            _ if is_tnt && fire_aspect => {
+                if may_change(level, id, position, None)
+                    && prime(level, position, FUSE_TICKS, Some(id), &mut self.primed)
+                    && let Some(mut player) = level.player(id)
+                {
+                    player.damage_held(1);
+                }
+                return;
+            }
             _ if tool.ends_with("_shovel") => {
                 put_out(level, id, position);
                 return;
             }
             _ => return,
         }
-        let is_lit = if level.terrain().name_at(position) == Some(TNT) {
+        let is_lit = if is_tnt {
             may_change(level, id, position, None)
                 && prime(level, position, FUSE_TICKS, Some(id), &mut self.primed)
         } else {
@@ -79,6 +94,28 @@ impl Module for Fire {
         };
         if is_lit {
             use_up(level, id, position, &tool);
+        }
+    }
+
+    fn projectile_hit(&mut self, level: &mut Control<'_, Self>, impact: &Impact) {
+        let Struck::Block { position, .. } = impact.struck else {
+            return;
+        };
+        if impact.kind == "minecraft:arrow"
+            && level.projectile_is_burning(impact.id)
+            && level.terrain().name_at(position) == Some(TNT)
+            && match impact.thrower {
+                Some(id) => may_change(level, id, position, None),
+                None => level.may_edit(Zone::between(position, position)),
+            }
+        {
+            prime(
+                level,
+                position,
+                FUSE_TICKS,
+                impact.thrower,
+                &mut self.primed,
+            );
         }
     }
 

@@ -1878,3 +1878,48 @@ fn depth_strider_sets_water_speed_only_while_the_boots_are_equipped() {
     server.tick();
     assert_eq!(water_speed(server.packets(ana)), [0.02]);
 }
+
+#[test]
+fn flame_arrows_and_fire_aspect_light_tnt() {
+    for flame in [
+        None,
+        Some(Enchantment::Flame),
+        Some(Enchantment::FireAspect),
+    ] {
+        let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
+        assert_eq!(
+            server.level_mut().install(xo_gameplay::fire::module()),
+            Ok(())
+        );
+        server.start();
+        let [x, y, z] = SPAWN;
+        #[allow(clippy::cast_possible_truncation)]
+        let [x, y, z] = [x.floor() as i32, y.floor() as i32, z.floor() as i32];
+        let place = [x, y + 1, z + 2];
+        let [x, y, z] = place;
+        server.console(&format!("fill {x} {y} {z} {x} {y} {z} tnt"));
+        let mut items = InventoryItems::default();
+        let name = if flame == Some(Enchantment::FireAspect) {
+            "diamond_sword"
+        } else {
+            "bow"
+        };
+        let held = item(&server, name, 1);
+        items.slots[0] =
+            Some(flame.map_or_else(|| held.clone(), |flame| held.clone().enchanted(flame, 1)));
+        items.slots[1] = Some(item(&server, "arrow", 2));
+        dress(&mut server, ana, items);
+        if name == "bow" {
+            draw_and_release(&mut server, ana, 0, 20);
+        } else {
+            server.click_block(ana, place);
+        }
+        server.ticks(6);
+        let expected = if flame.is_some() {
+            "minecraft:air"
+        } else {
+            "minecraft:tnt"
+        };
+        assert_eq!(server.block_at(place), Some(expected), "{flame:?}");
+    }
+}
