@@ -1651,6 +1651,7 @@ impl Level {
             collision: &self.catalog.collision,
         };
         let reached = players_reached(terrain, &self.bodies(), center, power);
+        self.projectiles.push_tnt(terrain, center, power);
         let seed = self.ticks ^ FIRST_SEED;
         let blocks = blocks_reached(terrain, &self.catalog.mining, center, power, seed);
         let mut blast = Blast {

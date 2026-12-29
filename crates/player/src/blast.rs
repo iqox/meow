@@ -124,6 +124,31 @@ pub(crate) fn players_reached(
     reached.collect()
 }
 
+pub(crate) fn tnt_push(
+    terrain: Terrain<'_>,
+    feet: [f64; 3],
+    size: f64,
+    center: [f64; 3],
+    power: f32,
+) -> Option<[f64; 3]> {
+    let reach = f64::from(power) * 2.0;
+    let distance = length(between(center, feet));
+    if distance >= reach {
+        return None;
+    }
+    let [x, y, z] = feet;
+    if !is_clear(terrain, center, [x, y + size / 2.0, z]) {
+        return None;
+    }
+    let impact = 1.0 - distance / reach;
+    let away = between(center, [x, y + size, z]);
+    let far = length(away);
+    if far == 0.0 {
+        return None;
+    }
+    Some(away.map(|axis| axis * impact / far))
+}
+
 fn is_clear(terrain: Terrain<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let way = between(from, to);
     let mut parts = 1.0;

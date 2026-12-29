@@ -8,6 +8,7 @@ use xo_protocol::{
     SetActorData,
 };
 
+use crate::blast::tnt_push;
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
 use crate::firework::Firework;
 use crate::level::{Moving, PlayerId};
@@ -357,6 +358,24 @@ impl Projectiles {
         self.flying
             .get(&id)
             .is_some_and(|flying| flying.projectile.burning)
+    }
+
+    pub(crate) fn push_tnt(&mut self, terrain: Terrain<'_>, center: [f64; 3], power: f32) {
+        for (&id, flying) in &mut self.flying {
+            if flying.projectile.fuse.is_none() {
+                continue;
+            }
+            let Some(push) = tnt_push(terrain, flying.position, f64::from(TNT_SIZE), center, power)
+            else {
+                continue;
+            };
+            if let Some(stuck) = flying.stuck.take() {
+                untrack_stuck(&mut self.stuck_by_block, stuck.block, id);
+                flying.velocity = [0.0; 3];
+            }
+            flying.parked = false;
+            flying.velocity = std::array::from_fn(|axis| flying.velocity[axis] + push[axis]);
+        }
     }
 
     pub(crate) fn move_to(&mut self, id: u64, position: [f32; 3]) -> bool {

@@ -337,6 +337,26 @@ fn lit_tnt_falls_when_its_ground_breaks() {
 }
 
 #[test]
+fn an_explosion_pushes_tnt_that_is_already_lit() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let [x, y, z] = above(NEAR);
+    let second = [x + 2, y, z];
+    fill(&mut server, [x, y, z], second, "tnt");
+    fill(&mut server, [x + 1, y, z], [x + 1, y, z], "air");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, [x, y, z]);
+    server.ticks(40);
+    server.packets(ana);
+    click(&mut server, ana, second);
+    let [lit] = primed(server.packets(ana)).try_into().unwrap();
+    server.ticks(40);
+    assert!(server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::MoveActorAbsolute(moved)
+            if moved.runtime_id == lit.runtime_id && moved.position[0] > lit.position[0] + 1.0)
+    }));
+}
+
+#[test]
 fn protected_ground_neither_burns_nor_breaks() {
     let [x, y, z] = above(NEAR);
     let wall = Zone::between([x - 9, y - 9, z - 1], [x + 9, y + 9, z - 9]);
