@@ -415,6 +415,30 @@ fn water_keeps_second_layer_of_waterlogged_blocks_and_flows_out() {
 }
 
 #[test]
+fn a_waterlogged_bottom_slab_does_not_drip_through_its_closed_face() {
+    let mut rig = Rig::new(GameMode::Creative);
+    let slab = [0, GROUND + 2, 0];
+    let below = [0, GROUND + 1, 0];
+    let beside = [1, GROUND + 2, 0];
+    let stone = rig.block_named("stone");
+    rig.set_blocks(
+        [[1, 0], [-1, 0], [0, 1], [0, -1]]
+            .map(|[x, z]| ([x, below[1], z], stone))
+            .to_vec(),
+    );
+    rig.set_block(slab, "oak_slab");
+    let water = rig.block_named("water");
+    assert_eq!(
+        rig.run(move |level| level.set_second_layer(slab, water)),
+        Ok(())
+    );
+    rig.server.ticks(12);
+
+    assert_eq!(rig.depth_at(below), None);
+    assert_eq!(rig.depth_at(beside), Some(1));
+}
+
+#[test]
 fn protected_zones_block_liquid_spread() {
     let protected = Zone::between([2, GROUND, -3], [6, GROUND + 5, 3]);
     let zones = Zones::default().with(protected, ZoneRules::protected());

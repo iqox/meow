@@ -59,6 +59,12 @@ impl Level {
             && !self.catalog.collision.boxes(block).is_empty()
     }
 
+    #[doc(hidden)]
+    #[must_use]
+    pub fn collision_boxes(&self, block: u32) -> &[CollisionBox] {
+        self.catalog.collision.boxes(block)
+    }
+
     #[must_use]
     pub fn is_supported(&self, position: [i32; 3]) -> bool {
         self.stands(position)

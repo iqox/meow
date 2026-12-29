@@ -159,9 +159,10 @@ impl Liquids {
     }
 
     fn harden_if_wet(&self, level: &mut Control<'_, Self>, position: [i32; 3], depth: i32) -> bool {
-        let touches_water = std::iter::once(UP)
-            .chain(HORIZ)
-            .any(|side| self.is_water_at(level, beside(position, side)));
+        let touches_water = std::iter::once(UP).chain(HORIZ).any(|side| {
+            self.is_water_at(level, beside(position, side))
+                && self.faces_open(level, position, side)
+        });
         if !touches_water {
             return false;
         }
@@ -209,7 +210,11 @@ impl Liquids {
     }
 
     fn is_between_sources(&self, level: &Level, position: [i32; 3]) -> bool {
-        let beside = HORIZ.map(|side| self.sample(level, beside(position, side)));
+        let beside = HORIZ.map(|side| {
+            self.faces_open(level, position, side)
+                .then(|| self.sample(level, beside(position, side)))
+                .flatten()
+        });
         let sources = beside.into_iter().flatten();
         let sources = sources.filter(|other| other.kind == Kind::Water && other.depth == 0);
         sources.count() >= 2
@@ -218,19 +223,26 @@ impl Liquids {
     fn expected_depth(&self, level: &Level, position: [i32; 3], sample: Sample) -> Option<i32> {
         let kind = sample.kind;
         let above = beside(position, UP);
-        if self.sample(level, above).is_some_and(|s| s.kind == kind) {
+        if self.faces_open(level, position, UP)
+            && self.sample(level, above).is_some_and(|s| s.kind == kind)
+        {
             return Some(FALLING_DEPTH);
         }
         let mut best: Option<i32> = None;
         for side in HORIZ {
             let neighbor = beside(position, side);
+            if !self.faces_open(level, position, side) {
+                continue;
+            }
             let Some(other) = self.sample(level, neighbor).filter(|s| s.kind == kind) else {
                 continue;
             };
-            if self.can_fall_through(level, kind, beside(neighbor, DOWN)) {
+            if other.depth != 0 && effective_depth(other.depth) >= effective_depth(sample.depth) {
                 continue;
             }
-            if other.depth != 0 && effective_depth(other.depth) >= effective_depth(sample.depth) {
+            if self.faces_open(level, neighbor, DOWN)
+                && self.can_fall_through(level, kind, beside(neighbor, DOWN))
+            {
                 continue;
             }
             let candidate = effective_depth(other.depth) + kind.step();
@@ -248,7 +260,8 @@ impl Liquids {
         sample: Sample,
     ) -> bool {
         let below = beside(position, DOWN);
-        if !in_bounds(below) || !is_loaded(level, below) {
+        if !in_bounds(below) || !is_loaded(level, below) || !self.faces_open(level, position, DOWN)
+        {
             return false;
         }
         if let Some(below_sample) = self.sample(level, below) {
@@ -314,7 +327,7 @@ impl Liquids {
         let mut costs = [None; 4];
         for (index, side) in HORIZ.into_iter().enumerate() {
             let target = beside(position, side);
-            if !in_bounds(target) {
+            if !in_bounds(target) || !self.faces_open(level, position, side) {
                 continue;
             }
             if !is_loaded(level, target) {
@@ -328,7 +341,9 @@ impl Liquids {
         }
         for (index, side) in HORIZ.into_iter().enumerate() {
             let target = beside(position, side);
-            if self.can_pass_in_bfs(level, sample.kind, target) {
+            if self.faces_open(level, position, side)
+                && self.can_pass_in_bfs(level, sample.kind, target)
+            {
                 costs[index] = self.hole_distance(level, sample.kind, position, target);
             }
         }
@@ -391,7 +406,9 @@ impl Liquids {
         visited.push(origin);
         visited.push(first);
         while let Some((place, distance)) = queue.pop_front() {
-            if self.can_fall_through(level, kind, beside(place, DOWN)) {
+            if self.faces_open(level, place, DOWN)
+                && self.can_fall_through(level, kind, beside(place, DOWN))
+            {
                 return Some(distance);
             }
             if distance >= MAX_HOLE_DISTANCE {
@@ -402,7 +419,7 @@ impl Liquids {
                 if visited.len() >= MAX_BFS_NODES || visited.contains(&next) {
                     continue;
                 }
-                if self.can_pass_in_bfs(level, kind, next) {
+                if self.faces_open(level, place, side) && self.can_pass_in_bfs(level, kind, next) {
                     visited.push(next);
                     queue.push_back((next, distance + 1));
                 }
@@ -441,6 +458,7 @@ impl Liquids {
         let below = beside(position, DOWN);
         if in_bounds(below)
             && is_loaded(level, below)
+            && self.faces_open(level, position, DOWN)
             && self.can_fall_through(level, sample.kind, below)
             && level.may_edit(Zone::between(below, below))
         {
@@ -452,7 +470,7 @@ impl Liquids {
         let next_depth = sample.kind.step();
         for side in HORIZ {
             let neighbor = beside(position, side);
-            if !in_bounds(neighbor) {
+            if !in_bounds(neighbor) || !self.faces_open(level, position, side) {
                 continue;
             }
             if !is_loaded(level, neighbor) {
@@ -583,6 +601,46 @@ impl Liquids {
         } else {
             let _ = level.set_block(position, air);
         }
+    }
+
+    fn faces_open(&self, level: &Level, position: [i32; 3], side: [i32; 3]) -> bool {
+        !self.face_closed(level, position, side)
+            && !self.face_closed(level, beside(position, side), side.map(|offset| -offset))
+    }
+
+    fn face_closed(&self, level: &Level, position: [i32; 3], side: [i32; 3]) -> bool {
+        let world = level.world();
+        if !world
+            .second_layer(position)
+            .is_some_and(|layer| self.water.contains(layer))
+        {
+            return false;
+        }
+        let Some(block) = world.block(position) else {
+            return false;
+        };
+        let Some(axis) = side.iter().position(|offset| *offset != 0) else {
+            return false;
+        };
+        let across = (axis + 1) % 3;
+        let along = (axis + 2) % 3;
+        let shapes = level.collision_boxes(block);
+        [0.0, 0.5].into_iter().all(|a| {
+            [0.0, 0.5].into_iter().all(|b| {
+                shapes.iter().any(|shape| {
+                    let meets_face = if side[axis] > 0 {
+                        shape.max[axis] >= 1.0
+                    } else {
+                        shape.min[axis] <= 0.0
+                    };
+                    meets_face
+                        && shape.min[across] <= a
+                        && shape.max[across] >= a + 0.5
+                        && shape.min[along] <= b
+                        && shape.max[along] >= b + 0.5
+                })
+            })
+        })
     }
 
     fn can_spread_to(
