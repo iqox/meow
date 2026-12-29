@@ -698,3 +698,26 @@ fn water_keeps_flowing_after_the_world_closes_and_opens() {
     let is_calm = |column| world.pending(column).is_some_and(BTreeSet::is_empty);
     assert!(world.positions().all(is_calm));
 }
+
+#[test]
+fn liquids_advance_and_dry_one_block_per_delay() {
+    for (name, delay, reach) in [("water", 5, 7), ("lava", 30, 3)] {
+        let mut rig = Rig::new(GameMode::Creative);
+        let is_air =
+            |rig: &Rig, dx| rig.server.block_at([dx, GROUND + 1, 0]) == Some("minecraft:air");
+        rig.set_block([0, GROUND + 1, 0], name);
+        rig.server.ticks(1);
+        rig.server.ticks(delay * reach - 1);
+        assert!(is_air(&rig, reach.cast_signed()), "{name} came early");
+        rig.server.ticks(1);
+        assert!(!is_air(&rig, reach.cast_signed()), "{name} came late");
+
+        rig.set_block([0, GROUND + 1, 0], "air");
+        rig.server.ticks(1);
+        rig.server.ticks(delay * reach);
+        assert!(
+            (0..=reach).all(|dx| is_air(&rig, dx.cast_signed())),
+            "{name} stayed"
+        );
+    }
+}

@@ -85,15 +85,16 @@ impl Level {
     pub(super) fn tell_blocks(&mut self, out: &mut Vec<(PlayerId, LevelEvent)>) {
         let mut due = self.schedule.take_due(self.ticks, &self.world);
         due.retain(|awaited| !self.fires.is_paused(awaited.position));
-        let settled = self.settling.take();
-        self.note_busy_blocks();
-        if due.is_empty() && settled.is_empty() {
+        if due.is_empty() && self.settling.is_empty() {
+            self.note_busy_blocks();
             return;
         }
         self.with_modules(out, |modules, level, out| {
             for awaited in due {
                 modules.tell_due(level, out, awaited);
             }
+            let settled = level.settling.take();
+            level.note_busy_blocks();
             if !settled.is_empty() {
                 modules.tell_settled(level, out, &settled);
             }
