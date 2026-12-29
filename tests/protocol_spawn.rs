@@ -91,6 +91,7 @@ fn walks_the_full_spawn_sequence_in_order() {
     let Some(SpawnAction::Send(GamePacket::StartGame(start))) = out.get(2) else {
         unreachable!("start game is the third packet");
     };
+    assert_eq!(start.base_game_version, "*");
     assert!(start.server_authoritative_sound);
     assert_eq!(start.entity_runtime_id, 7);
     assert_eq!(start.entity_unique_id, 7);

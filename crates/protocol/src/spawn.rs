@@ -9,6 +9,7 @@ use crate::handshake::{GAME_VERSION, PlayStatus, PlayStatusKind};
 use crate::item::SpawnCatalog;
 use crate::pack::PackOffer;
 
+const NEWEST_CONTENT: &str = "*";
 pub const DEFAULT_MAX_CHUNK_RADIUS: i32 = 8;
 pub const MAX_CHUNK_RADIUS: i32 = 32;
 pub const SPAWN_CHUNK_RADIUS: i32 = 4;
@@ -174,7 +175,7 @@ impl SpawnSequence {
     fn send_stack(&mut self, offer: Arc<PackOffer>, out: &mut Vec<SpawnAction>) {
         let stack = ResourcePackStack {
             offer,
-            base_game_version: GAME_VERSION.to_owned(),
+            base_game_version: NEWEST_CONTENT.to_owned(),
         };
         out.push(SpawnAction::Send(GamePacket::ResourcePackStack(stack)));
         self.state = SpawnState::AwaitStack;
@@ -250,7 +251,7 @@ impl SpawnSequence {
             persona_disabled: false,
             custom_skins_disabled: false,
             emote_chat_muted: false,
-            base_game_version: GAME_VERSION.to_owned(),
+            base_game_version: NEWEST_CONTENT.to_owned(),
             new_nether: true,
             chat_restriction_level: 0,
             disable_player_interactions: false,
