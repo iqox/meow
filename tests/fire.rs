@@ -120,6 +120,21 @@ fn fire_goes_out_when_its_only_side_support_is_removed() {
 }
 
 #[test]
+fn fire_changes_kind_when_its_ground_changes() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    let place = above(NEAR);
+    assert_eq!(server.block_at(place), Some("minecraft:fire"));
+    fill(&mut server, NEAR, NEAR, "soul_soil");
+    server.ticks(2);
+    assert_eq!(server.block_at(place), Some("minecraft:soul_fire"));
+    fill(&mut server, NEAR, NEAR, "stone");
+    server.ticks(2);
+    assert_eq!(server.block_at(place), Some("minecraft:fire"));
+}
+
+#[test]
 fn a_permanent_flame_leaves_room_for_other_scheduled_blocks() {
     struct Count(Sender<usize>);
 

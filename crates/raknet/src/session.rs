@@ -497,6 +497,7 @@ impl Session {
         if self.state == SessionState::Disconnected {
             return;
         }
+        self.drop_unsent();
         self.queue_farewell();
         self.state = SessionState::Disconnected;
     }
@@ -523,7 +524,6 @@ impl Session {
             channel.pending.clear();
         }
         self.order_pending_bytes = 0;
-        self.drop_unsent();
         self.disconnect();
     }
 
@@ -610,6 +610,9 @@ impl Session {
         let mut events = Vec::new();
         for payload in delivered {
             self.handle_delivered_payload(payload, now_ms, &mut events)?;
+            if self.state == SessionState::Disconnected {
+                break;
+            }
         }
         Ok(events)
     }
@@ -624,20 +627,17 @@ impl Session {
                 || has_lost_message
                 || self.has_unanswered(now_ms))
         {
-            self.state = SessionState::Disconnected;
+            self.abort();
             events.push(SessionEvent::Disconnected);
         }
 
         self.queue_ping(now_ms);
         self.flush_ack_queue(&mut outgoing);
-        self.flush_nack_queue(now_ms, &mut outgoing);
-        self.flush_resends(now_ms, &mut outgoing);
-        self.flush_outbound_frames(now_ms, &mut outgoing);
-        if self.state == SessionState::Disconnected && !self.outbound_frames.is_empty() {
-            self.drop_unsent();
-            self.queue_farewell();
-            self.flush_outbound_frames(now_ms, &mut outgoing);
+        if self.state != SessionState::Disconnected {
+            self.flush_nack_queue(now_ms, &mut outgoing);
+            self.flush_resends(now_ms, &mut outgoing);
         }
+        self.flush_outbound_frames(now_ms, &mut outgoing);
 
         (outgoing, events)
     }
@@ -853,6 +853,7 @@ impl Session {
                 }
                 ConnectedPacket::DisconnectNotification => {
                     if self.state != SessionState::Disconnected {
+                        self.drop_unsent();
                         self.state = SessionState::Disconnected;
                         events.push(SessionEvent::Disconnected);
                     }

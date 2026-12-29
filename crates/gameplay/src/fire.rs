@@ -87,15 +87,28 @@ impl Module for Fire {
             for place in
                 std::iter::once(*position).chain(AROUND.map(|side| beside(*position, side)))
             {
-                if !is_fire(level, place) {
+                let Some(current @ (FIRE | SOUL_FIRE)) = level.terrain().name_at(place) else {
                     continue;
-                }
+                };
+                let ground_changed = beside(place, [0, -1, 0]) == *position;
+                let expected = if is_soul_ground(level, place) {
+                    SOUL_FIRE
+                } else {
+                    FIRE
+                };
                 if !holds_fire(level, place) {
                     if level.may_edit(Zone::between(place, place)) {
                         let _ = level.set_block(place, level.world().air());
                     }
+                } else if ground_changed
+                    && current != expected
+                    && level.may_edit(Zone::between(place, place))
+                    && let Some(flame) = level.block(expected)
+                {
+                    let _ = level.set_block(place, flame);
+                    keep_burning(level, place);
                 } else if *position == place
-                    || beside(place, [0, -1, 0]) == *position
+                    || ground_changed
                     || level.terrain().name_at(*position) == Some(TNT)
                 {
                     keep_burning(level, place);

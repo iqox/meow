@@ -1987,7 +1987,12 @@ impl Level {
         self.paintings.stir(position);
         self.settling.add(position);
         self.replays.note_block(position);
-        self.projectiles.release_at(position);
+        let terrain = SolidTerrain {
+            world: &self.world,
+            blocks: &self.catalog.blocks,
+            collision: &self.catalog.collision,
+        };
+        self.projectiles.release_at(position, terrain);
         if self.containers.furnace(&self.world, position).is_none() {
             self.fires.put_out(position);
         }

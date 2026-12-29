@@ -876,7 +876,7 @@ fn entities_xo_does_not_know_are_kept() {
 }
 
 #[test]
-fn saving_an_imported_item_keeps_its_owner_and_thrower() {
+fn saving_an_imported_item_keeps_its_owner_thrower_and_health() {
     let mut entity = dropped_entity("diamond", 1, [4.5, 66.0, 4.5], [0.0; 3]);
     let tags = [("Owner", "Ana"), ("Thrower", "Leo")];
     let NbtTag::Compound(fields) = &mut entity else {
@@ -885,6 +885,7 @@ fn saving_an_imported_item_keeps_its_owner_and_thrower() {
     for (key, value) in tags {
         fields.insert(key.to_owned(), NbtTag::String(value.to_owned()));
     }
+    fields.insert("Health".to_owned(), NbtTag::Short(2));
     let mut server = Server::new(with_entities(flat(&[]), vec![entity]));
     server.spawn_at(1, InventoryItems::default(), [40.5, FLOOR, 0.5], [0.0; 3]);
     server.settle();
@@ -893,6 +894,72 @@ fn saving_an_imported_item_keeps_its_owner_and_thrower() {
     for (key, value) in tags {
         assert_eq!(saved.get(key).and_then(NbtTag::as_str), Some(value));
     }
+    assert_eq!(saved.get("Health").and_then(NbtTag::as_i16), Some(2));
+}
+
+#[test]
+fn nearby_piles_fill_to_the_limit_and_keep_the_rest() {
+    let entities = vec![
+        dropped_entity("diamond", 40, [4.5, 66.0, 4.5], [0.0; 3]),
+        dropped_entity("diamond", 40, [4.75, 66.0, 4.5], [0.0; 3]),
+    ];
+    let mut server = Server::new(with_entities(flat(&[]), entities));
+    server.spawn_at(1, InventoryItems::default(), [0.5, FLOOR, 0.5], [0.0; 3]);
+    server.take_sent(1);
+    server.settle();
+    let mut counts: Vec<_> = server
+        .items()
+        .iter()
+        .map(|item| item.stack().count)
+        .collect();
+    counts.sort_unstable();
+    assert_eq!(counts, [16, 64]);
+    let mut encoded = Default::default();
+    for packet in server.take_sent(1) {
+        if matches!(&packet, GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_STACK_SIZE)
+        {
+            packet.encode(&mut encoded).unwrap();
+        }
+    }
+    assert_eq!(encoded.len(), 19);
+}
+
+#[test]
+fn a_display_item_does_not_make_a_nearby_drop_impossible_to_pick_up() {
+    let mut display = dropped_entity("diamond", 2, [4.5, FLOOR, 4.5], [0.0; 3]);
+    let NbtTag::Compound(fields) = &mut display else {
+        unreachable!();
+    };
+    fields.insert("PickupDelay".to_owned(), NbtTag::Short(i16::MAX));
+    fields.insert("Age".to_owned(), NbtTag::Short(i16::MIN));
+    let entities = vec![
+        display,
+        dropped_entity("diamond", 1, [4.75, FLOOR, 4.5], [0.0; 3]),
+    ];
+    let mut server = Server::new(with_entities(flat(&[]), entities));
+    server.spawn_at(1, InventoryItems::default(), [0.5, FLOOR, 4.5], [0.0; 3]);
+    server.settle();
+    server.walk(1, [4.5, FLOOR, 4.5]);
+    server.tick();
+    assert_eq!(server.held(1, 0), 1);
+    assert_eq!(server.only_item().stack().count, 2);
+}
+
+#[test]
+fn what_is_left_after_pickup_joins_a_nearby_pile() {
+    let entities = vec![
+        dropped_entity("diamond", 64, [4.5, FLOOR, 4.5], [0.0; 3]),
+        dropped_entity("diamond", 1, [5.2, FLOOR, 4.5], [0.0; 3]),
+    ];
+    let mut inventory = hotbar(&vec![item("stone", 64); INVENTORY_SLOTS]);
+    inventory.slots[0] = Some(item("diamond", 63));
+    let mut server = Server::new(with_entities(flat(&[]), entities));
+    server.spawn_at(1, inventory, [0.5, FLOOR, 4.5], [0.0; 3]);
+    server.settle();
+    server.walk(1, [3.5, FLOOR, 4.5]);
+    server.tick();
+    assert_eq!(server.held(1, 0), 64);
+    assert_eq!(server.only_item().stack().count, 64);
 }
 
 #[test]
@@ -1058,7 +1125,7 @@ fn equal_stacks_at_rest_become_one() {
         .map(|item| item.stack().count)
         .collect();
     counts.sort_unstable();
-    assert_eq!(counts, [1, 5, 30, 40]);
+    assert_eq!(counts, [1, 5, 6, 64]);
 }
 
 #[test]

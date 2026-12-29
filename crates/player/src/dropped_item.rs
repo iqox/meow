@@ -68,6 +68,7 @@ pub struct DroppedItem {
     velocity: [f64; 3],
     age: i16,
     pickup_delay: i16,
+    health: i16,
     names: [Option<Arc<str>>; 2],
     is_on_ground: bool,
     is_resting: bool,
@@ -146,6 +147,7 @@ impl DroppedItem {
             velocity,
             age: 0,
             pickup_delay,
+            health: HEALTH,
             names: [None, None],
             is_on_ground: false,
             is_resting: false,
@@ -216,6 +218,10 @@ impl DroppedItem {
         let ticks = |name| entity.get(name).and_then(NbtTag::as_i16).unwrap_or(0);
         let item = Self {
             age: ticks(AGE),
+            health: entity
+                .get("Health")
+                .and_then(NbtTag::as_i16)
+                .unwrap_or(HEALTH),
             names: ITEM_NAMES.map(|key| entity.get(key).and_then(NbtTag::as_str).map(Arc::from)),
             ..Self::thrown(stack, position, velocity, ticks(PICKUP_DELAY).max(0))
         };
@@ -231,7 +237,7 @@ impl DroppedItem {
             (MOTION, vector(self.velocity())),
             (AGE, NbtTag::Short(self.age)),
             (PICKUP_DELAY, NbtTag::Short(self.pickup_delay)),
-            ("Health", NbtTag::Short(HEALTH)),
+            ("Health", NbtTag::Short(self.health)),
         ];
         let names = ITEM_NAMES
             .into_iter()
@@ -542,6 +548,8 @@ impl DroppedItems {
                 let Some(item) = self.items.get(id).filter(|item| {
                     item.pickup_delay != NEVER_PICKED_UP
                         && item.names == [None, None]
+                        && item.health == HEALTH
+                        && item.pickup_delay != NEVER_PICKED_UP
                         && same_item(&item.stack, stack)
                 }) else {
                     continue;
@@ -610,7 +618,7 @@ impl DroppedItems {
         f64::from(u32::from_le_bytes([a, b, c, d])) / (f64::from(u32::MAX) + 1.0)
     }
 
-    fn add(&mut self, mut item: DroppedItem) {
+    fn add(&mut self, mut item: DroppedItem) -> u64 {
         let chunk = item.chunk();
         self.unsaved.insert(chunk);
         let most = u16::from(self.catalog.stack_sizes.max(item.stack.network_id)).max(1);
@@ -623,6 +631,7 @@ impl DroppedItems {
         }
         let id = self.place(item);
         self.changes.push(ItemChange::Added(id));
+        id
     }
 
     fn place(&mut self, item: DroppedItem) -> u64 {
@@ -686,7 +695,11 @@ impl DroppedItems {
             if let Some(mut left) = self.remove(id, ItemChange::Taken { id, taker }) {
                 left.stack.count = left.stack.count.saturating_sub(taken);
                 if left.stack.count > 0 {
-                    self.add(left);
+                    let is_resting = left.is_resting;
+                    let left_id = self.add(left);
+                    if is_resting {
+                        self.merge(left_id);
+                    }
                 }
             }
         }
@@ -697,31 +710,47 @@ impl DroppedItems {
             return;
         };
         let max = u16::from(self.catalog.stack_sizes.max(item.stack.network_id));
+        if item.stack.count >= max || item.pickup_delay == NEVER_PICKED_UP {
+            return;
+        }
         let mut kept = (id, item.clone());
         for other_id in self.within(item.body().grown(MERGE_REACH)) {
             let Some(other) = self.items.get(&other_id).filter(|other| {
                 other_id != kept.0
                     && other.is_resting
                     && other.names == kept.1.names
+                    && other.health == kept.1.health
+                    && other.pickup_delay != NEVER_PICKED_UP
+                    && other.stack.count < max
                     && same_item(&other.stack, &kept.1.stack)
-                    && other.stack.count.saturating_add(kept.1.stack.count) <= max
             }) else {
                 continue;
             };
             let other = (other_id, other.clone());
-            let (larger, smaller) = if other.1.stack.count > kept.1.stack.count {
+            let (larger, mut smaller) = if other.1.stack.count > kept.1.stack.count {
                 (other, kept)
             } else {
                 (kept, other)
             };
-            self.remove(smaller.0, ItemChange::Removed(smaller.0));
             kept = larger;
-            kept.1.stack.count += smaller.1.stack.count;
+            let moved = (max - kept.1.stack.count).min(smaller.1.stack.count);
+            kept.1.stack.count += moved;
+            smaller.1.stack.count -= moved;
+            if smaller.1.stack.count == 0 {
+                self.remove(smaller.0, ItemChange::Removed(smaller.0));
+            } else {
+                self.unsaved.insert(smaller.1.chunk());
+                self.changes.push(ItemChange::Resized(smaller.0));
+                self.items.insert(smaller.0, smaller.1.clone());
+            }
             kept.1.age = kept.1.age.min(smaller.1.age);
             kept.1.pickup_delay = kept.1.pickup_delay.max(smaller.1.pickup_delay);
             self.unsaved.insert(kept.1.chunk());
             self.changes.push(ItemChange::Resized(kept.0));
             self.items.insert(kept.0, kept.1.clone());
+            if kept.1.stack.count == max {
+                break;
+            }
         }
     }
 
@@ -952,7 +981,7 @@ impl Body {
         }
     }
 
-    fn overlaps(&self, other: &Self, axis: usize) -> bool {
+    pub(crate) fn overlaps(&self, other: &Self, axis: usize) -> bool {
         self.low[axis] + CONTACT < other.high[axis] && self.high[axis] - CONTACT > other.low[axis]
     }
 }

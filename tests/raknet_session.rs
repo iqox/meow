@@ -1209,6 +1209,62 @@ fn a_peer_that_is_behind_still_hears_the_goodbye() {
 }
 
 #[test]
+fn timing_out_sends_one_goodbye_without_resending_game_data() {
+    let mut session = connected_at(0);
+    session
+        .send(
+            Bytes::from_static(b"\xfegame"),
+            Reliability::ReliableOrdered,
+            0,
+        )
+        .unwrap();
+    assert!(!session.tick(0).0.is_empty());
+
+    let (outgoing, events) = session.tick(IDLE_TIMEOUT_MS);
+    assert_eq!(events, [SessionEvent::Disconnected]);
+    let payloads: Vec<_> = outgoing
+        .into_iter()
+        .filter_map(|raw| decode_datagram(raw).ok())
+        .flat_map(|datagram| datagram.frames.into_iter().map(|frame| frame.payload))
+        .collect();
+    assert_eq!(
+        payloads,
+        [encode_connected_bytes(
+            &ConnectedPacket::DisconnectNotification
+        )]
+    );
+    assert_eq!(
+        session.tick(IDLE_TIMEOUT_MS + 1_000),
+        (Vec::new(), Vec::new())
+    );
+}
+
+#[test]
+fn closing_discards_unsent_game_data() {
+    let mut session = connected_at(0);
+    session
+        .send(
+            Bytes::from_static(b"\xfegame"),
+            Reliability::ReliableOrdered,
+            0,
+        )
+        .unwrap();
+    session.disconnect();
+    let (outgoing, _) = session.tick(1);
+    let payloads: Vec<_> = outgoing
+        .into_iter()
+        .filter_map(|raw| decode_datagram(raw).ok())
+        .flat_map(|datagram| datagram.frames.into_iter().map(|frame| frame.payload))
+        .collect();
+    assert_eq!(
+        payloads,
+        [encode_connected_bytes(
+            &ConnectedPacket::DisconnectNotification
+        )]
+    );
+}
+
+#[test]
 fn a_question_about_the_connection_is_answered_with_a_ping() {
     let mut session = connected_at(0);
     let question = Bytes::from_static(&[0x04]);

@@ -21,6 +21,7 @@ pub const MAX_AIM_DISTANCE: f32 = 128.0;
 
 const TICKS_PAST_THROWER: u32 = 5;
 const PLAYER_MARGIN: f64 = 0.3;
+const STUCK_CONTACT: f64 = 0.001;
 const SIZE: f32 = 0.25;
 const DEFAULT_GRAVITY: f32 = 0.03;
 const ARROW_GRAVITY: f32 = 0.05;
@@ -45,6 +46,7 @@ pub struct Projectile {
     stays: u32,
     variant: Option<i32>,
     parks: bool,
+    piercing: u8,
     fuse: Option<u32>,
 }
 
@@ -66,6 +68,7 @@ impl Projectile {
             stays: 0,
             variant: None,
             parks: false,
+            piercing: 0,
             fuse: None,
         }
     }
@@ -190,6 +193,12 @@ impl Projectile {
     }
 
     #[must_use]
+    pub fn with_piercing(mut self, level: u8) -> Self {
+        self.piercing = level.min(4);
+        self
+    }
+
+    #[must_use]
     pub fn kind(&self) -> &str {
         &self.kind
     }
@@ -250,6 +259,7 @@ pub(crate) struct Flying {
     age: u32,
     stuck: Option<Stuck>,
     parked: bool,
+    pierced: Vec<PlayerId>,
     moved: bool,
 }
 
@@ -312,6 +322,7 @@ impl Projectiles {
                 age: 0,
                 stuck: None,
                 parked: false,
+                pierced: Vec::new(),
                 moved: false,
             },
         );
@@ -390,21 +401,30 @@ impl Projectiles {
         });
     }
 
-    pub(crate) fn release_at(&mut self, block: [i32; 3]) {
-        if self.stuck_by_block.is_empty() {
-            return;
-        }
-        let Some(ids) = self.stuck_by_block.remove(&block) else {
+    pub(crate) fn release_at(&mut self, block: [i32; 3], terrain: Terrain<'_>) {
+        let Some(ids) = self.stuck_by_block.get_mut(&block) else {
             return;
         };
-        for id in ids {
-            let primed = self.flying.get_mut(&id);
-            if let Some(primed) = primed.filter(|flying| flying.projectile.fuse.is_some()) {
-                primed.stuck = None;
-                primed.velocity = [0.0; 3];
-            } else if self.flying.remove(&id).is_some() {
-                self.gone.push(id);
+        ids.retain(|id| {
+            let Some(flying) = self.flying.get_mut(id) else {
+                return false;
+            };
+            let contact = Body {
+                low: flying.position,
+                high: flying.position,
             }
+            .grown(STUCK_CONTACT);
+            if terrain.solids(contact).iter().any(|(position, body)| {
+                *position == block && (0..3).all(|axis| contact.overlaps(body, axis))
+            }) {
+                return true;
+            }
+            flying.stuck = None;
+            flying.velocity = [0.0; 3];
+            false
+        });
+        if ids.is_empty() {
+            self.stuck_by_block.remove(&block);
         }
     }
 
@@ -437,22 +457,17 @@ impl Projectiles {
             let was_stuck = flying.stuck.map(|stuck| stuck.block);
             let hidden = flying.thrower.and_then(&hidden_from);
             let is_seen = |target: &Target| hidden.is_none_or(|ids| !ids.contains(&target.id));
-            let flight = flying.pass_tick(terrain, targets, &is_seen);
+            let flight = flying.pass_tick(terrain, targets, &is_seen, |flying, struck| {
+                impacts.push(flying.impact(*id, struck, None));
+            });
             let is_rocket = flying.projectile.firework.is_some();
             if is_rocket && !matches!(flight, Flight::Going) {
                 bursts.push((*id, flying.clone()));
             } else if let Flight::Struck(struck) = flight
                 && flying.projectile.fuse.is_none()
             {
-                impacts.push(Impact {
-                    id: *id,
-                    kind: flying.projectile.kind.clone(),
-                    thrower: flying.thrower,
-                    struck,
-                    position: to_wire(flying.position),
-                    velocity: to_wire(flying.velocity),
-                    item: flying.projectile.item.take(),
-                });
+                let item = flying.projectile.item.take();
+                impacts.push(flying.impact(*id, struck, item));
                 if flying.parked {
                     flying.velocity = [0.0; 3];
                 }
@@ -488,6 +503,18 @@ fn untrack_stuck(stuck_by_block: &mut BTreeMap<[i32; 3], Vec<u64>>, block: [i32;
 }
 
 impl Flying {
+    fn impact(&self, id: u64, struck: Struck, item: Option<ItemStack>) -> Impact {
+        Impact {
+            id,
+            kind: self.projectile.kind.clone(),
+            thrower: self.thrower,
+            struck,
+            position: to_wire(self.position),
+            velocity: to_wire(self.velocity),
+            item,
+        }
+    }
+
     pub(crate) fn burst(&self, id: u64) -> Vec<GamePacket> {
         let firework = self.projectile.firework.iter();
         let sounds = firework.flat_map(Firework::sounds);
@@ -628,6 +655,7 @@ impl Flying {
         terrain: Terrain<'_>,
         targets: &[Target],
         is_seen: &impl Fn(&Target) -> bool,
+        mut on_pierce: impl FnMut(&Self, Struck),
     ) -> Flight {
         if self.parked {
             return if terrain.world.block(block_at(self.position)).is_none() {
@@ -674,7 +702,22 @@ impl Flying {
         let mut part = 0.0;
         while part < parts {
             part += 1.0;
-            match self.advance(step, terrain, targets, is_seen) {
+            let end: [f64; 3] = std::array::from_fn(|axis| self.position[axis] + step[axis]);
+            let mut remaining = step;
+            let flight = loop {
+                let hit = self.advance(remaining, terrain, targets, is_seen);
+                if let Flight::Struck(Struck::Player(id)) = hit
+                    && !self.projectile.parks
+                    && self.pierced.len() < usize::from(self.projectile.piercing)
+                {
+                    self.pierced.push(id);
+                    on_pierce(self, Struck::Player(id));
+                    remaining = std::array::from_fn(|axis| end[axis] - self.position[axis]);
+                } else {
+                    break hit;
+                }
+            };
+            match flight {
                 Flight::Going if self.parked => return Flight::Going,
                 Flight::Going => {}
                 Flight::Struck(struck) if self.projectile.parks => {
@@ -717,7 +760,9 @@ impl Flying {
         let players = targets
             .iter()
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
-            .filter(|target| Some(target.id) != thrower && is_seen(target))
+            .filter(|target| {
+                Some(target.id) != thrower && !self.pierced.contains(&target.id) && is_seen(target)
+            })
             .filter_map(|target| {
                 let (part, _) = entry(target.body.grown(PLAYER_MARGIN), start, step)?;
                 Some((part, Struck::Player(target.id)))

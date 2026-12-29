@@ -74,6 +74,7 @@ struct ArrowShot {
     flame: bool,
     tipped: Option<u32>,
     is_crit: bool,
+    piercing_left: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -305,6 +306,17 @@ impl Module for Projectiles {
     }
 
     fn projectile_hit(&mut self, level: &mut Control<'_, Self>, impact: &Impact) {
+        if matches!(impact.struck, Struck::Player(_))
+            && let Some(Shot {
+                kind: ShotKind::Arrow(arrow),
+                ..
+            }) = self.shots.get_mut(&impact.id)
+            && arrow.piercing_left > 0
+        {
+            arrow.piercing_left -= 1;
+            strike_arrow(level, impact, *arrow);
+            return;
+        }
         let Some(shot) = self.shots.remove(&impact.id) else {
             return;
         };
@@ -694,6 +706,7 @@ impl Projectiles {
         player.damage_held(1);
         player.play_sound(&Sound::new("random.bow"));
         let kind = ShotKind::Arrow(ArrowShot {
+            piercing_left: 0,
             power,
             punch,
             flame,
@@ -754,7 +767,7 @@ impl Projectiles {
         let Some(token) = self.token(level, id) else {
             return;
         };
-        let (held, metadata, multishot, slot, eyes, pitch, yaw) = {
+        let (held, metadata, multishot, piercing, slot, eyes, pitch, yaw) = {
             let shared: &Level = level;
             let Some(session) = shared.player(id) else {
                 return;
@@ -775,14 +788,17 @@ impl Projectiles {
                 return;
             }
             let multishot = held.enchantment_level(Enchantment::Multishot) > 0;
+            let piercing = held.enchantment_level(Enchantment::Piercing).min(4);
             let slot = usize::from(session.inventory().held_slot());
             let [x, y, z] = session.position();
             let eyes = [x, y + session.pose().height() * EYE_HEIGHT_RATIO, z];
             let [pitch, yaw, _] = session.rotation();
-            (held, metadata, multishot, slot, eyes, pitch, yaw)
+            (held, metadata, multishot, piercing, slot, eyes, pitch, yaw)
         };
         let build_arrow = || {
-            let arrow = Projectile::arrow().stays(PROJECTILE_LIFE_TICKS);
+            let arrow = Projectile::arrow()
+                .stays(PROJECTILE_LIFE_TICKS)
+                .with_piercing(piercing);
             if metadata > 0 {
                 arrow.with_variant(metadata.cast_signed())
             } else {
@@ -799,6 +815,7 @@ impl Projectiles {
         player.damage_held(if multishot { 3 } else { 1 });
         player.play_sound(&Sound::new("crossbow.shoot"));
         let kind = ShotKind::Arrow(ArrowShot {
+            piercing_left: piercing,
             power: 0,
             punch: 0,
             flame: false,

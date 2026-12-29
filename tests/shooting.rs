@@ -295,7 +295,7 @@ fn a_shot_is_born_at_the_eyes_and_moves_at_once() {
 }
 
 #[test]
-fn stuck_arrows_stay_bounded_and_leave_when_their_block_changes() {
+fn stuck_arrows_stay_bounded_and_fall_when_their_support_is_removed() {
     let mut server = match TestServer::new(GameMode::Survival) {
         Ok(server) => server,
         Err(err) => unreachable!("{err}"),
@@ -334,13 +334,22 @@ fn stuck_arrows_stay_bounded_and_leave_when_their_block_changes() {
     server.ticks(5);
     assert_eq!(removed_projectiles(&server.packets(ana)), 0);
     let under = [x.floor() as i32, GROUND, z.floor() as i32];
+    let [bx, by, bz] = under;
+    server.console(&format!("fill {bx} {by} {bz} {bx} {by} {bz} dirt"));
+    server.ticks(3);
+    assert_eq!(removed_projectiles(&server.packets(ana)), 0);
     server.console(&format!(
         "fill {} {} {} {} {} {} air",
         under[0], under[1], under[2], under[0], under[1], under[2]
     ));
     assert_eq!(server.block_at(under), Some("minecraft:air"));
     server.ticks(3);
-    assert_eq!(removed_projectiles(&server.packets(ana)), 1);
+    let packets = server.packets(ana);
+    assert_eq!(removed_projectiles(&packets), 0);
+    assert!(packets.iter().any(|packet| {
+        matches!(packet, GamePacket::MoveActorAbsolute(moved)
+            if moved.runtime_id == FIRST_PROJECTILE_ID && moved.position[1] < y)
+    }));
 }
 
 #[test]
@@ -430,6 +439,26 @@ fn arrows_that_arrive_together_hurt_once() {
     });
     assert!(losses[0] > 0.0);
     assert_eq!(losses[0], losses[1]);
+}
+
+#[test]
+fn piercing_one_hits_two_players_once_each() {
+    let (mut server, ana, leo) = crossbow_duel(&[Enchantment::Piercing]);
+    let eva = server.join("Eva");
+    let max = server.join("Max");
+    let [x, y, z] = SPAWN;
+    server.walk_to(eva, [x, y, z + 3.0]);
+    server.walk_to(max, [x, y, z + 5.0]);
+    server.ticks(5);
+    let before = [leo, eva, max].map(|id| health(&server, id));
+    server.click_air(ana);
+    server.ticks(5);
+    let losses = [leo, eva, max].map(|id| health(&server, id));
+    let losses = std::array::from_fn::<_, 3, _>(|index| before[index] - losses[index]);
+    assert!(losses[0] > 0.0);
+    assert!(losses[1] > 0.0);
+    assert_eq!(losses[2], 0.0);
+    assert!(losses[0] < 10.0 && losses[1] < 10.0);
 }
 
 #[test]
