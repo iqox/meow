@@ -85,6 +85,14 @@ pub enum AccountKey {
 
 impl AccountKey {
     #[must_use]
+    pub fn label(&self) -> String {
+        match self {
+            Self::Xuid(xuid) => format!("xuid:{xuid}"),
+            Self::Uuid(uuid) => format!("uuid:{}", xo_protocol::uuid_text(*uuid)),
+        }
+    }
+
+    #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         match self {
             Self::Xuid(xuid) => [b"xuid:", xuid.as_bytes()].concat(),

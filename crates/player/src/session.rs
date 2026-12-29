@@ -339,6 +339,7 @@ impl OpenWindow {
 #[derive(Debug)]
 pub struct PlaySession {
     runtime_id: u64,
+    locale: Option<Arc<str>>,
     game_mode: GameMode,
     default_mode: GameMode,
     is_operator: bool,
@@ -428,6 +429,7 @@ impl PlaySession {
             default_mode: settings.game_mode,
             is_operator: false,
             position: settings.position,
+            locale: None,
             rotation: [0.0; 3],
             resync: None,
             ignored_inputs: 0,
@@ -605,6 +607,19 @@ impl PlaySession {
         self.fall.distance()
     }
 
+    #[must_use]
+    pub fn locale(&self) -> Option<&Arc<str>> {
+        self.locale.as_ref()
+    }
+
+    pub(crate) fn set_locale(&mut self, locale: Option<Arc<str>>) {
+        self.locale = locale;
+    }
+
+    pub(crate) fn reset_fall_distance(&mut self) {
+        self.fall = Fall::from(self.position[1]);
+    }
+
     pub(crate) fn lift(&mut self) {
         self.fall = Fall::lifted_from(self.position[1]);
     }
@@ -638,6 +653,21 @@ impl PlaySession {
         }
     }
 
+    pub(crate) fn set_absorption(&mut self, amount: f32, out: &mut Vec<GamePacket>) {
+        if !self.is_alive()
+            || !(0.0..=crate::health::HIGHEST_ABSORPTION).contains(&amount)
+            || self.absorption() == amount
+        {
+            return;
+        }
+        self.health.absorb_up_to(amount);
+        if amount == 0.0 && self.has_effect(Effect::Absorption) {
+            self.end_spent_absorption(out);
+        } else {
+            out.push(self.health_attribute());
+        }
+    }
+
     pub(crate) fn restore_health(&mut self, record: &PlayerRecord, out: &mut Vec<GamePacket>) {
         self.health = Health::new(record.health, record.max_health);
         self.clear_effects(out);
@@ -654,6 +684,10 @@ impl PlaySession {
         effects
             .find(|active| active.effect == effect)
             .map_or(0, |active| active.level)
+    }
+
+    pub fn effects(&self) -> impl Iterator<Item = ActiveEffect> + '_ {
+        self.active.iter()
     }
 
     #[must_use]
@@ -1522,6 +1556,14 @@ impl PlaySession {
         self.pose.gliding = false;
         self.glide_ticks = 0;
         self.inventory.clear()
+    }
+
+    pub(crate) fn set_flying(&mut self, is_flying: bool, out: &mut Vec<GamePacket>) {
+        let flying = self.game_mode == GameMode::Spectator || (is_flying && self.may_fly());
+        if self.is_alive() && self.flying != flying {
+            self.flying = flying;
+            out.push(GamePacket::UpdateAbilities(self.abilities()));
+        }
     }
 
     pub(crate) fn allow_flight(&mut self, is_allowed: bool, out: &mut Vec<GamePacket>) {

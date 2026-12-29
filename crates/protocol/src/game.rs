@@ -67,6 +67,7 @@ use crate::player::{
     write_mob_armour_equipment, write_move_actor_absolute, write_player_list,
 };
 use crate::recipe::{CraftingData, write_crafting_data};
+use crate::skin::{Skin, write_skin};
 use crate::text::{Text, read_text, write_text};
 
 const SPAWN_OF_WORLD: i32 = 1;
@@ -92,6 +93,7 @@ pub const ID_ANIMATE: u16 = 44;
 pub const ID_BLOCK_ACTOR_DATA: u16 = 56;
 pub const ID_SET_PLAYER_GAME_TYPE: u16 = 62;
 pub const ID_PLAYER_LIST: u16 = 63;
+const ID_PLAYER_SKIN: u16 = 93;
 pub const ID_CLIENTBOUND_MAP_ITEM_DATA: u16 = 67;
 pub const ID_MAP_INFO_REQUEST: u16 = 68;
 pub const ID_AVAILABLE_COMMANDS: u16 = 76;
@@ -352,6 +354,7 @@ pub enum GamePacket {
     UpdateAbilities(UpdateAbilities),
     UpdateAttributes(UpdateAttributes),
     PlayerList(PlayerList),
+    PlayerSkin([u8; 16], Arc<Skin>),
     AddPlayer(Box<AddPlayer>),
     MoveActorAbsolute(MoveActorAbsolute),
     RemoveActor(RemoveActor),
@@ -448,6 +451,7 @@ impl GamePacket {
             Self::UpdateAbilities(_) => ID_UPDATE_ABILITIES,
             Self::UpdateAttributes(_) => ID_UPDATE_ATTRIBUTES,
             Self::PlayerList(_) => ID_PLAYER_LIST,
+            Self::PlayerSkin(..) => ID_PLAYER_SKIN,
             Self::AddPlayer(_) => ID_ADD_PLAYER,
             Self::MoveActorAbsolute(_) => ID_MOVE_ACTOR_ABSOLUTE,
             Self::RemoveActor(_) => ID_REMOVE_ACTOR,
@@ -540,6 +544,12 @@ impl GamePacket {
             Self::UpdateAbilities(update) => write_ability_data(&mut writer, update)?,
             Self::UpdateAttributes(update) => write_update_attributes(&mut writer, update)?,
             Self::PlayerList(list) => write_player_list(&mut writer, list)?,
+            Self::PlayerSkin(uuid, skin) => {
+                writer.write_uuid(*uuid);
+                write_skin(&mut writer, skin)?;
+                writer.write_str("")?;
+                writer.write_str("")?;
+            }
             Self::AddPlayer(player) => write_add_player(&mut writer, player)?,
             Self::MoveActorAbsolute(movement) => write_move_actor_absolute(&mut writer, movement),
             Self::RemoveActor(remove) => writer.write_var_i64(remove.unique_id),

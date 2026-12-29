@@ -8,8 +8,8 @@ use xo_contract::{
     DataAnswer, Event, Happening, ItemData, Mode, Order, Question, Reply as Told, Value, Verdict,
 };
 use xo_player::{
-    Caller, Control, DataError, Level, MAX_FILLED_BLOCKS, PlayerId, PlayerView, Reply, Terrain,
-    Zone,
+    AccountKey, Caller, Control, DataError, Effect, Level, MAX_FILLED_BLOCKS, PlaySession,
+    PlayerId, PlayerProfile, PlayerView, Reply, Terrain, Zone,
 };
 
 use crate::act;
@@ -72,6 +72,11 @@ struct Seen {
     held: Option<ItemData>,
     is_bot: bool,
     is_operator: bool,
+    is_sneaking: bool,
+    is_flying: bool,
+    account: Option<AccountKey>,
+    locale: Option<Arc<str>>,
+    effects: u32,
 }
 
 impl Seen {
@@ -80,17 +85,34 @@ impl Seen {
             let name = item_names.get(&stack.network_id).map(String::as_str);
             item_data(stack, name)
         });
-        let [pitch, yaw, _] = player.session.rotation();
+        Self::of_session(player.id, player.profile, player.session, held)
+    }
+
+    fn of_session(
+        id: PlayerId,
+        profile: &PlayerProfile,
+        session: &PlaySession,
+        held: Option<ItemData>,
+    ) -> Self {
+        let [pitch, yaw, _] = session.rotation();
+        let is_bot = Level::is_puppet(id);
         Self {
-            name: player.profile.name.clone(),
-            position: player.session.position(),
-            look_direction: player.session.aim().1,
+            name: profile.name.clone(),
+            position: session.position(),
+            look_direction: session.aim().1,
             rotation: [pitch, yaw],
-            health: player.session.health(),
-            game_mode: contract_mode(player.session.game_mode()),
+            health: session.health(),
+            game_mode: contract_mode(session.game_mode()),
             held,
-            is_bot: Level::is_puppet(player.id),
-            is_operator: player.is_operator,
+            is_bot,
+            is_operator: session.is_operator(),
+            is_sneaking: session.pose().sneaking,
+            is_flying: session.is_flying(),
+            account: (!is_bot).then(|| profile.account()),
+            locale: session.locale().cloned(),
+            effects: session
+                .effects()
+                .fold(0, |bits, active| bits | (1 << active.effect as u32)),
         }
     }
 }
@@ -150,6 +172,19 @@ impl Server for Judging<'_> {
         let told = match question {
             Question::Players => Some(Told::Players(self.crowd.keys().copied().collect())),
             Question::Name(id) => seen(id).map(|seen| Told::Text(seen.name.clone())),
+            Question::IsSneaking(id) => seen(id).map(|seen| Told::Bool(seen.is_sneaking)),
+            Question::IsFlying(id) => seen(id).map(|seen| Told::Bool(seen.is_flying)),
+            Question::AccountId(id) => seen(id)
+                .and_then(|seen| seen.account.as_ref())
+                .map(|account| Told::Text(account.label())),
+            Question::Locale(id) => seen(id)
+                .and_then(|seen| seen.locale.as_deref())
+                .map(|locale| Told::Text(locale.to_owned())),
+            Question::HasEffect(id, name) => seen(id).and_then(|seen| {
+                let name = name.strip_prefix(crate::check::NAMESPACE).unwrap_or(&name);
+                Effect::named(name)
+                    .map(|effect| Told::Bool(seen.effects & (1 << effect as u32) != 0))
+            }),
             Question::Position(id) => seen(id).map(|seen| Told::Position(seen.position)),
             Question::Health(id) => seen(id).map(|seen| Told::Number(seen.health)),
             Question::Block(position) => self
@@ -625,24 +660,13 @@ impl RunningPlugin {
         }
         for id in level.players() {
             let shared: &Level = level;
-            if let (Some(name), Some(player)) = (shared.name_of(id), shared.player(id)) {
+            if let (Some(profile), Some(player)) = (shared.profile(id), shared.player(id)) {
                 let held = player
                     .inventory()
                     .held()
                     .and_then(|stack| item_data(stack, shared.item_name(stack)));
-                let [pitch, yaw, _] = player.rotation();
-                let seen = Seen {
-                    name: name.to_owned(),
-                    position: player.position(),
-                    look_direction: player.aim().1,
-                    rotation: [pitch, yaw],
-                    health: player.health(),
-                    game_mode: contract_mode(player.game_mode()),
-                    held,
-                    is_bot: Level::is_puppet(id),
-                    is_operator: player.is_operator(),
-                };
-                self.crowd.insert(id, seen);
+                self.crowd
+                    .insert(id, Seen::of_session(id, profile, player, held));
             }
         }
     }

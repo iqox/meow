@@ -58,6 +58,29 @@ fn parse(value: &Value) -> Result<Skin, ProtocolError> {
 }
 
 #[test]
+fn reads_a_short_client_locale_without_requiring_it_for_the_skin() {
+    let mut data = client_data();
+    assert_eq!(
+        xo_protocol::client_locale(data.to_string().as_bytes()),
+        None
+    );
+    for (value, expected) in [
+        (json!("es_MX"), Some("es_MX".to_owned())),
+        (json!("zh-Hans-CN"), Some("zh-Hans-CN".to_owned())),
+        (json!("en__US"), None),
+        (json!(123), None),
+        (json!("x".repeat(36)), None),
+    ] {
+        data["LanguageCode"] = value;
+        assert_eq!(
+            xo_protocol::client_locale(data.to_string().as_bytes()),
+            expected
+        );
+        assert!(parse(&data).is_ok());
+    }
+}
+
+#[test]
 fn reads_the_skin_from_client_data() {
     let Ok(skin) = parse(&client_data()) else {
         unreachable!("the skin must parse");

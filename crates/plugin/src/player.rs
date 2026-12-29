@@ -148,6 +148,22 @@ impl Player {
     }
 
     #[must_use]
+    pub fn account_id(self) -> Option<String> {
+        match ask(Question::AccountId(self.0)) {
+            Reply::Text(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn locale(self) -> Option<String> {
+        match ask(Question::Locale(self.0)) {
+            Reply::Text(locale) => Some(locale),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn is_here(self) -> bool {
         self.position().is_some()
     }
@@ -179,6 +195,18 @@ impl Player {
         } else {
             Order::AddEffectWithoutParticles(self.0, name, level, ticks)
         });
+    }
+
+    #[must_use]
+    pub fn has_effect(self, effect: Effect) -> bool {
+        matches!(
+            ask(Question::HasEffect(self.0, effect.name().to_owned())),
+            Reply::Bool(true)
+        )
+    }
+
+    pub fn set_absorption(self, amount: impl Into<f64>) {
+        order(Order::SetAbsorption(self.0, amount.into() as f32));
     }
 
     pub fn clear_effects(self) {
@@ -335,6 +363,24 @@ impl Player {
         order(Order::Unfreeze(self.0));
     }
 
+    #[must_use]
+    pub fn is_sneaking(self) -> bool {
+        matches!(ask(Question::IsSneaking(self.0)), Reply::Bool(true))
+    }
+
+    #[must_use]
+    pub fn is_flying(self) -> bool {
+        matches!(ask(Question::IsFlying(self.0)), Reply::Bool(true))
+    }
+
+    pub fn set_flying(self, is_flying: bool) {
+        order(Order::SetFlying(self.0, is_flying));
+    }
+
+    pub fn reset_fall_distance(self) {
+        order(Order::ResetFallDistance(self.0));
+    }
+
     pub fn allow_flight(self, is_allowed: bool) {
         order(Order::AllowFlight(self.0, is_allowed));
     }
@@ -370,6 +416,16 @@ impl Player {
 
     pub fn set_name_tag(self, text: impl Into<String>) {
         order(Order::SetNameTag(self.0, text.into()));
+    }
+
+    pub fn set_always_show_name_tag(self, always_show: bool) {
+        order(Order::SetAlwaysShowNameTag(self.0, always_show));
+    }
+
+    pub fn set_skin(self, pixels: &[u8], slim_arms: bool) {
+        if pixels.len() == 64 * 64 * 4 {
+            order(Order::SetSkin(self.0, pixels.to_vec(), slim_arms));
+        }
     }
 
     pub fn clear_name_tag(self) {

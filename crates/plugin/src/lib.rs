@@ -53,9 +53,9 @@ pub use show::{GameMode, Title};
 pub use timer::{Timer, after, every, minutes, seconds};
 pub use world::{
     Answer, Block, Position, allow, allow_if, block_at, broadcast, clear_dropped_items, deny,
-    drop_item, explode, fill, hide_health_below_names, hide_scores_in_list, is_loaded,
-    is_main_world, keep_loaded, set_block, set_chest_item, set_combat, show_health_below_names,
-    show_scores_in_list, world_name, write_sign,
+    drop_item, drop_item_with_motion, explode, fill, hide_health_below_names, hide_scores_in_list,
+    is_loaded, is_main_world, keep_loaded, set_block, set_chest_item, set_combat,
+    show_health_below_names, show_scores_in_list, world_name, write_sign,
 };
 pub use worlds::{close_copy, is_copy, open_copy, tell_world};
 pub use xo_plugin_macros::{Choice, command, event};

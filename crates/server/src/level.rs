@@ -77,6 +77,7 @@ pub(crate) enum LevelCommand {
     Join {
         id: PlayerId,
         profile: Box<PlayerProfile>,
+        locale: Option<String>,
         events: Events,
         route: watch::Sender<Route>,
     },
@@ -483,6 +484,7 @@ impl LevelTask {
             Some(LevelCommand::Join {
                 id,
                 profile,
+                locale,
                 events,
                 route,
             }) => {
@@ -496,7 +498,7 @@ impl LevelTask {
                 }
                 main.routes.insert(id, route);
                 self.players.insert(id, events);
-                level.join(id, *profile, out);
+                level.join_with_locale(id, *profile, locale, out);
             }
             Some(LevelCommand::Packet { id, packet }) => level.handle(id, packet, out),
             Some(LevelCommand::Latency { id, latency }) => level.set_ping(id, latency),

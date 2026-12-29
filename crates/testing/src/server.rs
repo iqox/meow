@@ -338,11 +338,29 @@ impl TestServer {
         id
     }
 
+    pub fn join_as_with_locale(
+        &mut self,
+        profile: PlayerProfile,
+        locale: Option<String>,
+    ) -> PlayerId {
+        let id = self.begin_join_with_locale(profile, locale);
+        self.connect(id);
+        id
+    }
+
     pub fn begin_join(&mut self, profile: PlayerProfile) -> PlayerId {
+        self.begin_join_with_locale(profile, None)
+    }
+
+    fn begin_join_with_locale(
+        &mut self,
+        profile: PlayerProfile,
+        locale: Option<String>,
+    ) -> PlayerId {
         self.last_id += 1;
         let id = self.last_id;
         self.here.insert(id);
-        self.change(|level, out| level.join(id, profile, out));
+        self.change(|level, out| level.join_with_locale(id, profile, locale, out));
         id
     }
 

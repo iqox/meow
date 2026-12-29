@@ -311,6 +311,15 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
 
 ## Game mode, state and items
 
+- `player.account_id()` returns a key you can use for a scoreboard or match
+  history. It starts with `xuid:` for an Xbox account and `uuid:` for a login
+  without an Xbox ID. It returns `None` for bots. Treat an offline ID as
+  client-supplied. For ordinary per-player saves, [saved data](#saved-data)
+  already picks the account for you.
+- `player.locale()` returns the language code sent by the client, such as
+  `es_MX`. Pick a default language when it returns `None` or your plugin
+  has no matching translation.
+
 - `player.set_game_mode(GameMode::Adventure)` changes the mode, and
   `player.game_mode()` returns `Option<GameMode>`.
 - `player.keep_state()` saves a player's items, position, health and mode before
@@ -332,10 +341,14 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
 - `player.add_effect(Effect::Regeneration, 2, seconds(5), true)` adds an `Effect`;
   write `false` at the end to hide its particles,
   `player.remove_effect(Effect::Regeneration)` removes one effect,
+  `player.has_effect(Effect::Regeneration)` checks whether it is still running,
   `player.clear_effects()` removes all effects, `player.set_food(19)` sets
   food up to 20, and `player.pause_hunger(true)` pauses hunger for that player.
 - `player.hurt(4.0)` deals normal damage, `player.kill()` kills the player,
   `player.set_max_health(40.0)` changes maximum health,
+  `player.set_absorption(4.0)` gives two yellow hearts (one point is half a
+  heart). Damage uses these points first. Pass `0.0` to clear the shield.
+  Amounts from 0 to 1,020 are accepted.
   `player.set_experience(5, 0.5)` sets the experience level and bar, and
   `player.ignite(seconds(5))`, `player.set_burning(true)`, and
   `player.extinguish()` control fire.
@@ -344,6 +357,12 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
   hold or release the player, `player.allow_flight(true)` allows flying, and
   `player.set_walk_speed(0.2)` / `player.set_fly_speed(0.1)` change movement
   speeds.
+- `player.is_sneaking()` reads whether the player is crouching, and
+  `player.reset_fall_distance()` clears the fall so far. Any distance they
+  fall after the reset still counts. To launch them, use `lift`.
+- `player.is_flying()` reads active flight. Call `player.allow_flight(true)`
+  before using `player.set_flying(true)` in survival. `set_flying(false)`
+  ends active flight. Spectators keep flying.
 - `player.set_respawn(position)` sets the respawn point,
   `player.protect(ticks)` protects the player from damage for that many ticks,
   `player.send_to_world("lobby")` moves the player to another open world,
@@ -353,7 +372,13 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
   `player.set_text_below_name("10 wins")` sets text under the name tag,
   `player.set_list_name("text")` / `player.clear_list_name()`, and
   `player.hide_from(other)` / `player.show_to(other)` change how the player is
-  seen.
+  seen. `player.set_always_show_name_tag(false)` makes the tag show when
+  someone looks at the player. Pass `true` to restore the usual always-shown
+  setting. Use `set_name_tag("")` to blank the name text and
+  `clear_name_tag()` to restore the player's name.
+- `player.set_skin(&pixels, false)` changes a connected player's uniform.
+  Supply exactly 16,384 bytes of raw 64 by 64 RGBA pixels. Pass `true` for
+  slim arms. The skin lasts until it is replaced or the player disconnects.
 - `player.point_compass(position)` points the compass toward a flag or base,
   and `player.lock_input(&[InputLock::Jumping])` / `player.unlock_input()` lock
   or unlock movement keys during a cutscene or countdown.
@@ -395,6 +420,9 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
 - `drop_item(position, Item::new("gold_ingot").count(3))` drops items at a
   prize spawner, and `clear_dropped_items(from, to)` sweeps dropped items inside
   an arena box (same bounds and volume limits as `fill`).
+  Use `drop_item_with_motion(position, "gold_ingot", [0.0, 0.2, 0.0], 20)`
+  to toss a prize upward and let players pick it up after one second. The
+  delay is in ticks (0 to 32,766) and nearby matching stacks may merge.
 - `Firework::new().flying_for(30).burst(Burst::new(BurstShape::Star, &[Dye::Red]).with_trail()).launch(position)`
   launches a celebratory firework (up to 16 per tick, 7 bursts per rocket, and 8
   colours per burst).

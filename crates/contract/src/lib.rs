@@ -872,6 +872,12 @@ pub enum Order {
     AddEffectWithoutParticles(PlayerNumber, String, u8, u32),
     StartConfig(String, String),
     ChangeConfig(ConfigPlace, Vec<ConfigNode>),
+    DropItemWithMotion([f32; 3], ItemData, [f32; 3], u32),
+    ResetFallDistance(PlayerNumber),
+    SetFlying(PlayerNumber, bool),
+    SetAbsorption(PlayerNumber, f32),
+    SetAlwaysShowNameTag(PlayerNumber, bool),
+    SetSkin(PlayerNumber, Vec<u8>, bool),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -910,6 +916,11 @@ pub enum Question {
     ReadConfig(ConfigPlace),
     HasConfig(ConfigPlace),
     ConfigNames(ConfigPlace),
+    IsSneaking(PlayerNumber),
+    IsFlying(PlayerNumber),
+    AccountId(PlayerNumber),
+    Locale(PlayerNumber),
+    HasEffect(PlayerNumber, String),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

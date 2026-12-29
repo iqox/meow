@@ -271,12 +271,14 @@ struct NameTag {
     name: Option<String>,
     listed: Option<String>,
     below: String,
+    is_aim_only: bool,
     has_changed: bool,
 }
 
 #[derive(Debug)]
 struct Member {
     profile: PlayerProfile,
+    locale: Option<Arc<str>>,
     record: Option<PlayerRecord>,
     state: MemberState,
     visible: BTreeSet<PlayerId>,
@@ -983,6 +985,7 @@ impl Level {
         &mut self,
         id: PlayerId,
         profile: PlayerProfile,
+        locale: Option<String>,
         out: &mut Vec<(PlayerId, LevelEvent)>,
     ) {
         if self.members.contains_key(&id) {
@@ -1017,7 +1020,8 @@ impl Level {
             out.push((id, LevelEvent::Kick(reason)));
             return;
         }
-        let member = self.member(profile, None);
+        let mut member = self.member(profile, None);
+        member.locale = locale.map(Arc::from);
         self.members.insert(id, member);
         self.seat(id, out);
     }
@@ -1026,6 +1030,7 @@ impl Level {
         Member {
             record,
             profile,
+            locale: None,
             state: MemberState::Loading,
             visible: BTreeSet::new(),
             hidden: BTreeSet::new(),
@@ -2266,6 +2271,7 @@ impl Level {
                     out.push((id, LevelEvent::Spawned));
                     let is_operator = self.is_operator(member);
                     session.set_operator(is_operator);
+                    session.set_locale(member.locale.clone());
                     session.ask_radius(sequence.later_radius());
                     session.start(&mut packets);
                     let commands = self.command_list(is_operator);
@@ -2740,8 +2746,11 @@ fn player_metadata(member: &Member, look: Look) -> ActorMetadata {
     ] {
         metadata.set_flag(flag);
     }
+    let always_show = !look.is_invisible && !member.name_tag.is_aim_only;
     if !look.is_invisible {
         metadata.set_flag(ACTOR_FLAG_SHOW_NAME);
+    }
+    if always_show {
         metadata.set_flag(ACTOR_FLAG_ALWAYS_SHOW_NAME);
     }
     for flag in actor_flags(look.pose, look.is_invisible) {
@@ -2751,7 +2760,7 @@ fn player_metadata(member: &Member, look: Look) -> ActorMetadata {
         (METADATA_NAME, MetadataValue::String(name.to_owned())),
         (
             METADATA_ALWAYS_SHOW_NAME,
-            MetadataValue::Byte(u8::from(!look.is_invisible)),
+            MetadataValue::Byte(u8::from(always_show)),
         ),
         (
             METADATA_VISIBLE_EFFECTS,

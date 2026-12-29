@@ -8,7 +8,17 @@ type Events = Vec<(PlayerId, LevelEvent)>;
 
 impl Level {
     pub fn join(&mut self, id: PlayerId, profile: PlayerProfile, out: &mut Events) {
-        self.settle(out, |level, out| level.admit(id, profile, out));
+        self.join_with_locale(id, profile, None, out);
+    }
+
+    pub fn join_with_locale(
+        &mut self,
+        id: PlayerId,
+        profile: PlayerProfile,
+        locale: Option<String>,
+        out: &mut Events,
+    ) {
+        self.settle(out, |level, out| level.admit(id, profile, locale, out));
     }
 
     pub fn load_player(&mut self, id: PlayerId, loaded: LoadedPlayer, out: &mut Events) {

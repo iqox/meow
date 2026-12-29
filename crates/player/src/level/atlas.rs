@@ -50,6 +50,7 @@ pub enum Stage {
 pub struct Traveller {
     pub id: PlayerId,
     pub profile: PlayerProfile,
+    pub locale: Option<std::sync::Arc<str>>,
     pub record: PlayerRecord,
     pub latency: Option<std::time::Duration>,
     pub stage: Stage,

@@ -209,6 +209,7 @@ pub use recipe::{CraftingData, CraftingRecipe, RecipeIngredient, RecipeShape};
 pub use skin::{
     MAX_ANIMATION_TYPE, MAX_EXPRESSION_TYPE, MAX_PERSONA_PIECES, MAX_PIECE_TINTS,
     MAX_SKIN_ANIMATIONS, MAX_SKIN_SIDE, PersonaPiece, PieceTint, Skin, SkinAnimation, SkinImage,
+    client_locale,
 };
 pub use spawn::{
     DEFAULT_MAX_CHUNK_RADIUS, MAX_CHUNK_RADIUS, PLAYER_EYE_HEIGHT, SPAWN_CHUNK_RADIUS, SpawnAction,

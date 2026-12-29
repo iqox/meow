@@ -127,6 +127,34 @@ pub(crate) fn obey(
                 player.unfreeze();
             }
         }
+        Order::ResetFallDistance(id) => {
+            if let Some(mut player) = level.player(id) {
+                player.reset_fall_distance();
+            }
+        }
+        Order::SetFlying(id, is_flying) => {
+            if let Some(mut player) = level.player(id) {
+                player.set_flying(is_flying);
+            }
+        }
+        Order::SetAbsorption(id, amount) => {
+            if let Some(mut player) = level.player(id) {
+                player.set_absorption(amount);
+            }
+        }
+        Order::SetAlwaysShowNameTag(id, always_show) => {
+            if let Some(mut player) = level.player(id) {
+                player.set_always_show_name_tag(always_show);
+            }
+        }
+        Order::SetSkin(id, pixels, slim) => {
+            if !xo_player::Level::is_puppet(id)
+                && let Some(mut player) = level.player(id)
+                && let Ok(skin) = xo_player::Skin::from_pixels(64, 64, pixels, slim)
+            {
+                player.set_skin(std::sync::Arc::new(skin));
+            }
+        }
         Order::AllowFlight(id, is_allowed) => {
             if let Some(mut player) = level.player(id) {
                 player.allow_flight(is_allowed);

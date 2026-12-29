@@ -307,3 +307,18 @@ pub fn drop_item(position: impl Into<Position>, item: impl Into<Item>) {
     let Position { x, y, z } = position.into();
     order(Order::DropItem([x, y, z], item.into().0));
 }
+
+pub fn drop_item_with_motion(
+    position: impl Into<Position>,
+    item: impl Into<Item>,
+    velocity: [f32; 3],
+    pickup_delay: u32,
+) {
+    let Position { x, y, z } = position.into();
+    order(Order::DropItemWithMotion(
+        [x, y, z],
+        item.into().0,
+        velocity,
+        pickup_delay,
+    ));
+}

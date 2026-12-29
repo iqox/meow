@@ -117,8 +117,13 @@ pub(crate) fn drop_item(
     plugin: &str,
     position: [f32; 3],
     item: ItemData,
+    velocity: [f32; 3],
+    pickup_delay: u32,
 ) {
-    if !is_valid_world_pos(position) {
+    if !is_valid_world_pos(position)
+        || !velocity.iter().all(|axis| axis.is_finite())
+        || pickup_delay >= i16::MAX as u32
+    {
         return;
     }
     if let Some(stack) = build_item(
@@ -129,6 +134,6 @@ pub(crate) fn drop_item(
         &item,
         i32::from(MAX_STACK_COUNT),
     ) {
-        level.drop_item_at(position, [0.0; 3], stack);
+        level.drop_item_with_motion(position, velocity, stack, pickup_delay);
     }
 }

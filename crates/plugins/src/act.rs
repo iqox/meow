@@ -335,7 +335,18 @@ pub(crate) fn obey(
         Order::EraseMap(name) => maps::erase(level, ledger, plugin, name),
         Order::ShowLightning(position) => scene::show_lightning(level, ledger, plugin, position),
         Order::ClearDroppedItems(from, to) => world::clear_dropped_items(level, from, to),
-        Order::DropItem(position, item) => world::drop_item(level, ledger, plugin, position, item),
+        Order::DropItem(position, item) => world::drop_item(
+            level,
+            ledger,
+            plugin,
+            position,
+            item,
+            [0.0; 3],
+            xo_player::SCATTERED_PICKUP_DELAY as u32,
+        ),
+        Order::DropItemWithMotion(position, item, velocity, delay) => {
+            world::drop_item(level, ledger, plugin, position, item, velocity, delay);
+        }
         Order::ShowDust(colour, position) => {
             scene::show_dust(level, ledger, plugin, colour, position);
         }
@@ -361,6 +372,24 @@ pub(crate) fn answer(
     let told = match question {
         Question::Players => Some(Reply::Players(level.players())),
         Question::Name(id) => shared.name_of(id).map(|name| Reply::Text(name.to_owned())),
+        Question::IsSneaking(id) => shared
+            .player(id)
+            .map(|player| Reply::Bool(player.pose().sneaking)),
+        Question::IsFlying(id) => shared
+            .player(id)
+            .map(|player| Reply::Bool(player.is_flying())),
+        Question::AccountId(id) => shared
+            .profile(id)
+            .filter(|_| !Level::is_puppet(id))
+            .map(|profile| Reply::Text(profile.account().label())),
+        Question::Locale(id) => shared
+            .player(id)
+            .and_then(|player| player.locale())
+            .map(|locale| Reply::Text(locale.to_string())),
+        Question::HasEffect(id, name) => shared.player(id).and_then(|player| {
+            crate::combat::known_effect(ledger, plugin, &name)
+                .map(|effect| Reply::Bool(player.effect(effect).is_some()))
+        }),
         Question::Position(id) => shared.position(id).map(Reply::Position),
         Question::Health(id) => shared
             .player(id)

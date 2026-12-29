@@ -122,6 +122,301 @@ fn server(mode: GameMode, plugins: impl IntoIterator<Item = Plugin>) -> TestServ
     }
 }
 
+fn arena_controls() -> Plugin {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    let code = CODE.get_or_init(|| {
+        let source = r#"
+use xo::*;
+
+#[command("Reads the player's state")]
+fn arena_state(player: Player) -> String {
+    format!("{}:{}:{}:{}:{}", player.is_sneaking(), player.is_flying(),
+        player.has_effect(Effect::Speed), player.account_id().unwrap_or_default(),
+        player.locale().unwrap_or_default())
+}
+
+#[event]
+fn chat(player: Player) -> Answer {
+    if player.is_sneaking() && player.is_flying() && player.has_effect(Effect::Speed)
+        && player.account_id().is_some() && player.locale().as_deref() == Some("es_MX") {
+        deny("Ready to race")
+    } else {
+        allow()
+    }
+}
+
+#[command("Starts or stops flying")]
+fn arena_fly(player: Player, flying: bool, allowed: bool) {
+    if allowed {
+        player.allow_flight(true);
+    }
+    player.set_flying(flying);
+}
+
+#[command("Moves into the arena")]
+fn arena_move(player: Player, world: String) {
+    player.send_to_world(world);
+}
+
+#[command("Clears the previous fall")]
+fn arena_land(player: Player) {
+    player.reset_fall_distance();
+}
+
+#[command("Adds a speed boost")]
+fn arena_speed(player: Player) {
+    player.add_effect(Effect::Speed, 1, 3, false);
+}
+
+#[command("Adds a shield")]
+fn arena_shield(player: Player, enabled: bool) {
+    player.set_absorption(if enabled { 6.0 } else { 0.0 });
+}
+
+#[command("Deals test damage")]
+fn arena_hit(player: Player) {
+    player.hurt(4.0);
+}
+
+#[command("Changes the uniform")]
+fn arena_uniform(player: Player, valid: bool) {
+    let size = if valid { 64 * 64 * 4 } else { 4 };
+    player.set_skin(&vec![255; size], true);
+    player.set_always_show_name_tag(false);
+}
+
+#[command("Shows names again")]
+fn arena_names(player: Player) {
+    player.set_always_show_name_tag(true);
+}
+
+#[command("Drops prizes")]
+fn arena_prizes(player: Player) {
+    if let Some(position) = player.position() {
+        drop_item_with_motion(position, "gold_ingot", [0.0; 3], 20);
+        drop_item_with_motion([4.5, 64.5, 0.5], "diamond", [0.25, 0.2, 0.0], 20);
+        drop_item_with_motion(position, "emerald", [0.0; 3], 32_767);
+        drop_item_with_motion(position, "apple", [f32::NAN, 0.0, 0.0], 20);
+    }
+}
+"#;
+        build(&written("arena_controls", source), "arena_controls")
+    });
+    plugin("arena_controls", code)
+}
+
+#[test]
+fn arena_plugins_read_the_live_player_and_the_state_in_a_cancelable_event() {
+    let mut server = server(GameMode::Survival, [arena_controls()]);
+    let arena_modules = [arena_controls()]
+        .into_iter()
+        .collect::<Plugins>()
+        .add_to(Modules::default());
+    server
+        .add_template(
+            "arena",
+            GameMode::Survival,
+            complete(arena_modules, |_| true),
+        )
+        .unwrap();
+    let profile = |name: &str, uuid, xuid: &str| xo_player::PlayerProfile {
+        name: name.to_owned(),
+        uuid,
+        xuid: xuid.to_owned(),
+        play_fab_id: String::new(),
+        skin: Arc::default(),
+    };
+    let locale = xo_protocol::client_locale(br#"{"LanguageCode":"es_MX"}"#);
+    let ana = server.join_as_with_locale(profile("Ana", [1; 16], "42"), locale);
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["false:false:false:xuid:42:es_MX"]
+    );
+
+    server.run(ana, "/arena-fly true false");
+    assert!(!server.player(ana).unwrap().is_flying());
+    server.run(ana, "/arena-fly true true");
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet, GamePacket::UpdateAbilities(abilities)
+            if abilities.layers.iter().any(|layer| layer.values & xo_protocol::ABILITY_FLYING != 0)
+    )));
+    server.press(ana, INPUT_START_SNEAKING);
+    server.run(ana, "/arena-speed");
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["true:true:true:xuid:42:es_MX"]
+    );
+    server.packets(ana);
+    server.say(ana, "start");
+    assert_eq!(server.messages(ana), ["Ready to race"]);
+
+    server.ticks(4);
+    server.press(ana, INPUT_STOP_SNEAKING);
+    server.run(ana, "/arena-fly false false");
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["false:false:false:xuid:42:es_MX"]
+    );
+
+    server.run(ana, "/arena-move arena");
+    server.tick();
+    assert_eq!(server.whereabouts(ana), Some("arena"));
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["false:false:false:xuid:42:es_MX"]
+    );
+    server.run(ana, "/arena-move main");
+    server.tick();
+    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["false:false:false:xuid:42:es_MX"]
+    );
+    server.leave(ana);
+    let renamed = server.join_as(profile("Runner", [2; 16], "42"));
+    assert_eq!(
+        server.run(renamed, "/arena-state"),
+        ["false:false:false:xuid:42:"]
+    );
+    let offline = server.join_as(profile("Ben", [3; 16], ""));
+    assert_eq!(
+        server.run(offline, "/arena-state"),
+        ["false:false:false:uuid:03030303-0303-0303-0303-030303030303:"]
+    );
+}
+
+#[test]
+fn arena_plugins_clear_a_fall_and_grant_a_shield() {
+    let mut server = server(GameMode::Survival, [arena_controls()]);
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    let [x, y, z] = SPAWN;
+    for id in [ana, ben] {
+        for height in [4.0, 8.0, 12.0, 8.0, 4.0] {
+            server.walk_to(id, [x, y + height, z]);
+        }
+        assert!(server.player(id).unwrap().fallen_distance() > 7.0);
+        if id == ana {
+            server.run(id, "/arena-land");
+            assert_eq!(server.player(id).unwrap().fallen_distance(), 0.0);
+            server.walk_to(id, [x, y + 2.0, z]);
+            server.run(id, "/arena-land");
+        }
+        server.walk_to(id, [x, y, z]);
+    }
+    assert_eq!(server.player(ana).unwrap().health(), 20.0);
+    assert!(server.player(ben).unwrap().health() < 20.0);
+    server.ticks(10);
+    server.packets(ana);
+
+    server.run(ana, "/arena-shield true");
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet, GamePacket::UpdateAttributes(update)
+            if update.attributes.iter().any(|attr| attr.name == "minecraft:absorption"
+                && (attr.value - 6.0).abs() < f32::EPSILON)
+    )));
+    server.run(ana, "/arena-hit");
+    assert_eq!(server.player(ana).unwrap().absorption(), 2.0);
+    assert_eq!(server.player(ana).unwrap().health(), 20.0);
+    server.run(ana, "/arena-shield false");
+    assert_eq!(server.player(ana).unwrap().absorption(), 0.0);
+}
+
+#[test]
+fn arena_plugins_send_a_live_uniform_once_per_viewer_and_keep_the_name_available() {
+    let mut server = server(GameMode::Survival, [arena_controls()]);
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.tick();
+    let uuid = server.level().profile(ana).unwrap().uuid;
+    server.packets(ana);
+    server.packets(ben);
+
+    server.run(ana, "/arena-uniform true");
+    server.tick();
+    for viewer in [ana, ben] {
+        let packets = server.packets(viewer);
+        let skins: Vec<_> = packets
+            .iter()
+            .filter(|packet| {
+                matches!(
+                    packet, GamePacket::PlayerSkin(id, skin)
+                        if *id == uuid && skin.slim_arms && skin.image.data.len() == 16_384
+                )
+            })
+            .collect();
+        assert_eq!(skins.len(), 1);
+        let mut bytes = bytes::BytesMut::new();
+        skins[0].encode(&mut bytes).unwrap();
+        assert_eq!(bytes[0], 93);
+        assert_eq!(&bytes[bytes.len() - 2..], &[0, 0]);
+        println!(
+            "Uniform packet: {} bytes per player before compression",
+            bytes.len()
+        );
+        if viewer == ben {
+            assert!(packets.iter().any(|packet| matches!(
+                packet, GamePacket::SetActorData(data)
+                    if data.runtime_id == ana
+                        && data.metadata.0.get(&METADATA_ALWAYS_SHOW_NAME) == Some(&MetadataValue::Byte(0))
+                        && data.metadata.0.get(&METADATA_NAME) == Some(&MetadataValue::String("Ana".to_owned()))
+            )));
+        }
+    }
+
+    server.run(ana, "/arena-uniform true");
+    server.run(ana, "/arena-uniform false");
+    assert!(
+        !server
+            .packets(ben)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::PlayerSkin(..)))
+    );
+    server.run(ana, "/arena-names");
+    server.tick();
+    assert!(server.packets(ben).iter().any(|packet| matches!(
+        packet, GamePacket::SetActorData(data)
+            if data.runtime_id == ana
+                && data.metadata.0.get(&METADATA_ALWAYS_SHOW_NAME) == Some(&MetadataValue::Byte(1))
+    )));
+
+    let late = server.join("Cleo");
+    assert!(server.packets(late).iter().any(|packet| matches!(
+        packet, GamePacket::PlayerList(PlayerList::Add(entries))
+            if entries.iter().any(|entry| entry.uuid == uuid && entry.skin.slim_arms)
+    )));
+}
+
+#[test]
+fn arena_plugins_drop_pickupable_prizes_after_a_delay() {
+    let mut server = server(GameMode::Survival, [arena_controls()]);
+    let ana = server.join("Ana");
+    server.packets(ana);
+    server.run(ana, "/arena-prizes");
+    server.tick();
+    let packets = server.packets(ana);
+    let drops: Vec<_> = packets
+        .iter()
+        .filter_map(|packet| match packet {
+            GamePacket::AddItemActor(drop) => Some(drop),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(drops.len(), 2);
+    assert!(drops.iter().any(|drop| drop.velocity[0] > 0.1));
+    server.ticks(18);
+    assert!(
+        !server
+            .packets(ana)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::TakeItemActor(_)))
+    );
+    server.ticks(2);
+    assert!(server.packets(ana).iter().any(|packet| matches!(
+        packet, GamePacket::TakeItemActor(item) if item.taker_runtime_id == ana
+    )));
+}
+
 #[test]
 fn the_example_greets_and_guards_the_floor() {
     let mut server = server(GameMode::Creative, [plugin("welcome", welcome())]);

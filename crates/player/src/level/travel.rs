@@ -138,6 +138,7 @@ impl Level {
             visible,
             visible_things,
             profile,
+            locale,
             latency,
             camera,
             ..
@@ -179,7 +180,7 @@ impl Level {
             sees_death_screen: session.sees_death_screen(),
             pose: session.pose(),
         };
-        let (profile, latency) = (profile.clone(), *latency);
+        let (profile, locale, latency) = (profile.clone(), locale.clone(), *latency);
         self.scores.hide_from(id, &mut packets);
         push_packets(id, packets, out);
         let Some(record) = self.vacate(id, false, out) else {
@@ -189,6 +190,7 @@ impl Level {
         self.forward(Traveller {
             id,
             profile,
+            locale,
             record,
             latency,
             stage,
@@ -239,6 +241,7 @@ impl Level {
             }
         }
         let mut member = self.member(traveller.profile, Some(traveller.record));
+        member.locale = traveller.locale;
         member.latency = traveller.latency;
         match traveller.stage {
             Stage::Connecting => self.start_spawn(traveller.id, member, out),
@@ -296,6 +299,7 @@ impl Level {
         let mut session = PlaySession::with_record(settings, &self.catalog, record);
         let is_operator = self.is_operator(&member);
         session.set_operator(is_operator);
+        session.set_locale(member.locale.clone());
         session.keep_pose(pose);
         let mut packets = Vec::new();
         session.enter(&mut packets);
@@ -323,6 +327,7 @@ impl Level {
                 self.forward(Traveller {
                     id,
                     profile: member.profile,
+                    locale: member.locale,
                     record,
                     latency: member.latency,
                     stage: Stage::Connecting,

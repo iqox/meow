@@ -178,6 +178,24 @@ struct RawPieceTint {
     colours: [String; 4],
 }
 
+#[must_use]
+pub fn client_locale(client_data: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Language<'a> {
+        #[serde(rename = "LanguageCode")]
+        code: &'a str,
+    }
+
+    let Language { code } = serde_json::from_slice(client_data).ok()?;
+    let bytes = code.as_bytes();
+    (code.len() <= 35
+        && bytes.first().is_some_and(u8::is_ascii_alphabetic)
+        && code
+            .split(['_', '-'])
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())))
+    .then(|| code.to_owned())
+}
+
 impl Skin {
     pub fn from_pixels(
         width: u32,

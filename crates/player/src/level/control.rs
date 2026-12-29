@@ -9,7 +9,7 @@ use xo_command::Target;
 use xo_nbt::NbtTag;
 use xo_protocol::{
     ActorEvent, FormRequest, GameMode, GamePacket, HudElement, ItemStack, MOVE_MODE_RESET,
-    MOVE_MODE_TELEPORT, SetTitle, StopSound, Text, ToastRequest, Transfer,
+    MOVE_MODE_TELEPORT, SetTitle, Skin, StopSound, Text, ToastRequest, Transfer,
 };
 use xo_world::{BlockSet, MAX_Y, MIN_Y, WorldError, column_position};
 
@@ -374,7 +374,23 @@ impl<M: Module> Control<'_, M> {
         velocity: [f32; 3],
         stack: ItemStack,
     ) -> bool {
-        self.level.drop_item_at(position, velocity, stack)
+        self.drop_item_with_motion(
+            position,
+            velocity,
+            stack,
+            crate::SCATTERED_PICKUP_DELAY as u32,
+        )
+    }
+
+    pub fn drop_item_with_motion(
+        &mut self,
+        position: [f32; 3],
+        velocity: [f32; 3],
+        stack: ItemStack,
+        pickup_delay: u32,
+    ) -> bool {
+        self.level
+            .drop_item_at(position, velocity, stack, pickup_delay)
     }
 
     pub fn remove_dropped_item(&mut self, id: u64) -> bool {
@@ -827,6 +843,32 @@ impl PlayerControl<'_> {
         self.rename(|tag| tag.name = Some(text))
     }
 
+    pub fn set_always_show_name_tag(&mut self, always_show: bool) -> &mut Self {
+        let is_aim_only = !always_show;
+        if self
+            .names()
+            .is_some_and(|tag| tag.is_aim_only != is_aim_only)
+        {
+            self.rename(|tag| tag.is_aim_only = is_aim_only);
+        }
+        self
+    }
+
+    pub fn set_skin(&mut self, skin: Arc<Skin>) -> &mut Self {
+        if !Level::is_puppet(self.id)
+            && let Some(member) = self.level.members.get_mut(&self.id)
+            && member.session().is_some()
+            && member.profile.skin != skin
+        {
+            member.profile.skin = Arc::clone(&skin);
+            let packet = GamePacket::PlayerSkin(member.profile.uuid, skin);
+            for viewer in self.level.playing() {
+                push_packets(viewer, vec![packet.clone()], self.out);
+            }
+        }
+        self
+    }
+
     pub fn clear_name_tag(&mut self) -> &mut Self {
         self.rename(|tag| tag.name = None)
     }
@@ -914,6 +956,14 @@ impl PlayerControl<'_> {
     pub fn set_game_mode(&mut self, mode: GameMode) -> &mut Self {
         self.level.set_mode(self.id, mode, self.out);
         self
+    }
+
+    pub fn set_flying(&mut self, is_flying: bool) -> &mut Self {
+        self.change(|session, out| session.set_flying(is_flying, out))
+    }
+
+    pub fn reset_fall_distance(&mut self) -> &mut Self {
+        self.show(|session, _| session.reset_fall_distance())
     }
 
     pub fn allow_flight(&mut self, is_allowed: bool) -> &mut Self {
@@ -1040,6 +1090,10 @@ impl PlayerControl<'_> {
 
     pub fn offer_enchantments(&mut self, offers: &[EnchantOffer]) -> &mut Self {
         self.show(|session, out| session.offer_enchantments(offers, out))
+    }
+
+    pub fn set_absorption(&mut self, amount: f32) -> &mut Self {
+        self.change(|session, out| session.set_absorption(amount, out))
     }
 
     pub fn set_max_health(&mut self, max: f32) -> &mut Self {
@@ -1749,12 +1803,19 @@ impl Level {
         is_dropped
     }
 
-    fn drop_item_at(&mut self, position: [f32; 3], velocity: [f32; 3], stack: ItemStack) -> bool {
+    fn drop_item_at(
+        &mut self,
+        position: [f32; 3],
+        velocity: [f32; 3],
+        stack: ItemStack,
+        pickup_delay: u32,
+    ) -> bool {
         let largest = u16::from(self.catalog.stack_sizes.max(stack.network_id)).max(1);
         if stack.count == 0 || stack.count > largest {
             return false;
         }
-        self.dropped.drop_at(&self.world, position, velocity, stack)
+        self.dropped
+            .drop_at(&self.world, position, velocity, stack, pickup_delay)
     }
 
     pub(super) fn change_weather(

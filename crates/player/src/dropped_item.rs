@@ -427,8 +427,13 @@ impl DroppedItems {
         position: [f32; 3],
         velocity: [f32; 3],
         stack: ItemStack,
+        pickup_delay: u32,
     ) -> bool {
-        if stack.network_id == 0
+        let Ok(pickup_delay) = i16::try_from(pickup_delay) else {
+            return false;
+        };
+        if pickup_delay == NEVER_PICKED_UP
+            || stack.network_id == 0
             || stack.count == 0
             || !position
                 .iter()
@@ -442,12 +447,7 @@ impl DroppedItems {
             return false;
         }
         let velocity = velocity.map(|axis| f64::from(axis).clamp(-MAX_SPEED, MAX_SPEED));
-        self.add(DroppedItem::thrown(
-            stack,
-            position,
-            velocity,
-            SCATTERED_PICKUP_DELAY,
-        ));
+        self.add(DroppedItem::thrown(stack, position, velocity, pickup_delay));
         true
     }
 
