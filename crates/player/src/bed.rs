@@ -13,7 +13,9 @@ const HEAD_PIECE: &str = "head_piece_bit";
 const DIRECTION: &str = "direction";
 const FACE_DOWN: u8 = 0;
 const FACE_UP: u8 = 1;
-const HARMFUL_BLOCKS: [&str; 6] = [
+const HARMFUL_BLOCKS: [&str; 8] = [
+    "minecraft:water",
+    "minecraft:flowing_water",
     "minecraft:lava",
     "minecraft:flowing_lava",
     "minecraft:fire",
@@ -61,12 +63,18 @@ impl Bedroom<'_> {
             foot,
             is_blocked: [head, foot]
                 .into_iter()
-                .any(|half| !self.is_free_above(half)),
+                .any(|half| self.is_wet(half) || !self.is_free_above(half)),
             sleeper: None,
         })
     }
 
     pub(crate) fn place_beside(&self, bed: Bed) -> Option<[f32; 3]> {
+        if [bed.head, bed.foot]
+            .into_iter()
+            .any(|half| self.is_wet(half))
+        {
+            return None;
+        }
         let on_top = || (!bed.is_blocked).then(|| lying_on(bed.head));
         [0, -1, 1]
             .into_iter()
@@ -99,9 +107,29 @@ impl Bedroom<'_> {
     fn is_free(&self, position: [i32; 3]) -> bool {
         self.world.block(position).is_some_and(|block| {
             self.shapes.boxes(block).is_empty()
+                && !self.is_wet(position)
                 && self
                     .name(block)
                     .is_some_and(|name| !HARMFUL_BLOCKS.contains(&name))
+        })
+    }
+
+    fn is_wet(&self, position: [i32; 3]) -> bool {
+        [
+            self.world.block(position),
+            self.world.second_layer(position),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|block| self.name(block))
+        .any(|name| {
+            matches!(
+                name,
+                "minecraft:water"
+                    | "minecraft:flowing_water"
+                    | "minecraft:lava"
+                    | "minecraft:flowing_lava"
+            )
         })
     }
 

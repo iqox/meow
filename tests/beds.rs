@@ -181,6 +181,17 @@ fn both_halves_break_and_drop_one_bed_of_the_same_colour() {
 }
 
 #[test]
+fn a_flooded_bed_refuses_sleep_and_respawn() {
+    let (mut server, ana) = at_night();
+    let [x, y, z] = HEAD;
+    server.console(&format!("fill {x} {} {z} {x} {} {z} water", y + 1, y + 1));
+    click_bed(&mut server, ana, FOOT);
+    assert_eq!(bed_of(&server, ana), None);
+    die_and_return(&mut server, ana);
+    assert_eq!(place_of(&server, ana), SPAWN);
+}
+
+#[test]
 fn sleeping_waits_for_the_night_or_a_storm() {
     let (mut server, ana) = with_bed();
     click_bed(&mut server, ana, FOOT);
