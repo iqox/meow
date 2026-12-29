@@ -7,12 +7,15 @@ use xo_protocol::{
     METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
     SetActorData,
 };
+use xo_world::column_position;
 
 use crate::blast::tnt_push;
 use crate::dropped_item::{Body, Terrain, block_at, to_wire};
 use crate::firework::Firework;
 use crate::level::{Moving, PlayerId};
 use crate::screen::Sound;
+
+mod tnt;
 
 pub const FIRST_PROJECTILE_ID: u64 = 1 << 41;
 pub const MAX_PROJECTILES: usize = 1_024;
@@ -132,7 +135,7 @@ impl Projectile {
             gravity: TNT_GRAVITY,
             drag: TNT_DRAG,
             stays: MAX_PROJECTILE_STAY_TICKS,
-            fuse: Some(fuse),
+            fuse: Some(fuse.clamp(1, PROJECTILE_LIFE_TICKS)),
             ..Self::new("tnt")
         }
     }
@@ -680,7 +683,7 @@ impl Moving for Flying {
 
 impl Flying {
     fn fuse_left(&self) -> Option<MetadataValue> {
-        let left = self.projectile.fuse?.saturating_sub(self.age);
+        let left = self.tnt_fuse()?;
         Some(MetadataValue::Int(i32::try_from(left).unwrap_or(i32::MAX)))
     }
 
@@ -706,6 +709,7 @@ impl Flying {
         mut on_pierce: impl FnMut(&Self, Struck),
     ) -> Flight {
         if self.parked {
+            self.age += u32::from(self.projectile.fuse.is_some());
             return if terrain.world.block(block_at(self.position)).is_none() {
                 Flight::Lost
             } else {

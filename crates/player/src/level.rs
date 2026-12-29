@@ -524,16 +524,17 @@ impl Level {
     #[must_use]
     pub fn new(world: World, catalog: SpawnCatalog, settings: LevelSettings) -> Self {
         let mut dropped = DroppedItems::new(catalog.clone());
+        let mut projectiles = Projectiles::new();
         let mut paintings = Paintings::default();
         for chunk in world.positions() {
-            dropped.load(&world, chunk);
+            dropped.load(&world, chunk, |tag| projectiles.restore_tnt(tag, chunk));
             paintings.load(&world, chunk);
         }
         Self {
             world,
             containers: Containers::new(catalog.clone()),
             dropped,
-            projectiles: Projectiles::new(),
+            projectiles,
             falling: FallingBlocks::default(),
             displays: Displays::new(),
             paintings,
@@ -852,6 +853,7 @@ impl Level {
         self.members = members;
         self.finish_falls();
         self.fires.store(&mut self.world, self.ticks);
+        self.dropped.save_projectiles(self.projectiles.saved_tnt());
         self.dropped.store_unsaved(&mut self.world);
         self.store_pending();
         let columns = self.world.unsaved_columns();
@@ -955,7 +957,9 @@ impl Level {
         }
         self.failed_columns.remove(&position);
         self.world.load(position, column);
-        self.dropped.load(&self.world, position);
+        self.dropped.load(&self.world, position, |tag| {
+            self.projectiles.restore_tnt(tag, position)
+        });
         self.paintings.load(&self.world, position);
         self.schedule.wake(position, self.ticks);
         for pending in self.world.pending(position).into_iter().flatten() {
@@ -2079,6 +2083,7 @@ impl Level {
         used.extend(self.settling.columns());
         used.extend(self.falling.columns());
         used.extend(self.replays.columns());
+        used.extend(self.projectiles.tnt_columns());
         let is_used = |position| used.contains(&block_chunk(position));
         for position in self.fires.pause(&mut self.world, self.ticks, is_used) {
             let kind = ContainerKind::at(&self.catalog.blocks, &self.world, position);
@@ -2086,6 +2091,7 @@ impl Level {
                 self.stir(station, position);
             }
         }
+        self.dropped.save_projectiles(self.projectiles.saved_tnt());
         self.dropped.store_unsaved(&mut self.world);
         self.dropped
             .store_chunks(&mut self.world, |chunk| !used.contains(&chunk));

@@ -51,11 +51,11 @@ const DEFAULT_SLIPPERINESS: f64 = 0.6;
 const MERGE_REACH: f64 = 0.5;
 const HEALTH: i16 = 5;
 
-const IDENTIFIER: &str = "identifier";
+pub(crate) const IDENTIFIER: &str = "identifier";
 const ITEM_IDENTIFIER: &str = "minecraft:item";
 const ITEM: &str = "Item";
-const POSITION: &str = "Pos";
-const MOTION: &str = "Motion";
+pub(crate) const POSITION: &str = "Pos";
+pub(crate) const MOTION: &str = "Motion";
 const AGE: &str = "Age";
 const PICKUP_DELAY: &str = "PickupDelay";
 const ITEM_NAMES: [&str; 2] = ["Owner", "Thrower"];
@@ -89,6 +89,7 @@ pub struct DroppedItems {
     items: BTreeMap<u64, DroppedItem>,
     chunks: BTreeMap<[i32; 2], BTreeSet<u64>>,
     other_entities: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
+    saved_projectiles: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
     changes: Vec<ItemChange>,
     unsaved: BTreeSet<[i32; 2]>,
     stirred: BTreeMap<[i32; 3], Vec<[i32; 3]>>,
@@ -354,6 +355,7 @@ impl DroppedItems {
             items: BTreeMap::new(),
             chunks: BTreeMap::new(),
             other_entities: BTreeMap::new(),
+            saved_projectiles: BTreeMap::new(),
             changes: Vec::new(),
             unsaved: BTreeSet::new(),
             stirred: BTreeMap::new(),
@@ -762,7 +764,12 @@ impl DroppedItems {
         }
     }
 
-    pub(crate) fn load(&mut self, world: &World, chunk: [i32; 2]) {
+    pub(crate) fn load(
+        &mut self,
+        world: &World,
+        chunk: [i32; 2],
+        mut restore_projectile: impl FnMut(&NbtTag) -> bool,
+    ) {
         if !world.is_editable(chunk) {
             return;
         }
@@ -772,12 +779,23 @@ impl DroppedItems {
                 Some(item) => {
                     self.place(item);
                 }
+                None if restore_projectile(entity) => self
+                    .saved_projectiles
+                    .entry(chunk)
+                    .or_default()
+                    .push(Arc::clone(entity)),
                 None => others.push(Arc::clone(entity)),
             }
         }
         if !others.is_empty() {
             self.other_entities.insert(chunk, others);
         }
+    }
+
+    pub(crate) fn save_projectiles(&mut self, chunks: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>) {
+        self.unsaved.extend(self.saved_projectiles.keys().copied());
+        self.unsaved.extend(chunks.keys().copied());
+        self.saved_projectiles = chunks;
     }
 
     pub(crate) fn keep_entity(&mut self, world: &mut World, chunk: [i32; 2], entity: Arc<NbtTag>) {
@@ -813,7 +831,8 @@ impl DroppedItems {
         let items = ids
             .filter_map(|id| self.items.get(id)?.to_entity(&self.catalog).ok())
             .map(Arc::new);
-        let entities = others.cloned().chain(items).collect();
+        let projectiles = self.saved_projectiles.get(&chunk).into_iter().flatten();
+        let entities = others.chain(projectiles).cloned().chain(items).collect();
         let _ = world.set_entities(chunk, entities);
     }
 
@@ -825,6 +844,8 @@ impl DroppedItems {
             self.items.remove(&id);
         }
         self.other_entities
+            .retain(|chunk, _| world.is_loaded(*chunk));
+        self.saved_projectiles
             .retain(|chunk, _| world.is_loaded(*chunk));
     }
 
@@ -1222,7 +1243,7 @@ fn scatter_centre(position: [i32; 3]) -> [f64; 3] {
     position.map(|axis| f64::from(axis) + 0.5)
 }
 
-fn read_vector(stored: &NbtTag) -> Option<[f64; 3]> {
+pub(crate) fn read_vector(stored: &NbtTag) -> Option<[f64; 3]> {
     match stored.as_list()? {
         [NbtTag::Float(x), NbtTag::Float(y), NbtTag::Float(z)]
             if [x, y, z].iter().all(|axis| axis.is_finite()) =>

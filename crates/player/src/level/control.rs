@@ -476,6 +476,10 @@ impl<M: Module> Control<'_, M> {
         self.level.projectiles.is_burning(id)
     }
 
+    pub fn ready_tnt(&mut self, limit: usize) -> Vec<([f32; 3], Option<PlayerId>)> {
+        self.level.projectiles.ready_tnt(limit)
+    }
+
     pub fn move_projectile(&mut self, id: u64, position: [f32; 3]) -> bool {
         self.level.projectiles.move_to(id, position)
     }

@@ -357,6 +357,49 @@ fn an_explosion_pushes_tnt_that_is_already_lit() {
 }
 
 #[test]
+fn a_saved_lit_tnt_resumes_its_remaining_fuse() {
+    let (mut server, ana) = yard(GameMode::Creative, None);
+    let place = above(NEAR);
+    fill(&mut server, place, place, "tnt");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, place);
+    server.ticks(20);
+    server.level_mut().request_save();
+    let saved = server.level_mut().take_unsaved().unwrap();
+    let mut world = server.level().world().clone();
+    let blocks = &xo_testing::catalog().unwrap().blocks;
+    for snapshot in saved.columns {
+        let stored = snapshot.column.to_disk(snapshot.position, blocks).unwrap();
+        let records = stored
+            .iter()
+            .filter_map(|record| Some((record.key.as_slice(), record.value.as_deref()?)));
+        let column = xo_world::Column::from_disk(
+            snapshot.position,
+            world.air(),
+            blocks,
+            &xo_world::BlockUpgrades::default(),
+            records,
+        )
+        .unwrap()
+        .unwrap();
+        world.load(snapshot.position, column);
+    }
+    let mut restarted = TestServer::with_world(GameMode::Creative, world).unwrap();
+    assert_eq!(restarted.level_mut().install(fire::module()), Ok(()));
+    restarted.start();
+    let ana = restarted.join("Ana");
+    restarted.ticks(10);
+    let [lit] = primed(restarted.packets(ana)).try_into().unwrap();
+    assert!(matches!(
+        lit.metadata.0.get(&METADATA_FUSE),
+        Some(MetadataValue::Int(44..=54))
+    ));
+    assert_eq!(restarted.block_at(NEAR), Some("minecraft:stone"));
+    restarted.ticks(50);
+    assert_eq!(restarted.block_at(NEAR), Some("minecraft:air"));
+}
+
+#[test]
 fn protected_ground_neither_burns_nor_breaks() {
     let [x, y, z] = above(NEAR);
     let wall = Zone::between([x - 9, y - 9, z - 1], [x + 9, y + 9, z - 9]);

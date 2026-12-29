@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use xo_player::{
     Blast, Cause, Click, Control, Impact, Level, Module, PlayerId, Projectile, Sound, Struck,
@@ -38,19 +38,12 @@ const AROUND: [[i32; 3]; 6] = [
     [1, 0, 0],
 ];
 
-struct Primed {
-    ticks_left: u32,
-    lit_by: Option<PlayerId>,
-}
-
 #[derive(Default)]
-pub struct Fire {
-    primed: BTreeMap<u64, Primed>,
-}
+pub struct Fire;
 
 #[must_use]
 pub fn module() -> Fire {
-    Fire::default()
+    Fire
 }
 
 impl Module for Fire {
@@ -73,7 +66,7 @@ impl Module for Fire {
             FLINT | FIRE_CHARGE => {}
             _ if is_tnt && fire_aspect => {
                 if may_change(level, id, position, None)
-                    && prime(level, position, FUSE_TICKS, Some(id), &mut self.primed)
+                    && prime(level, position, FUSE_TICKS, Some(id))
                     && let Some(mut player) = level.player(id)
                 {
                     player.damage_held(1);
@@ -87,8 +80,7 @@ impl Module for Fire {
             _ => return,
         }
         let is_lit = if is_tnt {
-            may_change(level, id, position, None)
-                && prime(level, position, FUSE_TICKS, Some(id), &mut self.primed)
+            may_change(level, id, position, None) && prime(level, position, FUSE_TICKS, Some(id))
         } else {
             light(level, id, position, click.face)
         };
@@ -109,13 +101,7 @@ impl Module for Fire {
                 None => level.may_edit(Zone::between(position, position)),
             }
         {
-            prime(
-                level,
-                position,
-                FUSE_TICKS,
-                impact.thrower,
-                &mut self.primed,
-            );
+            prime(level, position, FUSE_TICKS, impact.thrower);
         }
     }
 
@@ -162,7 +148,7 @@ impl Module for Fire {
             if level.terrain().name_at(place) == Some(TNT)
                 && level.may_edit(Zone::between(place, place))
             {
-                prime(level, place, FUSE_TICKS, None, &mut self.primed);
+                prime(level, place, FUSE_TICKS, None);
             }
         }
         let is_rained_on = level.weather() != Weather::Clear && sees_sky(level, position);
@@ -178,24 +164,8 @@ impl Module for Fire {
     }
 
     fn ticked(&mut self, level: &mut Control<'_, Self>) {
-        let mut ready = Vec::new();
-        for (id, primed) in &mut self.primed {
-            primed.ticks_left = primed.ticks_left.saturating_sub(1);
-            if primed.ticks_left == 0 && ready.len() < MAX_BLASTS_PER_TICK {
-                ready.push(*id);
-            }
-        }
-        for id in ready {
-            let position = level.projectile_position(id);
-            level.remove_projectile(id);
-            if let (Some(primed), Some([x, y, z])) = (self.primed.remove(&id), position) {
-                blow_up(
-                    level,
-                    [x, y + HALF_HEIGHT, z],
-                    primed.lit_by,
-                    &mut self.primed,
-                );
-            }
+        for ([x, y, z], lit_by) in level.ready_tnt(MAX_BLASTS_PER_TICK) {
+            blow_up(level, [x, y + HALF_HEIGHT, z], lit_by);
         }
     }
 }
@@ -205,14 +175,13 @@ fn prime(
     position: [i32; 3],
     fuse: u32,
     lit_by: Option<PlayerId>,
-    primed: &mut BTreeMap<u64, Primed>,
 ) -> bool {
     let [x, _, z] = center(position);
     let [_, y, _] = position;
     #[allow(clippy::cast_precision_loss)]
     let start = [x, y as f32, z];
     let air = level.world().air();
-    let Some(id) = level.launch(Projectile::primed_tnt(fuse), None, start, HOP) else {
+    let Some(id) = level.launch(Projectile::primed_tnt(fuse), lit_by, start, HOP) else {
         return false;
     };
     let is_there = level.terrain().name_at(position) == Some(TNT);
@@ -221,18 +190,11 @@ fn prime(
         return false;
     }
     level.play_sound(&Sound::new(FUSE_SOUND), start);
-    let ticks_left = fuse;
-    primed.insert(id, Primed { ticks_left, lit_by });
     true
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn blow_up(
-    level: &mut Control<'_, Fire>,
-    position: [f32; 3],
-    lit_by: Option<PlayerId>,
-    primed: &mut BTreeMap<u64, Primed>,
-) {
+fn blow_up(level: &mut Control<'_, Fire>, position: [f32; 3], lit_by: Option<PlayerId>) {
     let breakable = breakable_around(level, position.map(|axis| axis.floor() as i32));
     let mut chained = Vec::new();
     let blast = level.explode(position, POWER, |place, name| {
@@ -256,7 +218,7 @@ fn blow_up(
     }
     chained.retain(|place| {
         let fuse = SHORTEST_CHAINED_FUSE + (level.roll() * CHAINED_FUSES) as u32;
-        prime(level, *place, fuse, lit_by, primed)
+        prime(level, *place, fuse, lit_by)
     });
     scatter(level, blast, &chained);
 }
