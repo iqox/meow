@@ -1918,6 +1918,46 @@ fn crossbow_rocket_bursts_at_a_solid_wall() {
 }
 
 #[test]
+fn plain_crossbow_rocket_slides_along_a_wall() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    server.console("fill -2 64 3 4 68 3 stone");
+    server.input(ana, |input| input.yaw = -30.0);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(&server, "crossbow", 1));
+    items.offhand = Some(rocket_item(&server, 1, 2, Vec::new()));
+    dress(&mut server, ana, items);
+    draw_and_release(&mut server, ana, 0, 25);
+    server.packets(leo);
+    server.click_air(ana);
+    server.ticks(10);
+
+    let packets = server.packets(leo);
+    let rocket = packets
+        .iter()
+        .find_map(|packet| match packet {
+            GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket" => {
+                Some(actor.runtime_id)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let mut positions = packets.iter().filter_map(|packet| match packet {
+        GamePacket::MoveActorAbsolute(moved) if moved.runtime_id == rocket => Some(moved.position),
+        _ => None,
+    });
+    let along_wall: Vec<_> = positions
+        .clone()
+        .filter(|[x, _, _]| (2.0..5.0).contains(x))
+        .collect();
+    assert!(along_wall.len() >= 2);
+    assert!(along_wall.iter().all(|[_, _, z]| (z - 3.0).abs() < 0.001));
+    assert!(positions.any(|[x, _, z]| x > 5.0 && z > 4.0));
+    assert!(!packets.iter().any(|packet| {
+        matches!(packet, GamePacket::ActorEvent(event) if event.runtime_id == rocket && event.event == ACTOR_EVENT_FIREWORK)
+    }));
+}
+
+#[test]
 fn crossbow_rocket_flies_through_a_player() {
     let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
     let [x, y, z] = SPAWN;

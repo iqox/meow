@@ -39,6 +39,7 @@ const TNT_CENTER: f32 = 0.49;
 const FUSE_NEWS_TICKS: u32 = 5;
 const ROCKET_VOLUME: f32 = 3.0;
 const ROCKET_LIFT: f32 = 0.04;
+const ROCKET_CONTACT_MARGIN: f64 = 0.000_1;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Projectile {
@@ -807,20 +808,26 @@ impl Flying {
         if terrain.world.block(block_at(end)).is_none() {
             return Flight::Lost;
         }
-        let is_near_thrower = self.age <= TICKS_PAST_THROWER;
-        let thrower = self
-            .thrower
-            .filter(|_| is_near_thrower || self.projectile.parks);
         if self.projectile.launched_rocket
             && self
                 .projectile
                 .firework
                 .as_ref()
-                .is_none_or(|firework| firework.bursts().is_empty())
+                .is_some_and(|firework| firework.bursts().is_empty())
         {
-            self.position = end;
+            let body = Body {
+                low: start,
+                high: start,
+            }
+            .grown(ROCKET_CONTACT_MARGIN);
+            let slide = terrain.clip(body, step);
+            self.position = std::array::from_fn(|axis| start[axis] + slide[axis]);
             return Flight::Going;
         }
+        let is_near_thrower = self.age <= TICKS_PAST_THROWER;
+        let thrower = self
+            .thrower
+            .filter(|_| is_near_thrower || self.projectile.parks);
         let players = targets
             .iter()
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
