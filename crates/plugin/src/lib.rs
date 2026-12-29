@@ -40,7 +40,7 @@ pub use display::{Display, Shown};
 pub use firework::{Burst, BurstShape, Dye, Firework};
 pub use item::Item;
 pub use map::{Picture, draw_map, erase_map};
-pub use menu::Menu;
+pub use menu::{Form, FormValue, Menu};
 pub use player::{Aim, Player, players};
 pub use replay::{Playback, Recording, Replay};
 pub use saved::{Pending, Place, SERVER, Saved, Server, ranked, saved};

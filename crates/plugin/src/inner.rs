@@ -115,6 +115,11 @@ pub fn event(work: impl FnOnce(Event) -> Answer) {
             button,
         } => menu::answer(menu, player, button),
         Happening::Data { request, answer } => saved::answer(request, answer),
+        Happening::Form {
+            menu,
+            player,
+            values,
+        } => menu::submit(menu, player, values),
         Happening::Command { .. } | Happening::Describe => {}
     }
 }
@@ -159,6 +164,11 @@ pub fn command(
             button,
         } => menu::answer(menu, player, button),
         Happening::Data { request, answer } => saved::answer(request, answer),
+        Happening::Form {
+            menu,
+            player,
+            values,
+        } => menu::submit(menu, player, values),
         Happening::Event(_) => {}
     }
 }

@@ -1107,3 +1107,25 @@ the server restarts, and the world goes on without it.
 console or the `logs/` folder for your plugin's name. Files are written there
 when [log retention](settings.md#logs) is enabled. For a build error, start
 with the first error from `xo build` and the line it names in `src/lib.rs`.
+
+## Ask a player for match settings
+
+`show_form` calls your function once after a valid submission. Answers arrive in the order you added the fields. Closing the form or sending an invalid answer does not call your function.
+
+```rust
+use xo::*;
+
+#[command("Set up a lantern race")]
+fn lantern_race(player: Player) {
+    let form = Form::new("Lantern race")
+        .text("Team name", "Fireflies", "")
+        .slider("Laps", 1, 5, 2, 3)
+        .toggle("Night race", true)
+        .dropdown("Trail", &["Forest", "River"]);
+    player.show_form(form, |player, answers| {
+        if let [FormValue::Text(team), FormValue::Slider(laps), FormValue::Toggle(night), FormValue::Dropdown(trail)] = answers.as_slice() {
+            player.message(format!("{team}: {laps} laps, night: {night}, trail: {trail}"));
+        }
+    });
+}
+```

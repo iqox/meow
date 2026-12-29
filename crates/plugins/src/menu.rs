@@ -1,4 +1,5 @@
-use xo_contract::{ChestMenuData, MenuData};
+use xo_contract::{ChestMenuData, FormField, FormValue, MenuData};
+use xo_player::{Answers, Questions};
 use xo_player::{ChestMenu, Control, Menu, PlayerId, Rows};
 
 use crate::check::{Ledger, MAX_SCREEN_TEXT_BYTES, MAX_STACK_COUNT, MAX_TEXT_BYTES, build_item};
@@ -158,4 +159,77 @@ fn chest_rows(data: &ChestMenuData) -> Option<Rows> {
         seen[index] = true;
     }
     Some(rows)
+}
+
+type ReadValue = Box<dyn FnOnce(&Answers) -> FormValue + Send>;
+
+pub(crate) fn show_form(
+    level: &mut Control<'_, Shelf>,
+    ledger: &mut Ledger,
+    (plugin, start): (&str, u64),
+    player: PlayerId,
+    (form, title, fields): (u32, String, Vec<FormField>),
+) {
+    if title.len() > MAX_SCREEN_TEXT_BYTES || fields.is_empty() || fields.len() > 32 {
+        ledger.note_closed(player, form);
+        return;
+    }
+    let mut built = Questions::<Shelf>::new(title);
+    let mut reads = Vec::with_capacity(fields.len());
+    for field in fields {
+        let Some(read) = form_field(&mut built, field) else {
+            ledger.note_closed(player, form);
+            return;
+        };
+        reads.push(read);
+    }
+    prepare_open(level, ledger, player, true);
+    let name = plugin.to_owned();
+    built.on_close(move |shelf, level, id| shelf.answer_menu(level, &name, start, id, form, None));
+    let name = plugin.to_owned();
+    let shown = level.show_questions(player, built, move |shelf, level, id, answers| {
+        let values = reads.into_iter().map(|read| read(&answers)).collect();
+        shelf.submit_form(level, (&name, start), id, form, values);
+    });
+    finish_show(ledger, player, form, MenuKind::Form, shown);
+}
+
+fn form_field(built: &mut Questions<Shelf>, field: FormField) -> Option<ReadValue> {
+    let fits = |text: &str| text.len() <= MAX_SCREEN_TEXT_BYTES;
+    match field {
+        FormField::Text(label, hint, default) if fits(&label) && fits(&hint) && fits(&default) => {
+            let question = built.input_with_hint(label, &hint, &default);
+            Some(Box::new(move |answers| {
+                FormValue::Text(answers.get(&question))
+            }))
+        }
+        FormField::Slider(label, min, max, step, default)
+            if fits(&label)
+                && step > 0
+                && (min..=max).contains(&default)
+                && (i64::from(default) - i64::from(min)) % i64::from(step) == 0 =>
+        {
+            let question = built.slider_from(label, min..=max, step, default);
+            Some(Box::new(move |answers| {
+                FormValue::Slider(answers.get(&question))
+            }))
+        }
+        FormField::Toggle(label, default) if fits(&label) => {
+            let question = built.toggle(label, default);
+            Some(Box::new(move |answers| {
+                FormValue::Toggle(answers.get(&question))
+            }))
+        }
+        FormField::Dropdown(label, choices)
+            if fits(&label)
+                && (1..=64).contains(&choices.len())
+                && choices.iter().all(|choice| fits(choice)) =>
+        {
+            let question = built.dropdown(label, choices);
+            Some(Box::new(move |answers| {
+                FormValue::Dropdown(answers.get(&question))
+            }))
+        }
+        _ => None,
+    }
 }

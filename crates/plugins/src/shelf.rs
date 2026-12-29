@@ -108,6 +108,23 @@ impl Shelf {
         }
     }
 
+    pub(crate) fn submit_form(
+        &mut self,
+        level: &mut Control<'_, Self>,
+        (name, start): (&str, u64),
+        player: PlayerId,
+        menu: u32,
+        values: Vec<xo_contract::FormValue>,
+    ) {
+        if let Some(plugin) = self
+            .plugins
+            .iter_mut()
+            .find(|plugin| plugin.is_instance(name, start))
+        {
+            plugin.submit_form(level, player, menu, values);
+        }
+    }
+
     pub(crate) fn answer_data(
         &mut self,
         level: &mut Control<'_, Self>,

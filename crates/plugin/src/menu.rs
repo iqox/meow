@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use xo_contract::{MenuButton, MenuData, Order, PlayerNumber};
+use xo_contract::{FormField, MenuButton, MenuData, Order, PlayerNumber};
+
+pub use xo_contract::FormValue;
 
 use crate::player::Player;
 use crate::state::with_state;
@@ -28,6 +30,7 @@ impl<S: Default + 'static, F: FnOnce(Player, &mut S) + 'static> Action<(S,)> for
 
 pub(crate) enum OpenKind {
     Form(Vec<Work>),
+    Questions(Submit),
     Chest(BTreeMap<u8, ChestWork>),
 }
 
@@ -135,6 +138,10 @@ pub(crate) fn answer(menu: u32, player: PlayerNumber, button: Option<u32>) {
                 let index = usize::try_from(button?).ok()?;
                 buttons.into_iter().nth(index).map(Taken::Once)
             }
+            OpenKind::Questions(_) => {
+                menus.open.remove(&player);
+                None
+            }
             OpenKind::Chest(slots) => match button {
                 Some(slot) => {
                     let slot = u8::try_from(slot).ok()?;
@@ -168,4 +175,71 @@ pub(crate) fn forget(player: PlayerNumber) {
     MENUS.with_borrow_mut(|menus| {
         menus.open.remove(&player);
     });
+}
+
+type Submit = Box<dyn FnOnce(Player, Vec<FormValue>)>;
+
+pub struct Form {
+    title: String,
+    fields: Vec<FormField>,
+}
+
+impl Form {
+    #[must_use]
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            fields: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn text(mut self, label: &str, hint: &str, default: &str) -> Self {
+        self.fields
+            .push(FormField::Text(label.into(), hint.into(), default.into()));
+        self
+    }
+
+    #[must_use]
+    pub fn slider(mut self, label: &str, min: i32, max: i32, step: u16, default: i32) -> Self {
+        self.fields
+            .push(FormField::Slider(label.into(), min, max, step, default));
+        self
+    }
+
+    #[must_use]
+    pub fn toggle(mut self, label: &str, default: bool) -> Self {
+        self.fields.push(FormField::Toggle(label.into(), default));
+        self
+    }
+
+    #[must_use]
+    pub fn dropdown(mut self, label: &str, choices: &[&str]) -> Self {
+        self.fields.push(FormField::Dropdown(
+            label.into(),
+            choices.iter().map(|choice| (*choice).into()).collect(),
+        ));
+        self
+    }
+}
+
+pub(crate) fn show_form(player: Player, form: Form, submit: Submit) {
+    let id = open(player, OpenKind::Questions(submit));
+    order(Order::ShowForm(player.0, id, form.title, form.fields));
+}
+
+pub(crate) fn submit(menu: u32, player: PlayerNumber, values: Vec<FormValue>) {
+    let work = MENUS.with_borrow_mut(|menus| {
+        let open = menus.open.get(&player)?;
+        if open.id != menu || !matches!(open.kind, OpenKind::Questions(_)) {
+            return None;
+        }
+        match menus.open.remove(&player)?.kind {
+            OpenKind::Questions(work) => Some(work),
+            _ => None,
+        }
+    });
+    if let Some(work) = work {
+        work(Player(player), values);
+    }
 }

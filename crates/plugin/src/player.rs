@@ -65,6 +65,14 @@ impl Player {
         order(Order::HideSidebar(self.0));
     }
 
+    pub fn show_form(
+        self,
+        form: crate::Form,
+        submit: impl FnOnce(Self, Vec<crate::FormValue>) + 'static,
+    ) {
+        crate::menu::show_form(self, form, Box::new(submit));
+    }
+
     pub fn show_menu(self, menu: Menu) {
         menu::show(self, menu);
     }

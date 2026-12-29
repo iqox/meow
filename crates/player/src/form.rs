@@ -162,7 +162,7 @@ pub(crate) enum Expected {
     Nothing,
     Text,
     Switch,
-    Number { min: i32, max: i32 },
+    Number { min: i32, max: i32, step: u16 },
     Choice(usize),
 }
 
@@ -242,7 +242,14 @@ impl<M: Module> Questions<M> {
             "step": step.max(1),
             "default": default.clamp(min, max),
         });
-        self.add(element, Expected::Number { min, max })
+        self.add(
+            element,
+            Expected::Number {
+                min,
+                max,
+                step: step.max(1),
+            },
+        )
     }
 
     pub fn dropdown<O: Into<String>>(
@@ -348,6 +355,9 @@ impl Answers {
     }
 
     fn parse(json: &str, expected: &[Expected]) -> Option<Self> {
+        if json.len() > xo_protocol::MAX_FORM_RESPONSE_BYTES {
+            return None;
+        }
         let values: Vec<Value> = serde_json::from_str(json).ok()?;
         let asked = expected.iter().filter(|kind| **kind != Expected::Nothing);
         let has_labels = values.len() == expected.len();
@@ -372,11 +382,13 @@ impl Expected {
     fn accepts(self, value: &Value) -> bool {
         match self {
             Self::Nothing => true,
-            Self::Text => value.is_string(),
+            Self::Text => value.as_str().is_some_and(|text| text.len() <= 1024),
             Self::Switch => value.is_boolean(),
-            Self::Number { min, max } => {
-                i32::from_value(value).is_some_and(|number| (min..=max).contains(&number))
-            }
+            Self::Number { min, max, step } => i32::from_value(value).is_some_and(|number| {
+                (min..=max).contains(&number)
+                    && (number == max
+                        || (i64::from(number) - i64::from(min)) % i64::from(step) == 0)
+            }),
             Self::Choice(count) => usize::from_value(value).is_some_and(|index| index < count),
         }
     }

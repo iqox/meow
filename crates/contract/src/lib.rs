@@ -169,6 +169,22 @@ pub struct MenuData {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum FormField {
+    Text(String, String, String),
+    Slider(String, i32, i32, u16, i32),
+    Toggle(String, bool),
+    Dropdown(String, Vec<String>),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum FormValue {
+    Text(String),
+    Slider(i32),
+    Toggle(bool),
+    Dropdown(usize),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ChestSlot {
     pub slot: u8,
     pub item: ItemData,
@@ -254,6 +270,11 @@ pub enum Happening {
     Data {
         request: u32,
         answer: DataAnswer,
+    },
+    Form {
+        menu: u32,
+        player: PlayerNumber,
+        values: Vec<FormValue>,
     },
 }
 
@@ -878,6 +899,7 @@ pub enum Order {
     SetAbsorption(PlayerNumber, f32),
     SetAlwaysShowNameTag(PlayerNumber, bool),
     SetSkin(PlayerNumber, Vec<u8>, bool),
+    ShowForm(PlayerNumber, u32, String, Vec<FormField>),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

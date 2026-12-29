@@ -358,6 +358,9 @@ pub(crate) fn obey(
             mirrored,
         } => buildings::paste(level, ledger, plugin, id, position, quarters, mirrored),
         Order::ForgetBuilding(id) => buildings::forget(ledger, id),
+        Order::ShowForm(id, form, title, fields) => {
+            menu::show_form(level, ledger, (plugin, start), id, (form, title, fields))
+        }
         other => players::obey(level, ledger, plugin, other),
     }
 }

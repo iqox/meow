@@ -181,7 +181,10 @@ pub fn describe_options(entries: impl FnOnce() -> Vec<OptionEntry>) {
         Happening::Describe => decide(Verdict::Options(entries())),
         Happening::Due(due) => timer::run(due),
         Happening::Data { request, answer } => saved::answer(request, answer),
-        Happening::Event(_) | Happening::Command { .. } | Happening::Menu { .. } => {}
+        Happening::Event(_)
+        | Happening::Command { .. }
+        | Happening::Menu { .. }
+        | Happening::Form { .. } => {}
     }
 }
 

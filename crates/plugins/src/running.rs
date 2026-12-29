@@ -403,6 +403,29 @@ impl RunningPlugin {
         self.deliver_menu(level, player, menu, button);
     }
 
+    pub(crate) fn submit_form(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        menu: u32,
+        values: Vec<xo_contract::FormValue>,
+    ) {
+        if self.ledger.open_menus.get(&player) == Some(&(menu, MenuKind::Form)) {
+            self.ledger.open_menus.remove(&player);
+            if let Some(export) = self.any_export() {
+                self.act(
+                    level,
+                    &export,
+                    &Happening::Form {
+                        menu,
+                        player,
+                        values,
+                    },
+                );
+            }
+        }
+    }
+
     fn deliver_menu(
         &mut self,
         level: &mut Control<'_, Shelf>,

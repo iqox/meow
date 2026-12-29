@@ -9264,3 +9264,50 @@ fn the_game_completes_the_choices_of_a_plugin() {
     let refused = server.run(ana, "/team green");
     assert!(!refused.concat().contains("Some"), "{refused:?}");
 }
+
+#[test]
+fn plugins_receive_only_valid_form_answers() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Ask a player for match settings")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let path = written("lantern_form", source);
+    let code = build(&path, "lantern_form");
+    let mut server = server(GameMode::Survival, [plugin("lantern", &code)]);
+    let ana = server.join("Ana");
+    let oversized = format!(r#"["{}",3,true,1]"#, "a".repeat(1025));
+    for answer in [
+        "[]",
+        "[0,3,true,1]",
+        "[\"A\",2,true,1]",
+        "[\"A\",7,true,1]",
+        "[\"A\",3,0,1]",
+        "[\"A\",3,true,2]",
+        &oversized,
+    ] {
+        server.run(ana, "/lantern-race");
+        assert_eq!(server.form(ana).unwrap()["type"], "custom_form");
+        server.answer_form(ana, answer);
+        assert!(
+            server
+                .messages(ana)
+                .iter()
+                .all(|text| !text.contains("laps"))
+        );
+    }
+    server.run(ana, "/lantern-race");
+    server.answer_form(ana, "[\"A\",3,true,1]");
+    assert!(
+        server
+            .messages(ana)
+            .iter()
+            .any(|text| text.contains("A: 3 laps, night: true, trail: 1"))
+    );
+}
