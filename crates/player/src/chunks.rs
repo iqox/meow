@@ -77,7 +77,12 @@ impl ChunkView {
             .filter(|chunk| ready(*chunk))
             .take(share.min(allowance))
             .collect();
-        self.pending.retain(|chunk| !batch.contains(chunk));
+        if batch.is_empty() {
+            return batch;
+        }
+        let mut selected = batch.iter().peekable();
+        self.pending
+            .retain(|chunk| selected.next_if_eq(&chunk).is_none());
         self.sent.extend(batch.iter().copied());
         batch
     }
