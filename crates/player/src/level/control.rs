@@ -1113,6 +1113,10 @@ impl PlayerControl<'_> {
         self.change(|session, out| session.set_hunger(hunger, out))
     }
 
+    pub fn set_natural_regeneration(&mut self, enabled: bool) -> &mut Self {
+        self.change(|session, _| session.set_natural_regeneration(enabled))
+    }
+
     pub fn pause_hunger(&mut self, is_paused: bool) -> &mut Self {
         self.change(|session, _| session.pause_hunger(is_paused))
     }

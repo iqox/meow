@@ -359,6 +359,11 @@ pub(crate) fn obey(
         } => buildings::paste(level, ledger, plugin, id, position, quarters, mirrored),
         Order::ForgetBuilding(id) => buildings::forget(ledger, id),
         Order::CloseForms(id) => level.close_all_forms(id),
+        Order::SetNaturalRegeneration(id, enabled) => {
+            if let Some(mut player) = level.player(id) {
+                player.set_natural_regeneration(enabled);
+            }
+        }
         Order::ShowForm(id, form, title, fields) => {
             menu::show_form(level, ledger, (plugin, start), id, (form, title, fields))
         }

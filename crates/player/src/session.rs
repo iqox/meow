@@ -392,6 +392,7 @@ pub struct PlaySession {
     hunger: Hunger,
     keeps_hunger: bool,
     is_hunger_paused: bool,
+    natural_regeneration: bool,
     stack_requests: u16,
     burning: bool,
     fire_ticks: u32,
@@ -479,6 +480,7 @@ impl PlaySession {
             hunger: Hunger::default(),
             keeps_hunger: false,
             is_hunger_paused: false,
+            natural_regeneration: true,
             stack_requests: MAX_SAVED_STACK_REQUESTS,
             burning: false,
             fire_ticks: 0,
@@ -1369,6 +1371,15 @@ impl PlaySession {
     #[must_use]
     pub fn is_hunger_paused(&self) -> bool {
         self.is_hunger_paused
+    }
+
+    #[must_use]
+    pub fn natural_regeneration(&self) -> bool {
+        self.natural_regeneration
+    }
+
+    pub(crate) fn set_natural_regeneration(&mut self, enabled: bool) {
+        self.natural_regeneration = enabled;
     }
 
     pub(crate) fn pause_hunger(&mut self, is_paused: bool) {

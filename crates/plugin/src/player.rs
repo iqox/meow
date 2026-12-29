@@ -305,6 +305,10 @@ impl Player {
         }
     }
 
+    pub fn set_natural_regeneration(self, enabled: bool) {
+        order(Order::SetNaturalRegeneration(self.0, enabled));
+    }
+
     pub fn pause_hunger(self, is_paused: bool) {
         order(Order::PauseHunger(self.0, is_paused));
     }

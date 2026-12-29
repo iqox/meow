@@ -143,7 +143,7 @@ impl Appetite {
             return;
         };
         let health = session.health();
-        let is_hurt = health < session.max_health();
+        let is_hurt = session.natural_regeneration() && health < session.max_health();
         let is_quick = hunger.food == FULL && hunger.saturation > 0.0;
         let heals = is_hurt && hunger.food >= ENOUGH_TO_HEAL;
         let Some(ticks) = level.data(id) else {

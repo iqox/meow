@@ -1183,3 +1183,16 @@ fn bridge_kit(player: Player) {
     player.set_item(1, Item::new("oak_planks").count(2).can_place_on(&["stone"]));
 }
 ```
+
+## Switch natural healing off or back on
+
+This setting changes healing from hunger and Peaceful mode for one player. Hunger and potion healing still work.
+
+```rust
+use xo::*;
+
+#[command("Set natural healing in the endurance race")]
+fn race_healing(player: Player, enabled: bool) {
+    player.set_natural_regeneration(enabled);
+}
+```

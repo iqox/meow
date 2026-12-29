@@ -959,6 +959,7 @@ pub enum Order {
     SetSkin(PlayerNumber, Vec<u8>, bool),
     ShowForm(PlayerNumber, u32, String, Vec<FormField>),
     CloseForms(PlayerNumber),
+    SetNaturalRegeneration(PlayerNumber, bool),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

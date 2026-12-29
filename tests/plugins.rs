@@ -9463,3 +9463,41 @@ fn adventure_items_allow_only_the_blocks_listed_by_the_plugin() {
     assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:air"));
     assert_eq!(server.block_at([3, 64, 1]), Some("minecraft:oak_planks"));
 }
+
+#[test]
+fn plugins_can_switch_off_natural_healing_and_restore_it() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Switch natural healing off or back on")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let source = format!(
+        "{source}{}",
+        r#"
+#[command("Lose health")]
+fn lose_health(player: Player) {
+    player.hurt(6.0);
+}
+"#
+    );
+    let code = build(&written("race_healing", &source), "race_healing");
+    let mut server = server(GameMode::Survival, [plugin("healing", &code)]);
+    let ana = server.join("Ana");
+    server.run(ana, "/race-healing false");
+    server.run(ana, "/lose-health");
+    let session = server.player(ana).unwrap();
+    let hurt = session.health();
+    assert!(hurt < session.max_health());
+    assert!(!session.is_hunger_paused());
+    server.ticks(100);
+    assert_eq!(server.player(ana).unwrap().health(), hurt);
+    server.run(ana, "/race-healing true");
+    server.ticks(100);
+    assert!(server.player(ana).unwrap().health() > hurt);
+}
