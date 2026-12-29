@@ -292,7 +292,7 @@ pub(crate) struct Projectiles {
     flying: BTreeMap<u64, Flying>,
     stuck_by_block: BTreeMap<[i32; 3], Vec<u64>>,
     gone: Vec<u64>,
-    bursts: Vec<(u64, Flying)>,
+    bursts: Vec<(u64, Flying, bool)>,
     next_id: u64,
 }
 
@@ -488,7 +488,7 @@ impl Projectiles {
         std::mem::take(&mut self.gone)
     }
 
-    pub(crate) fn take_bursts(&mut self) -> Vec<(u64, Flying)> {
+    pub(crate) fn take_bursts(&mut self) -> Vec<(u64, Flying, bool)> {
         std::mem::take(&mut self.bursts)
     }
 
@@ -510,7 +510,9 @@ impl Projectiles {
             });
             let is_rocket = flying.projectile.firework.is_some();
             if is_rocket && !matches!(flight, Flight::Going) {
-                bursts.push((*id, flying.clone()));
+                let hit_wall = flying.projectile.launched_rocket
+                    && matches!(flight, Flight::Struck(Struck::Block { .. }));
+                bursts.push((*id, flying.clone(), hit_wall));
             } else if let Flight::Struck(struck) = flight
                 && flying.projectile.fuse.is_none()
             {
@@ -809,7 +811,13 @@ impl Flying {
         let thrower = self
             .thrower
             .filter(|_| is_near_thrower || self.projectile.parks);
-        if self.projectile.launched_rocket {
+        if self.projectile.launched_rocket
+            && self
+                .projectile
+                .firework
+                .as_ref()
+                .is_none_or(|firework| firework.bursts().is_empty())
+        {
             self.position = end;
             return Flight::Going;
         }

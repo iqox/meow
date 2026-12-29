@@ -1921,10 +1921,21 @@ impl Level {
         self.facts.extend(impacts.into_iter().map(News::Landed));
         let gone = self.projectiles.take_gone();
         let mut events = Vec::new();
-        for (rocket, flying) in self.projectiles.take_bursts() {
-            for (&id, member) in &self.members {
+        for (rocket, flying, hit_wall) in self.projectiles.take_bursts() {
+            for (&id, member) in &mut self.members {
+                if hit_wall
+                    && member.session().is_some()
+                    && member.has_chunk(chunk_of(flying.position()))
+                    && member.visible_things.insert(rocket)
+                {
+                    views.entry(id).or_default().push(flying.appearance(rocket));
+                }
                 if member.visible_things.contains(&rocket) {
-                    views.entry(id).or_default().extend(flying.burst(rocket));
+                    let packets = views.entry(id).or_default();
+                    if hit_wall {
+                        packets.extend(flying.movement(rocket));
+                    }
+                    packets.extend(flying.burst(rocket));
                 }
             }
             if let Some(event) = flying.burst_event(rocket) {

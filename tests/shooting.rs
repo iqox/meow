@@ -1884,6 +1884,82 @@ fn crossbow_loads_a_decorated_rocket_and_shoots_it_forward() {
 }
 
 #[test]
+fn crossbow_rocket_bursts_at_a_solid_wall() {
+    for wall in [1.0, 5.0] {
+        let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+        server.walk_to(leo, [4.5, SPAWN[1], 0.5]);
+        server.console(&format!("fill -2 64 {wall} 2 68 {wall} stone"));
+        load_decorated_rocket(&mut server, ana);
+        server.packets(leo);
+        server.click_air(ana);
+        server.ticks(3);
+
+        let packets = server.packets(leo);
+        let impact = packets.iter().position(|packet| {
+            matches!(packet, GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_FIREWORK)
+        });
+        let impact = impact.expect("the rocket should burst before the fuse runs out");
+        let GamePacket::ActorEvent(event) = &packets[impact] else {
+            unreachable!();
+        };
+        let rocket = event.runtime_id;
+        assert!(packets[..impact].iter().any(|packet| {
+            matches!(packet, GamePacket::AddActor(actor) if actor.runtime_id == rocket)
+        }));
+        assert!(matches!(
+            &packets[impact - 1],
+            GamePacket::MoveActorAbsolute(moved) if moved.runtime_id == rocket
+                && (moved.position[2] - wall).abs() < 0.001
+        ));
+        assert!(packets[impact + 1..].iter().any(|packet| {
+            matches!(packet, GamePacket::RemoveActor(gone) if gone.unique_id.unsigned_abs() == rocket)
+        }));
+    }
+}
+
+#[test]
+fn crossbow_rocket_flies_through_a_player() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    let [x, y, z] = SPAWN;
+    server.walk_to(leo, [x, y, z + 3.0]);
+    load_decorated_rocket(&mut server, ana);
+    server.packets(leo);
+    server.click_air(ana);
+    server.ticks(4);
+
+    let packets = server.packets(leo);
+    let rocket = packets
+        .iter()
+        .find_map(|packet| match packet {
+            GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket" => {
+                Some(actor.runtime_id)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(packets.iter().any(|packet| {
+        matches!(packet, GamePacket::MoveActorAbsolute(moved) if moved.runtime_id == rocket && moved.position[2] > z + 4.0)
+    }));
+    assert!(!packets.iter().any(|packet| {
+        matches!(packet, GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_FIREWORK)
+    }));
+    assert_eq!(health(&server, leo), 20.0);
+}
+
+fn load_decorated_rocket(server: &mut TestServer, player: PlayerId) {
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(server, "crossbow", 1));
+    items.offhand = Some(rocket_item(
+        server,
+        1,
+        2,
+        vec![burst_nbt(1, &[14], &[], 0, 0)],
+    ));
+    dress(server, player, items);
+    draw_and_release(server, player, 0, 25);
+}
+
+#[test]
 fn depth_strider_sets_water_speed_only_while_the_boots_are_equipped() {
     let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
     let water_speed = |packets: Vec<GamePacket>| {
