@@ -122,6 +122,14 @@ impl Orbs {
         }
     }
 
+    fn merge(&mut self, kept: u64, merged: u64, gone: &mut Vec<u64>) {
+        if let Some(orb) = self.active.remove(&merged) {
+            self.add_points(kept, orb.points);
+            self.leave(merged, chunk_of(orb.position()));
+            gone.push(merged);
+        }
+    }
+
     pub(crate) fn tick(&mut self, terrain: Terrain<'_>, targets: &[Target]) -> Vec<u64> {
         let ids: Vec<_> = self.active.keys().copied().collect();
         let mut gone = Vec::new();
@@ -149,9 +157,7 @@ impl Orbs {
             }
             let destination = chunk_of(orb.position());
             let position = orb.position;
-            if destination != chunk
-                && (!terrain.world.is_loaded(destination) || is_full(self.chunks.get(&destination)))
-            {
+            if destination != chunk && !terrain.world.is_loaded(destination) {
                 orb.position[0] = before[0];
                 orb.position[2] = before[2];
                 orb.velocity[0] = 0.0;
@@ -161,19 +167,20 @@ impl Orbs {
             }
             orb.update_movement();
             if destination != chunk {
+                let ids = self.chunks.get(&destination);
+                if is_full(ids)
+                    && let Some(other) =
+                        self.nearest(ids.into_iter().flatten(), position, None, f64::INFINITY)
+                {
+                    self.merge(id, other, &mut gone);
+                }
                 self.leave(id, chunk);
                 self.chunks.entry(destination).or_default().insert(id);
             }
             if position != before
                 && let Some(other) = self.nearby(position, Some(id))
             {
-                let kept = id.min(other);
-                let merged = id.max(other);
-                if let Some(orb) = self.active.remove(&merged) {
-                    self.add_points(kept, orb.points);
-                    self.leave(merged, chunk_of(orb.position()));
-                    gone.push(merged);
-                }
+                self.merge(id.min(other), id.max(other), &mut gone);
             }
         }
         gone

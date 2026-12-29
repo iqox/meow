@@ -44,6 +44,11 @@ fn xp(server: &TestServer, player: PlayerId) -> Experience {
     server.player(player).unwrap().experience()
 }
 
+fn drop_orbs(server: &mut TestServer, positions: Vec<[f32; 3]>) {
+    assert_eq!(server.level_mut().install(Drops(positions)), Ok(()));
+    server.start();
+}
+
 #[test]
 fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
     let mut server = TestServer::new(GameMode::Survival).unwrap();
@@ -144,5 +149,37 @@ fn nearby_experience_joins_across_chunk_edges() {
     assert_eq!(orbs(&server.packets(ana)).count(), 1);
     server.walk_to(ana, [0.0, 64.0, 0.0]);
     server.ticks(20);
+    assert_eq!(xp(&server, ana), Experience::default().plus(2));
+}
+
+#[test]
+fn an_orb_reaches_a_player_across_a_full_chunk_border() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    assert_eq!(server.level_mut().install(experience::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.walk_to(ana, [0.5, 64.0, -7.5]);
+    server.ticks(20);
+    server.packets(ana);
+
+    let mut positions = vec![[-0.8, 64.5, 4.5]];
+    for x in [9.0, 11.0, 13.0, 15.0] {
+        for z in [8.0, 10.0, 12.0, 14.0] {
+            positions.push([x, 64.5, z]);
+        }
+    }
+    drop_orbs(&mut server, positions);
+    server.ticks(30);
+    let seen = server.packets(ana);
+    let ids: Vec<_> = orbs(&seen).map(|orb| orb.runtime_id).collect();
+    assert_eq!(ids.len(), 17);
+
+    server.walk_to(ana, [2.5, 64.0, 4.5]);
+    server.ticks(60);
+    let flying = server.packets(ana);
+    let bytes: usize = ids.iter().map(|&id| orb_bytes(&flying, id)).sum();
+    println!("per viewer across a full border: {bytes} orb bytes");
+    assert!(bytes <= 300);
+    assert_eq!(orbs(&flying).count(), 0);
     assert_eq!(xp(&server, ana), Experience::default().plus(2));
 }
