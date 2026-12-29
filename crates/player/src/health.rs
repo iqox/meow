@@ -8,6 +8,7 @@ pub const RESPAWN_PROTECTION_TICKS: u64 = 60;
 pub const KILL_CREDIT_TICKS: u64 = 100;
 
 const HALF_A_HEART: f32 = 1.0;
+pub(crate) const HEALTH_BOOST_PER_LEVEL: f32 = 4.0;
 const ABSORPTION_PER_LEVEL: f32 = 4.0;
 pub(crate) const HIGHEST_ABSORPTION: f32 = ABSORPTION_PER_LEVEL * 255.0;
 
@@ -15,6 +16,7 @@ pub(crate) const HIGHEST_ABSORPTION: f32 = ABSORPTION_PER_LEVEL * 255.0;
 pub(crate) struct Health {
     value: f32,
     max: f32,
+    boost: f32,
     absorption: f32,
     protected_until: u64,
     immune_until: u64,
@@ -31,10 +33,17 @@ pub(crate) struct Opening {
 
 impl Health {
     pub(crate) fn new(value: Option<f32>, max: Option<f32>) -> Self {
+        Self::with_boost(value, max, 0)
+    }
+
+    pub(crate) fn with_boost(value: Option<f32>, max: Option<f32>, level: u8) -> Self {
         let max = max.unwrap_or(DEFAULT_MAX_HEALTH);
+        let boost = f32::from(level) * HEALTH_BOOST_PER_LEVEL;
+        let limit = (max + boost).min(HIGHEST_MAX_HEALTH);
         Self {
-            value: value.unwrap_or(max).min(max),
+            value: value.unwrap_or(limit).min(limit),
             max,
+            boost,
             absorption: 0.0,
             protected_until: 0,
             immune_until: 0,
@@ -49,7 +58,16 @@ impl Health {
     }
 
     pub(crate) fn max(&self) -> f32 {
+        (self.max + self.boost).min(HIGHEST_MAX_HEALTH)
+    }
+
+    pub(crate) fn base_max(&self) -> f32 {
         self.max
+    }
+
+    pub(crate) fn boost_for(&mut self, level: u8) {
+        self.boost = f32::from(level) * HEALTH_BOOST_PER_LEVEL;
+        self.value = self.value.min(self.max());
     }
 
     pub(crate) fn absorption(&self) -> f32 {
@@ -69,14 +87,15 @@ impl Health {
     }
 
     pub(crate) fn attributes(&self) -> [Attribute; 2] {
+        let max = self.max();
         let health = Attribute {
             name: ATTRIBUTE_HEALTH.to_owned(),
             min: 0.0,
-            max: self.max,
+            max,
             value: self.value.ceil(),
             default_min: 0.0,
-            default_max: self.max,
-            default: self.max,
+            default_max: max,
+            default: max,
         };
         let absorption = Attribute {
             name: ATTRIBUTE_ABSORPTION.to_owned(),
@@ -132,7 +151,7 @@ impl Health {
     }
 
     pub(crate) fn heal(&mut self, amount: f32) -> bool {
-        let healed = (self.value + amount).min(self.max);
+        let healed = (self.value + amount).min(self.max());
         let is_changed = amount > 0.0 && healed > self.value && self.died_at.is_none();
         if is_changed {
             self.value = healed;
@@ -142,7 +161,7 @@ impl Health {
 
     pub(crate) fn set_max(&mut self, max: f32) {
         self.max = max.clamp(HALF_A_HEART, HIGHEST_MAX_HEALTH);
-        self.value = self.value.min(self.max);
+        self.value = self.value.min(self.max());
     }
 
     pub(crate) fn spare(&mut self) {

@@ -36,10 +36,28 @@ pub enum Effect {
     Wither = 20,
     Absorption = 22,
     SlowFalling = 27,
+    InstantHealth = 6,
+    InstantDamage = 7,
+    HealthBoost = 21,
+    Saturation = 23,
+    Levitation = 24,
+    FatalPoison = 25,
+    ConduitPower = 26,
+    BadOmen = 28,
+    VillageHero = 29,
+    Darkness = 30,
+    TrialOmen = 31,
+    WindCharged = 32,
+    Weaving = 33,
+    Oozing = 34,
+    Infested = 35,
+    RaidOmen = 36,
+    BreathOfTheNautilus = 37,
+    Freezing = 38,
 }
 
 impl Effect {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 38] = [
         Self::Speed,
         Self::Slowness,
         Self::Haste,
@@ -60,6 +78,24 @@ impl Effect {
         Self::Wither,
         Self::Absorption,
         Self::SlowFalling,
+        Self::InstantHealth,
+        Self::InstantDamage,
+        Self::HealthBoost,
+        Self::Saturation,
+        Self::Levitation,
+        Self::FatalPoison,
+        Self::ConduitPower,
+        Self::BadOmen,
+        Self::VillageHero,
+        Self::Darkness,
+        Self::TrialOmen,
+        Self::WindCharged,
+        Self::Weaving,
+        Self::Oozing,
+        Self::Infested,
+        Self::RaidOmen,
+        Self::BreathOfTheNautilus,
+        Self::Freezing,
     ];
 
     pub const NAMES: [&'static str; Self::ALL.len()] = {
@@ -95,6 +131,24 @@ impl Effect {
             Self::Wither => "wither",
             Self::Absorption => "absorption",
             Self::SlowFalling => "slow_falling",
+            Self::InstantHealth => "instant_health",
+            Self::InstantDamage => "instant_damage",
+            Self::HealthBoost => "health_boost",
+            Self::Saturation => "saturation",
+            Self::Levitation => "levitation",
+            Self::FatalPoison => "fatal_poison",
+            Self::ConduitPower => "conduit_power",
+            Self::BadOmen => "bad_omen",
+            Self::VillageHero => "village_hero",
+            Self::Darkness => "darkness",
+            Self::TrialOmen => "trial_omen",
+            Self::WindCharged => "wind_charged",
+            Self::Weaving => "weaving",
+            Self::Oozing => "oozing",
+            Self::Infested => "infested",
+            Self::RaidOmen => "raid_omen",
+            Self::BreathOfTheNautilus => "breath_of_the_nautilus",
+            Self::Freezing => "freezing",
         }
     }
 
@@ -168,6 +222,10 @@ impl Effects {
 
     pub(crate) fn heals_now(&self) -> bool {
         self.beats(Effect::Regeneration, REGENERATION_TICKS)
+    }
+
+    pub(crate) fn poisons_fatally_now(&self) -> bool {
+        self.beats(Effect::FatalPoison, POISON_TICKS)
     }
 
     pub(crate) fn poisons_now(&self) -> bool {

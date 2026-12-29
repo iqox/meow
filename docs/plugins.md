@@ -1230,3 +1230,18 @@ fn mist(player: Player, enter: bool) {
     }
 }
 ```
+
+## Use effects in a floating maze
+
+Health Boost increases the player's maximum health while the effect lasts. Levitation and Darkness are sent to the client. Effects tied to raids, trades, or mob spawning have an icon and duration in xo.
+
+```rust
+use xo::*;
+
+#[command("Enter the floating maze")]
+fn floating_maze(player: Player) {
+    player.add_effect(Effect::HealthBoost, 2, 120, true);
+    player.add_effect(Effect::Levitation, 1, 40, true);
+    player.add_effect(Effect::Darkness, 1, 120, false);
+}
+```

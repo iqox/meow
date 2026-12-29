@@ -537,8 +537,12 @@ impl PlaySession {
             catalog,
         );
         session.rotation = record.rotation;
-        session.health = Health::new(record.health, record.max_health);
         session.active = Effects::with(&record.effects);
+        session.health = Health::with_boost(
+            record.health,
+            record.max_health,
+            session.active.level_of(Effect::HealthBoost),
+        );
         session
             .health
             .absorb_up_to(record.absorption.unwrap_or(0.0));
@@ -563,6 +567,7 @@ impl PlaySession {
     #[must_use]
     pub fn record(&self) -> PlayerRecord {
         let (health, max) = (self.health.value(), self.health.max());
+        let base_max = self.health.base_max();
         PlayerRecord {
             world: None,
             position: if self.is_alive() {
@@ -581,7 +586,7 @@ impl PlaySession {
                 0
             },
             air: (self.is_alive() && self.air < FULL_AIR).then_some(self.air),
-            max_health: (max != DEFAULT_MAX_HEALTH).then_some(max),
+            max_health: (base_max != DEFAULT_MAX_HEALTH).then_some(base_max),
             absorption: Some(self.health.absorption()).filter(|absorption| *absorption > 0.0),
             rotation: self.rotation,
             items: self.inventory.items(),
@@ -694,8 +699,9 @@ impl PlaySession {
     }
 
     pub(crate) fn restore_health(&mut self, record: &PlayerRecord, out: &mut Vec<GamePacket>) {
-        self.health = Health::new(record.health, record.max_health);
         self.clear_effects(out);
+        let level = Effects::with(&record.effects).level_of(Effect::HealthBoost);
+        self.health = Health::with_boost(record.health, record.max_health, level);
         for active in &record.effects {
             self.add_effect(*active, out);
         }
@@ -723,6 +729,8 @@ impl PlaySession {
     pub(crate) fn sickness(&self) -> Option<(f32, Cause)> {
         let (amount, cause) = if self.active.withers_now() {
             (HURT_BY_SICKNESS, WITHER)
+        } else if self.active.poisons_fatally_now() {
+            (HURT_BY_SICKNESS, POISON)
         } else if self.active.poisons_now() {
             let spare = self.health.value() - LEFT_BY_POISON;
             (HURT_BY_SICKNESS.min(spare), POISON)
@@ -744,6 +752,10 @@ impl PlaySession {
     pub(crate) fn add_effect(&mut self, active: ActiveEffect, out: &mut Vec<GamePacket>) {
         if active.level == 0 || active.ticks == 0 {
             return self.remove_effect(active.effect, out);
+        }
+        if active.effect == Effect::InstantHealth {
+            self.heal(4.0 * 2_f32.powi(i32::from(active.level.min(8)) - 1), out);
+            return;
         }
         let active = ActiveEffect {
             ticks: active.ticks.min(LONGEST_EFFECT_TICKS),
@@ -789,12 +801,17 @@ impl PlaySession {
         }
     }
 
-    fn follow_effect(&self, effect: Effect, out: &mut Vec<GamePacket>) {
+    fn follow_effect(&mut self, effect: Effect, out: &mut Vec<GamePacket>) {
         match effect {
             Effect::Speed | Effect::Slowness => {
                 out.push(self.attributes(vec![self.speed_attribute()]));
             }
             Effect::Absorption => out.push(self.health_attribute()),
+            Effect::HealthBoost => {
+                self.health
+                    .boost_for(self.active.level_of(Effect::HealthBoost));
+                out.push(self.health_attribute());
+            }
             Effect::Invisibility => out.push(GamePacket::SetActorData(self.actor_data())),
             _ => {}
         }
@@ -803,6 +820,17 @@ impl PlaySession {
     pub(crate) fn tick_effects(&mut self, out: &mut Vec<GamePacket>) -> bool {
         if self.active.heals_now() {
             self.heal(HEALED_BY_REGENERATION, out);
+        }
+        let saturation = self.active.level_of(Effect::Saturation);
+        if saturation > 0 {
+            self.set_hunger(
+                Hunger {
+                    food: self.hunger.food.saturating_add(saturation),
+                    saturation: self.hunger.saturation + 2.0 * f32::from(saturation),
+                    ..self.hunger
+                },
+                out,
+            );
         }
         let over = self.active.pass_tick();
         for effect in &over {
@@ -2782,6 +2810,7 @@ impl PlaySession {
             collision: &self.collision,
         };
         let is_weightless = self.active.has(Effect::SlowFalling)
+            || self.active.has(Effect::Levitation)
             || self.flying
             || self.pose.gliding
             || self.is_invulnerable();

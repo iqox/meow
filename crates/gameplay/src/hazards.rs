@@ -146,7 +146,16 @@ fn breathe(level: &mut Control<'_, Hazards>, id: PlayerId) {
     let is_mortal = is_mortal(session);
     let air = session.air();
     let is_under = is_water(level, eyes(session));
-    if !is_mortal || !is_under || session.effect_level(Effect::WaterBreathing) > 0 {
+    if !is_mortal
+        || !is_under
+        || [
+            Effect::WaterBreathing,
+            Effect::ConduitPower,
+            Effect::BreathOfTheNautilus,
+        ]
+        .into_iter()
+        .any(|effect| session.effect_level(effect) > 0)
+    {
         if air < FULL_AIR
             && let Some(mut player) = level.player(id)
         {

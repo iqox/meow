@@ -77,7 +77,7 @@ struct Seen {
     account: Option<AccountKey>,
     locale: Option<Arc<str>>,
     controls: xo_player::ClientControls,
-    effects: u32,
+    effects: u64,
 }
 
 impl Seen {

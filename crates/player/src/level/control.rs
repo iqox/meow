@@ -1195,11 +1195,8 @@ impl PlayerControl<'_> {
             ticks: u32::try_from(ticks).unwrap_or(LONGEST_EFFECT_TICKS),
             has_particles,
         };
-        self.change(|session, out| {
-            if session.is_alive() {
-                session.add_effect(active, out);
-            }
-        })
+        self.level.apply_effect(self.id, active, self.out);
+        self
     }
 
     pub fn remove_effect(&mut self, effect: Effect) -> &mut Self {
@@ -1992,4 +1989,31 @@ impl Level {
 
 pub(crate) fn is_inside([x, y, z]: [f32; 3]) -> bool {
     x.abs() <= FARTHEST && z.abs() <= FARTHEST && (MIN_Y as f32..=HIGHEST).contains(&y)
+}
+
+impl Level {
+    pub(super) fn apply_effect(
+        &mut self,
+        id: PlayerId,
+        active: ActiveEffect,
+        out: &mut Vec<(PlayerId, LevelEvent)>,
+    ) {
+        if !self.player(id).is_some_and(PlaySession::is_alive) {
+            return;
+        }
+        if active.level > 0 && active.ticks > 0 && active.effect == Effect::InstantDamage {
+            let amount = 6.0 * 2_f32.powi(i32::from(active.level.min(8)) - 1);
+            self.harms.push((
+                id,
+                Harm::Given {
+                    amount,
+                    cause: Cause::Other("magic"),
+                    weapon: None,
+                    push: None,
+                },
+            ));
+            return;
+        }
+        self.change_session(id, |session, out| session.add_effect(active, out), out);
+    }
 }

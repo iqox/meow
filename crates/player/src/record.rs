@@ -10,7 +10,9 @@ use xo_world::BLOCK_STATE_VERSION;
 
 use crate::effect::{ActiveEffect, Effect};
 use crate::experience::{Experience, HIGHEST_LEVEL};
-use crate::health::{DEFAULT_MAX_HEALTH, HIGHEST_ABSORPTION, HIGHEST_MAX_HEALTH};
+use crate::health::{
+    DEFAULT_MAX_HEALTH, HEALTH_BOOST_PER_LEVEL, HIGHEST_ABSORPTION, HIGHEST_MAX_HEALTH,
+};
 use crate::hunger::{FULL_FOOD, HIGHEST_EXHAUSTION, Hunger};
 use crate::inventory::{HOTBAR_SLOTS, InventoryItems};
 use crate::session::{FULL_AIR, MAX_AIR_SUPPLY, MAX_FIRE_TICKS};
@@ -248,7 +250,14 @@ impl PlayerRecord {
         };
         let max_health = read_health(&root, MAX_HEALTH, HIGHEST_MAX_HEALTH)?;
         let absorption = read_health(&root, ABSORPTION, HIGHEST_ABSORPTION)?;
-        let most = max_health.unwrap_or(DEFAULT_MAX_HEALTH);
+        let effects = read_effects(&root)?;
+        let boost = effects
+            .iter()
+            .find(|active| active.effect == Effect::HealthBoost)
+            .map_or(0.0, |active| {
+                f32::from(active.level) * HEALTH_BOOST_PER_LEVEL
+            });
+        let most = (max_health.unwrap_or(DEFAULT_MAX_HEALTH) + boost).min(HIGHEST_MAX_HEALTH);
         let health = read_health(&root, HEALTH, most)?;
         let mut unusable = match root.get(SET_ASIDE) {
             Some(stored) => stored
@@ -300,7 +309,7 @@ impl PlayerRecord {
                 .transpose()?,
             fire_ticks: read_fire(&root)?,
             air: read_air(&root)?,
-            effects: read_effects(&root)?,
+            effects,
             home: root.get(HOME).map(read_home).transpose()?,
         })
     }

@@ -9565,3 +9565,34 @@ fn fog_goes_only_to_the_player_and_can_be_cleared() {
     server.run(ana, "/mist false");
     assert!(server.packets(ana).contains(&GamePacket::PlayerFog(vec![])));
 }
+
+#[test]
+fn plugins_can_send_new_effects_and_temporary_health_boost() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Use effects in a floating maze")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let code = build(&written("maze_effects", source), "maze_effects");
+    let mut server = server(GameMode::Survival, [plugin("maze", &code)]);
+    let ana = server.join("Ana");
+    server.run(ana, "/floating-maze");
+    assert_eq!(server.player(ana).unwrap().max_health(), 28.0);
+    let packets = server.packets(ana);
+    for (id, particles) in [(21, true), (24, true), (30, false)] {
+        assert!(
+            packets
+                .iter()
+                .any(|packet| matches!(packet, GamePacket::MobEffect(effect)
+            if effect.effect == id && effect.has_particles == particles))
+        );
+    }
+    server.ticks(121);
+    assert_eq!(server.player(ana).unwrap().max_health(), 20.0);
+}

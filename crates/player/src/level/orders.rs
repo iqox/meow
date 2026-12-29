@@ -726,7 +726,7 @@ impl Level {
                 continue;
             };
             let had_it = session.has_effect(active.effect);
-            self.change_session(id, |session, out| session.add_effect(active, out), out);
+            self.apply_effect(id, active, out);
             let named = [effect.clone(), name.clone()];
             replies.push(match (active.ticks, had_it) {
                 (0, true) => Reply::success(EFFECT_REMOVED, named),
