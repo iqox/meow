@@ -3,9 +3,9 @@ use std::sync::{Arc, LazyLock};
 
 use xo_nbt::NbtTag;
 use xo_player::{
-    DROPPED_ITEM_LIFE_TICKS, DROPPED_ITEM_SIZE, DroppedItem, INVENTORY_SLOTS, InventoryItems,
-    Level, LevelEvent, LevelSettings, LoadedPlayer, MAX_DROPPED_ITEMS_PER_CHUNK, PlayerId,
-    PlayerProfile, PlayerRecord, UNLOAD_INTERVAL_TICKS, keep_last_movements,
+    Control, DROPPED_ITEM_LIFE_TICKS, DROPPED_ITEM_SIZE, DroppedItem, INVENTORY_SLOTS,
+    InventoryItems, Level, LevelEvent, LevelSettings, LoadedPlayer, MAX_DROPPED_ITEMS_PER_CHUNK,
+    Module, PlayerId, PlayerProfile, PlayerRecord, UNLOAD_INTERVAL_TICKS, keep_last_movements,
 };
 use xo_protocol::{
     ACTOR_EVENT_STACK_SIZE, BLOCK_ACTION_PREDICT_DESTROY, BlockAction, CONTAINER_CURSOR,
@@ -1127,6 +1127,173 @@ fn holding(mut world: World, position: [i32; 3], id: &str, items: Vec<NbtTag>) -
 
 const STORE: [i32; 3] = [5, 64, 5];
 const BESIDE: [f32; 3] = [2.0, FLOOR, 5.5];
+
+fn crowded_ground(used: usize, nearby: NbtTag) -> Vec<NbtTag> {
+    let far = dropped_entity("dirt", 64, [14.5, FLOOR, 14.5], [0.0; 3]);
+    std::iter::once(nearby)
+        .chain(std::iter::repeat_n(far, used - 1))
+        .collect()
+}
+
+#[test]
+fn a_chest_can_break_when_its_contents_fit_in_a_nearby_stack() {
+    let mut sizes = Vec::new();
+    for used in [1, MAX_DROPPED_ITEMS_PER_CHUNK] {
+        let nearby = dropped_entity("stone", 60, [6.125, FLOOR, 5.5], [0.0; 3]);
+        let world = with_entities(
+            flat(&[(STORE, block("chest"))]),
+            crowded_ground(used, nearby),
+        );
+        let world = holding(world, STORE, "Chest", vec![stored(0, "stone", 4)]);
+        let mut server = Server::new(world);
+        server.spawn_at(1, InventoryItems::default(), BESIDE, [0.0; 3]);
+        server.take_sent(1);
+        server.break_block(1, BESIDE, STORE);
+        assert_eq!(
+            server.level.world().block(STORE),
+            Some(block("air")),
+            "{used}"
+        );
+        assert_eq!(totals(&server)[&item("stone", 1).network_id], 64);
+        server.tick();
+        let mut loot = Vec::new();
+        for packet in server.take_sent(1) {
+            match &packet {
+                GamePacket::AddItemActor(_) => loot.push(packet),
+                GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_STACK_SIZE => {
+                    assert_eq!(event.data, 64);
+                    loot.push(packet);
+                }
+                _ => {}
+            }
+        }
+        if used == MAX_DROPPED_ITEMS_PER_CHUNK {
+            assert_eq!(server.items().len(), used);
+            assert!(matches!(loot.as_slice(), [GamePacket::ActorEvent(_)]));
+            server.save();
+            let mut restarted = Server::new(flat(&[]));
+            restarted.disk = std::mem::take(&mut server.disk);
+            restarted.spawn_at(1, InventoryItems::default(), BESIDE, [0.0; 3]);
+            assert_eq!(totals(&restarted)[&item("stone", 1).network_id], 64);
+        }
+        let mut encoded = Default::default();
+        for packet in loot {
+            packet.encode(&mut encoded).unwrap();
+        }
+        sizes.push(encoded.len());
+    }
+    assert!(sizes[1] < sizes[0], "{sizes:?}");
+    println!("loot bytes per viewer, room and full: {sizes:?}");
+}
+
+#[test]
+fn a_full_chunk_keeps_the_chest_if_only_some_of_its_contents_fit() {
+    let nearby = dropped_entity("stone", 62, [6.125, FLOOR, 5.5], [0.0; 3]);
+    let ground = crowded_ground(MAX_DROPPED_ITEMS_PER_CHUNK, nearby);
+    let world = with_entities(flat(&[(STORE, block("chest"))]), ground);
+    let world = holding(world, STORE, "Chest", vec![stored(0, "stone", 3)]);
+    let mut server = Server::new(world);
+    server.spawn_at(1, InventoryItems::default(), BESIDE, [0.0; 3]);
+    server.break_block(1, BESIDE, STORE);
+    assert_eq!(server.level.world().block(STORE), Some(block("chest")));
+    assert_eq!(
+        server.level.chest_items(STORE).unwrap()[0]
+            .as_ref()
+            .unwrap()
+            .count,
+        3
+    );
+    assert_eq!(totals(&server)[&item("stone", 1).network_id], 62);
+}
+
+struct BlastOnJoin;
+
+impl Module for BlastOnJoin {
+    type Player = ();
+
+    fn joined(&mut self, level: &mut Control<'_, Self>, _: PlayerId) {
+        let blast = level
+            .explode([6.5, 64.5, 5.5], 4.0, |_, name| name == "minecraft:chest")
+            .unwrap();
+        assert_eq!(blast.broken.len(), 1);
+        assert_eq!(blast.spilled.len(), 1);
+        for (position, stack) in blast.spilled {
+            assert!(level.drop_item(position, stack));
+        }
+    }
+}
+
+#[test]
+fn two_chests_cannot_both_use_the_last_space_in_a_chunk() {
+    let other = [7, 64, 5];
+    let used = MAX_DROPPED_ITEMS_PER_CHUNK - 1;
+    let nearby = dropped_entity("dirt", 64, [6.5, 64.5, 6.5], [0.0; 3]);
+    let world = flat(&[(STORE, block("chest")), (other, block("chest"))]);
+    let world = with_entities(world, crowded_ground(used, nearby));
+    let world = holding(world, STORE, "Chest", vec![stored(0, "stone", 4)]);
+    let world = holding(world, other, "Chest", vec![stored(0, "stone", 4)]);
+    let mut server = Server::new(world);
+    server.level.install(BlastOnJoin).unwrap();
+    server.spawn_at(1, InventoryItems::default(), BESIDE, [0.0; 3]);
+    assert_eq!(server.items().len(), MAX_DROPPED_ITEMS_PER_CHUNK);
+    assert_eq!(totals(&server)[&item("stone", 1).network_id], 4);
+    let chests = [STORE, other].map(|position| server.level.world().block(position));
+    assert!(chests.contains(&Some(block("chest"))));
+    assert!(chests.contains(&Some(block("air"))));
+}
+
+struct DeathOnJoin;
+
+impl Module for DeathOnJoin {
+    type Player = ();
+
+    fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
+        if let Some(mut player) = level.player(id) {
+            player.kill();
+        }
+    }
+}
+
+#[test]
+fn death_drops_fit_by_joining_a_nearby_stack() {
+    let nearby = dropped_entity("stone", 60, [6.0, 64.5, 5.5], [0.0; 3]);
+    let world = with_entities(
+        flat(&[]),
+        crowded_ground(MAX_DROPPED_ITEMS_PER_CHUNK, nearby),
+    );
+    let mut server = Server::in_mode(world, GameMode::Survival);
+    server.level.install(DeathOnJoin).unwrap();
+    server.spawn_at(1, hotbar(&[item("stone", 4)]), [5.5, FLOOR, 5.5], [0.0; 3]);
+    assert_eq!(server.level.player(1).unwrap().health(), 0.0);
+    assert_eq!(server.held(1, 0), 0);
+    assert_eq!(server.items().len(), MAX_DROPPED_ITEMS_PER_CHUNK);
+    assert!(
+        server
+            .items()
+            .iter()
+            .any(|drop| drop.stack() == &item("stone", 64))
+    );
+}
+
+#[test]
+fn death_keeps_the_inventory_when_only_some_drops_fit() {
+    let nearby = dropped_entity("stone", 62, [6.0, 64.5, 5.5], [0.0; 3]);
+    let used = MAX_DROPPED_ITEMS_PER_CHUNK - 1;
+    let world = with_entities(flat(&[]), crowded_ground(used, nearby));
+    let mut server = Server::in_mode(world, GameMode::Survival);
+    server.level.install(DeathOnJoin).unwrap();
+    let inventory = hotbar(&[item("stone", 3), item("diamond", 1)]);
+    server.spawn_at(1, inventory, [5.5, FLOOR, 5.5], [0.0; 3]);
+    assert_eq!(server.level.player(1).unwrap().health(), 0.0);
+    assert_eq!((server.held(1, 0), server.held(1, 1)), (3, 1));
+    assert_eq!(server.items().len(), used);
+    assert!(
+        server
+            .items()
+            .iter()
+            .any(|drop| drop.stack() == &item("stone", 62))
+    );
+}
 
 #[test]
 fn a_broken_container_throws_its_items() {

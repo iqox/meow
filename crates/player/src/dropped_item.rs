@@ -91,6 +91,11 @@ pub struct DroppedItems {
     scatter: u64,
 }
 
+pub(crate) struct Scatter {
+    resized: BTreeMap<u64, u16>,
+    stacks: Vec<ItemStack>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Body {
     pub(crate) low: [f64; 3],
@@ -439,14 +444,98 @@ impl DroppedItems {
             Some(data) => known_items(data, &self.catalog)?,
             None => Vec::new(),
         };
-        let has_room =
-            stacks.is_empty() || stacks.len() <= self.room(world, column_position(position));
-        has_room.then_some(stacks)
+        Some(stacks)
+    }
+
+    pub(crate) fn plan_scatter<'a>(
+        &self,
+        world: &World,
+        position: [i32; 3],
+        stacks: impl Iterator<Item = &'a ItemStack> + Clone,
+    ) -> Option<Scatter> {
+        let chunk = column_position(position);
+        let room = self.room(world, chunk);
+        let largest =
+            |stack: &ItemStack| u16::from(self.catalog.stack_sizes.max(stack.network_id)).max(1);
+        let needed: usize = stacks
+            .clone()
+            .map(|stack| usize::from(stack.count.div_ceil(largest(stack))))
+            .sum();
+        if needed > 0 && !world.is_editable(chunk) {
+            return None;
+        }
+        let nearby = if needed > room {
+            let low = scatter_centre(position);
+            let half = f64::from(DROPPED_ITEM_SIZE) / 2.0;
+            let [x, y, z] = low;
+            self.within(
+                Body {
+                    low: [x - half, y, z - half],
+                    high: [x + half, y + half * 2.0, z + half],
+                }
+                .grown(MERGE_REACH),
+            )
+        } else {
+            Vec::new()
+        };
+        let mut plan = Scatter {
+            resized: BTreeMap::new(),
+            stacks: Vec::with_capacity(needed.min(room)),
+        };
+        for stack in stacks {
+            let mut left = stack.count;
+            let max = largest(stack);
+            for id in &nearby {
+                if left == 0 {
+                    break;
+                }
+                let Some(item) = self.items.get(id).filter(|item| {
+                    item.pickup_delay != NEVER_PICKED_UP && same_item(&item.stack, stack)
+                }) else {
+                    continue;
+                };
+                let count = plan.resized.get(id).copied().unwrap_or(item.stack.count);
+                let added = left.min(max.saturating_sub(count));
+                if added > 0 {
+                    plan.resized.insert(*id, count + added);
+                    left -= added;
+                }
+            }
+            if usize::from(left.div_ceil(max)) > room - plan.stacks.len() {
+                return None;
+            }
+            while left > 0 {
+                let count = left.min(max);
+                plan.stacks.push(ItemStack {
+                    count,
+                    ..stack.clone()
+                });
+                left -= count;
+            }
+        }
+        Some(plan)
+    }
+
+    pub(crate) fn apply_scatter(&mut self, position: [i32; 3], plan: Scatter) {
+        for (id, count) in plan.resized {
+            if let Some(item) = self.items.get_mut(&id) {
+                item.stack.count = count;
+                item.age = item.age.min(0);
+                item.pickup_delay = item.pickup_delay.max(SCATTERED_PICKUP_DELAY);
+                self.unsaved.insert(item.chunk());
+                self.changes.push(ItemChange::Resized(id));
+            }
+        }
+        self.scatter(position, plan.stacks);
     }
 
     pub(crate) fn scatter(&mut self, position: [i32; 3], stacks: Vec<ItemStack>) {
-        let centre = position.map(|axis| f64::from(axis) + 0.5);
+        let centre = scatter_centre(position);
+        let chunk = column_position(position);
         for stack in stacks {
+            if self.used(chunk) >= MAX_DROPPED_ITEMS_PER_CHUNK {
+                break;
+            }
             let velocity = [self.next_scatter(), SCATTER_RISE, self.next_scatter()];
             self.add(DroppedItem::thrown(
                 stack,
@@ -1023,6 +1112,10 @@ pub(crate) fn block_at(position: [f64; 3]) -> [i32; 3] {
 
 fn chunk_of(position: [f64; 3]) -> [i32; 2] {
     column_position(block_at(position))
+}
+
+fn scatter_centre(position: [i32; 3]) -> [f64; 3] {
+    position.map(|axis| f64::from(axis) + 0.5)
 }
 
 fn read_vector(stored: &NbtTag) -> Option<[f64; 3]> {

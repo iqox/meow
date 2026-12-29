@@ -163,6 +163,9 @@ pub(crate) fn explosion(
     let Some(blast) = level.explode(data.position, data.power, |_, _| breaks) else {
         return;
     };
+    for (place, stack) in blast.spilled {
+        level.drop_item(place, stack);
+    }
     if !data.deals_damage {
         return;
     }

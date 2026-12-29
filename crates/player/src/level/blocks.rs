@@ -227,16 +227,16 @@ impl Level {
                     continue;
                 }
                 let mut fallen = Blast::default();
-                self.clear(beside, &mut fallen);
+                self.clear(beside, &mut fallen, &mut BTreeMap::new());
+                for (place, stack) in fallen.spilled {
+                    self.dropped.scatter(place, vec![stack]);
+                }
                 for (place, block) in &fallen.broken {
                     self.facts
                         .push_back(News::Edited(Zone::between(*place, *place)));
                     if !are_halves(&self.catalog.blocks, removed, *block) {
                         self.scatter_drops(*place, *block);
                     }
-                }
-                for (place, stack) in fallen.spilled {
-                    self.dropped.scatter(place, vec![stack]);
                 }
                 origins.extend(fallen.broken);
             }

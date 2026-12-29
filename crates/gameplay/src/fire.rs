@@ -238,7 +238,7 @@ fn scatter(level: &mut Control<'_, Fire>, blast: Blast, chained: &[[i32; 3]]) {
             }
         }
     }
-    for (place, stack) in piles.into_iter().chain(blast.spilled) {
+    for (place, stack) in blast.spilled.into_iter().chain(piles) {
         level.drop_item(place, stack);
     }
 }

@@ -1590,11 +1590,12 @@ impl Level {
             reached,
             ..Blast::default()
         };
+        let mut reserved = BTreeMap::new();
         for place in blocks {
             let block = self.world.block(place);
             let state = block.and_then(|block| self.catalog.blocks.state(block));
             if state.is_some_and(|state| breaks(place, &state.name)) {
-                self.clear(place, &mut blast);
+                self.clear(place, &mut blast, &mut reserved);
             }
         }
         let mut next = 0;
@@ -1602,7 +1603,7 @@ impl Level {
             next += 1;
             for beside in (0..6).filter_map(|face| neighbour(place, face)) {
                 if !self.stands(beside) {
-                    self.clear(beside, &mut blast);
+                    self.clear(beside, &mut blast, &mut reserved);
                 }
             }
         }
@@ -1646,7 +1647,12 @@ impl Level {
         })
     }
 
-    pub(super) fn clear(&mut self, position: [i32; 3], blast: &mut Blast) {
+    pub(super) fn clear(
+        &mut self,
+        position: [i32; 3],
+        blast: &mut Blast,
+        reserved: &mut BTreeMap<[i32; 2], usize>,
+    ) {
         let air = self.world.air();
         let bed = other_half_of_bed(&self.catalog.blocks, &self.world, position);
         let chest = partner(&self.catalog.blocks, &self.world, position);
@@ -1657,7 +1663,10 @@ impl Level {
             let Some(contents) = self.dropped.contents_to_scatter(&self.world, part) else {
                 continue;
             };
-            if !self.world.is_editable(column_position(part))
+            let chunk = column_position(part);
+            let used = reserved.get(&chunk).copied().unwrap_or_default();
+            if !self.world.is_editable(chunk)
+                || contents.len() > self.dropped.room(&self.world, chunk).saturating_sub(used)
                 || self.world.drain(part).is_err()
                 || self.world.set(part, air).is_err()
             {
@@ -1666,6 +1675,9 @@ impl Level {
             self.record_change(part, None);
             self.containers.forget(&mut self.world, part);
             blast.broken.push((part, block));
+            if !contents.is_empty() {
+                reserved.insert(chunk, used + contents.len());
+            }
             let contents = contents.into_iter().map(|stack| (part, stack));
             blast.spilled.extend(contents);
         }

@@ -5,9 +5,7 @@ use xo_protocol::{
 };
 use xo_world::MIN_Y;
 
-use super::{
-    Level, LevelEvent, Member, MemberState, PlayerId, chunk_of, push_packets, remove_actor,
-};
+use super::{Level, LevelEvent, Member, MemberState, PlayerId, push_packets, remove_actor};
 use crate::attempt::Attempt;
 use crate::combat::{Cause, Damage, Death, Harm, WITHER};
 use crate::effect::Effect;
@@ -200,7 +198,6 @@ impl Level {
         let Some(session) = self.player(id) else {
             return;
         };
-        let has_room = self.dropped.room(&self.world, chunk_of(session.position())) > 0;
         let culprit = cause.attacker().or_else(|| session.vitals().culprit(now));
         let mut death = Death {
             cause,
@@ -230,7 +227,6 @@ impl Level {
             session.return_to_bed(returns_to_bed);
         }
         self.wake(id, out);
-        death.keeps_items |= !has_room;
         let respawns_at_once = death.respawns_at_once;
         self.announce_death(id, &death, out);
         self.bury(id, &mut death, out);
@@ -319,22 +315,34 @@ impl Level {
             return;
         };
         let mut packets = Vec::new();
-        if death.keeps_items {
-            death.drops.clear();
-        } else {
+        let position = session.block_position();
+        let drops_fit = death.keeps_items
+            || self
+                .dropped
+                .plan_scatter(&self.world, position, death.drops.iter())
+                .is_some_and(|plan| {
+                    self.dropped.apply_scatter(position, plan);
+                    true
+                });
+        if drops_fit && !death.keeps_items {
             session.clear_items();
+        } else {
+            death.keeps_items = true;
+            death.drops.clear();
         }
         session.close_menu(&self.world, &mut packets);
-        session.close_container(
-            &mut self.world,
-            &mut self.containers,
-            &mut self.dropped,
-            None,
-            &mut packets,
-        );
+        if drops_fit {
+            session.close_container(
+                &mut self.world,
+                &mut self.containers,
+                &mut self.dropped,
+                None,
+                &mut packets,
+            );
+        } else {
+            session.leave_container(&mut self.world, &mut self.containers, &mut packets);
+        }
         session.stop_digging();
-        let position = session.block_position();
-        self.dropped.scatter(position, death.drops.clone());
         session.die(now, death.respawn, &mut packets);
         if !death.respawns_at_once {
             packets.push(session.health_attribute());

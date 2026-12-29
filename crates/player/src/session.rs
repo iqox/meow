@@ -36,7 +36,7 @@ use xo_protocol::{
     WORLD_EVENT_HIT_BLOCK, WORLD_EVENT_START_CRACKS, WORLD_EVENT_STOP_CRACKS,
     WORLD_EVENT_UPDATE_CRACKS, WorldEvent, WorldSound, clamp_chunk_radius,
 };
-use xo_world::{World, column_position, visible_block_data};
+use xo_world::{World, visible_block_data};
 
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement, Surroundings};
 use crate::bed::{BED, Bedroom, bed_data, head_of_bed, lying_on};
@@ -1898,21 +1898,28 @@ impl PlaySession {
         around: Option<&mut dyn Surroundings>,
         out: &mut Vec<GamePacket>,
     ) {
-        let open = self.container.take();
-        if let Some(open) = open {
-            self.facts.push(Fact::Closed(open.container));
-            containers.leave(world, open.container, self.runtime_id);
-        }
-        if open.is_some() || self.inventory.has_grid_items() {
+        if self.leave_container(world, containers, out) || self.inventory.has_grid_items() {
             self.put_away(world, dropped, around);
         }
-        if let Some(open) = open {
-            out.push(GamePacket::ContainerClose(ContainerClose {
-                window: open.window,
-                container_type: open.kind(),
-                server_side: true,
-            }));
-        }
+    }
+
+    pub(crate) fn leave_container(
+        &mut self,
+        world: &mut World,
+        containers: &mut Containers,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let Some(open) = self.container.take() else {
+            return false;
+        };
+        self.facts.push(Fact::Closed(open.container));
+        containers.leave(world, open.container, self.runtime_id);
+        out.push(GamePacket::ContainerClose(ContainerClose {
+            window: open.window,
+            container_type: open.kind(),
+            server_side: true,
+        }));
+        true
     }
 
     pub(crate) fn show_slot(
@@ -3102,6 +3109,7 @@ impl PlaySession {
         if !around.allows(self, world, Attempt::Break(&mut taken)) {
             return None;
         }
+        let plan = dropped.plan_scatter(world, position, taken.drops.iter())?;
         let emptied = with_framed(world.block_data(position)?, None)?;
         world.set_block_data(position, emptied).ok()?;
         if let Some(plain) = showing(&self.blocks, frame, None) {
@@ -3109,7 +3117,7 @@ impl PlaySession {
         }
         self.last_use = Some((position, TICKS_BETWEEN_USES));
         self.tell_framed(position, WORLD_EVENT_FRAME_EMPTIED);
-        dropped.scatter(position, taken.drops);
+        dropped.apply_scatter(position, plan);
         Some(())
     }
 
@@ -3724,13 +3732,19 @@ impl PlaySession {
                 }
                 return;
             }
-            let drops = broken.drops.clone();
-            let needed = contents.len() + drops.len();
-            let is_crowded = dropped.room(world, column_position(position)) < needed;
-            if is_crowded && !drops.is_empty() && !self.inventory.has_room_for(&drops) {
+            let drops = &broken.drops;
+            let ground = dropped.plan_scatter(world, position, contents.iter().chain(drops));
+            let picks_up =
+                ground.is_none() && !drops.is_empty() && self.inventory.has_room_for(drops);
+            let ground = ground.or_else(|| {
+                picks_up
+                    .then(|| dropped.plan_scatter(world, position, contents.iter()))
+                    .flatten()
+            });
+            let Some(ground) = ground else {
                 send_block(world, position, out);
                 return;
-            }
+            };
             let partner = partner(&self.blocks, world, position);
             let parts: Vec<_> = [
                 Some(position),
@@ -3742,16 +3756,14 @@ impl PlaySession {
             .collect();
             self.set_blocks(world, &parts, out);
             if world.block(position) != Some(block) {
-                self.facts.push(Fact::Broke(broken));
                 self.wear_tool(block, dropped);
-                dropped.scatter(position, contents);
-                if is_crowded {
-                    for stack in &drops {
+                dropped.apply_scatter(position, ground);
+                if picks_up {
+                    for stack in drops {
                         self.pick_up(stack, out);
                     }
-                } else {
-                    dropped.scatter(position, drops);
                 }
+                self.facts.push(Fact::Broke(broken));
             }
             if let Some(partner) = partner
                 && separate_chest(world, partner)
