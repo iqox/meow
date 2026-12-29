@@ -1846,3 +1846,35 @@ fn crossbow_loads_a_decorated_rocket_and_shoots_it_forward() {
             .is_none()
     );
 }
+
+#[test]
+fn depth_strider_sets_water_speed_only_while_the_boots_are_equipped() {
+    let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
+    let water_speed = |packets: Vec<GamePacket>| {
+        packets
+            .into_iter()
+            .filter_map(|packet| match packet {
+                GamePacket::UpdateAttributes(update) => Some(update.attributes),
+                _ => None,
+            })
+            .flatten()
+            .filter(|attribute| attribute.name == "minecraft:underwater_movement")
+            .map(|attribute| attribute.value)
+            .collect::<Vec<_>>()
+    };
+    let mut items = InventoryItems::default();
+    items.armour[3] =
+        Some(item(&server, "diamond_boots", 1).enchanted(Enchantment::DepthStrider, 3));
+    server.packets(ana);
+    dress(&mut server, ana, items);
+    server.tick();
+    assert_eq!(
+        water_speed(server.packets(ana)),
+        [xo_protocol::BASE_WALK_SPEED]
+    );
+    server.ticks(5);
+    assert!(water_speed(server.packets(ana)).is_empty());
+    dress(&mut server, ana, InventoryItems::default());
+    server.tick();
+    assert_eq!(water_speed(server.packets(ana)), [0.02]);
+}

@@ -98,6 +98,7 @@ pub const MAX_MOVE_DISTANCE: f32 = 15.0;
 const FLAMES: [&str; 2] = ["minecraft:fire", "minecraft:soul_fire"];
 const ELYTRA: &str = "minecraft:elytra";
 const ELYTRA_ARMOUR_SLOT: usize = 1;
+const BASE_WATER_SPEED: f32 = 0.02;
 const ELYTRA_DURABILITY: u16 = 432;
 const TICKS_BETWEEN_ELYTRA_WEAR: u32 = 20;
 pub const MOVE_BLOCKS_PER_TICK: f32 = 6.0;
@@ -401,6 +402,7 @@ pub struct PlaySession {
     hidden_hud: BTreeSet<HudElement>,
     is_flight_allowed: bool,
     walk_speed: f32,
+    water_speed: f32,
     fly_speed: f32,
     screen: Screen,
     menu: Option<MenuWindow>,
@@ -487,6 +489,7 @@ impl PlaySession {
             hidden_hud: BTreeSet::new(),
             is_flight_allowed: false,
             walk_speed: BASE_WALK_SPEED,
+            water_speed: BASE_WATER_SPEED,
             fly_speed: BASE_FLY_SPEED,
             screen: Screen::default(),
             menu: None,
@@ -1202,6 +1205,26 @@ impl PlaySession {
         }
     }
 
+    fn sync_water_speed(&mut self, out: &mut Vec<GamePacket>) {
+        let level = self.inventory.boots().map_or(0, |boots| {
+            boots.enchantment_level(Enchantment::DepthStrider).min(3)
+        });
+        let fraction = f32::from(level) / 3.0;
+        let speed = BASE_WALK_SPEED.mul_add(fraction, BASE_WATER_SPEED * (1.0 - fraction));
+        if speed.to_bits() != self.water_speed.to_bits() {
+            self.water_speed = speed;
+            out.push(self.attributes(vec![Attribute {
+                name: "minecraft:underwater_movement".to_owned(),
+                min: 0.0,
+                max: f32::MAX,
+                value: speed,
+                default_min: 0.0,
+                default_max: f32::MAX,
+                default: BASE_WATER_SPEED,
+            }]));
+        }
+    }
+
     fn held_item(&self) -> GamePacket {
         GamePacket::HeldItemUpdate(Box::new(HeldItemUpdate {
             runtime_id: self.runtime_id,
@@ -1717,6 +1740,7 @@ impl PlaySession {
     }
 
     pub(crate) fn pass_tick(&mut self, world: &World, out: &mut Vec<GamePacket>) -> Vec<[i32; 2]> {
+        self.sync_water_speed(out);
         self.ticks_to_radius = self.ticks_to_radius.saturating_sub(1);
         self.stack_requests =
             (self.stack_requests + STACK_REQUESTS_PER_TICK).min(MAX_SAVED_STACK_REQUESTS);

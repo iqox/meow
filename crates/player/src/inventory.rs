@@ -336,6 +336,10 @@ impl PlayerInventory {
         std::array::from_fn(|index| instance(&self.contents.armour[index]))
     }
 
+    pub(crate) fn boots(&self) -> Option<&ItemStack> {
+        self.contents.armour[3].as_ref().map(|slot| &slot.item)
+    }
+
     #[must_use]
     pub fn offhand(&self) -> ItemInstance {
         instance(&self.contents.offhand)
