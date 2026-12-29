@@ -140,6 +140,8 @@ pub struct ItemData {
 pub enum ItemDetail {
     Lore(Vec<String>),
     Lock(ItemLock),
+    CanDestroy(Vec<String>),
+    CanPlaceOn(Vec<String>),
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -464,8 +464,15 @@ pub(crate) fn write_item_stack_body(
         }
         None => data.write_i16_le(0),
     }
-    data.write_u32_le(0);
-    data.write_u32_le(0);
+    for placing in [false, true] {
+        let blocks = stack.adventure_blocks(placing);
+        data.write_u32_le(
+            u32::try_from(stack.adventure_blocks(placing).count()).unwrap_or_default(),
+        );
+        for block in blocks {
+            data.write_str_u16_le(block)?;
+        }
+    }
     if stack.network_id == shield_runtime_id {
         data.write_i64_le(0);
     }

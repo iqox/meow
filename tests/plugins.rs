@@ -9418,3 +9418,48 @@ fn plugin_item_locks_stop_drops_and_respect_slot_moves() {
     assert!(server.level().framed_item([2, 65, 2]).is_none());
     assert!(server.player(ana).unwrap().inventory().held().is_some());
 }
+
+#[test]
+fn adventure_items_allow_only_the_blocks_listed_by_the_plugin() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Give tools for an adventure course")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let code = build(&written("bridge_kit", source), "bridge_kit");
+    let mut server = server(GameMode::Survival, [plugin("bridge", &code)]);
+    let ana = server.join("Ana");
+    let dirt = [2, 63, 1];
+    let stone = [3, 63, 1];
+    server.console("fill 2 63 1 2 63 1 dirt");
+    server.console("fill 3 63 1 3 63 1 stone");
+    server.run(ana, "/bridge-kit");
+    for position in [stone, dirt] {
+        server.break_block(ana, position);
+        for _ in 0..20 {
+            server.tick();
+            server.input(ana, |_| {});
+        }
+        server.input(ana, |input| {
+            input.block_actions.push(BlockAction {
+                action: BLOCK_ACTION_PREDICT_DESTROY,
+                position,
+                face: 1,
+            });
+        });
+    }
+    assert_eq!(server.block_at(stone), Some("minecraft:stone"));
+    assert_eq!(server.block_at(dirt), Some("minecraft:air"));
+    server.console("fill 2 63 1 2 63 1 dirt");
+    server.select(ana, 1);
+    server.click_block(ana, dirt);
+    server.click_block(ana, stone);
+    assert_eq!(server.block_at([2, 64, 1]), Some("minecraft:air"));
+    assert_eq!(server.block_at([3, 64, 1]), Some("minecraft:oak_planks"));
+}

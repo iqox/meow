@@ -63,6 +63,20 @@ impl Item {
         self.with_detail(ItemDetail::Lock(mode))
     }
 
+    #[must_use]
+    pub fn can_destroy(self, blocks: &[&str]) -> Self {
+        self.with_detail(ItemDetail::CanDestroy(
+            blocks.iter().map(|block| (*block).to_owned()).collect(),
+        ))
+    }
+
+    #[must_use]
+    pub fn can_place_on(self, blocks: &[&str]) -> Self {
+        self.with_detail(ItemDetail::CanPlaceOn(
+            blocks.iter().map(|block| (*block).to_owned()).collect(),
+        ))
+    }
+
     fn with_detail(mut self, detail: ItemDetail) -> Self {
         let (base, encoded) = item_name(&self.0.name);
         let mut details = encoded.and_then(item_details).unwrap_or_default();

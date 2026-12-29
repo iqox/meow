@@ -2841,6 +2841,21 @@ impl PlaySession {
         self.can_build() && self.bed.is_none()
     }
 
+    fn can_use_adventure_item(&self, block: u32, placing: bool) -> bool {
+        self.game_mode == GameMode::Adventure
+            && self.bed.is_none()
+            && self.blocks.state(block).is_some_and(|state| {
+                self.inventory.held().is_some_and(|item| {
+                    item.adventure_blocks(placing)
+                        .any(|name| name == state.name)
+                })
+            })
+    }
+
+    fn can_break(&self, block: u32) -> bool {
+        self.can_edit_blocks() || self.can_use_adventure_item(block, false)
+    }
+
     fn can_build(&self) -> bool {
         matches!(self.game_mode, GameMode::Creative | GameMode::Survival)
     }
@@ -3321,7 +3336,10 @@ impl PlaySession {
         let mut placed_sign = None;
         let mut is_placed = false;
         if let Some(block) = block
-            && self.can_edit_blocks()
+            && (self.can_edit_blocks()
+                || world
+                    .block(use_item.position)
+                    .is_some_and(|clicked| self.can_use_adventure_item(clicked, true)))
             && let Some(parts) = self.placement(world, block, use_item, target)
             && parts.iter().all(|(position, part)| {
                 let boxes = self.collision.boxes(*part);
@@ -3576,6 +3594,9 @@ impl PlaySession {
     }
 
     fn mining_speed(&self, world: &World, block: u32) -> Option<f64> {
+        if self.game_mode == GameMode::Adventure && !self.can_break(block) {
+            return None;
+        }
         let mining = self.mining.block(&self.blocks.state(block)?.name)?;
         let held = self.inventory.held();
         let terrain = Terrain {
@@ -3619,7 +3640,7 @@ impl PlaySession {
             send_block(world, position, out);
             return;
         }
-        if self.game_mode != GameMode::Survival {
+        if !matches!(self.game_mode, GameMode::Survival | GameMode::Adventure) {
             self.break_at_once(world, dropped, around, position, out);
             return;
         }
@@ -3748,7 +3769,7 @@ impl PlaySession {
         if self.take_from_frame(world, dropped, around, position, out) {
             return;
         }
-        if self.game_mode != GameMode::Survival {
+        if !matches!(self.game_mode, GameMode::Survival | GameMode::Adventure) {
             self.break_at_once(world, dropped, around, position, out);
             return;
         }
@@ -3806,7 +3827,7 @@ impl PlaySession {
         let Some(block) = world.block(position).filter(|block| *block != air) else {
             return;
         };
-        if self.can_edit_blocks()
+        if self.can_break(block)
             && self.within_reach(position)
             && let Some(contents) = dropped.contents_to_scatter(world, position)
         {

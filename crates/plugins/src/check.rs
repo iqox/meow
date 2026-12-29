@@ -348,10 +348,34 @@ pub(crate) fn build_item(
                     xo_contract::ItemLock::Inventory => xo_player::ItemLock::Inventory,
                 });
             }
+            ItemDetail::CanDestroy(blocks) => {
+                stack = adventure_blocks(level, stack, false, blocks)?
+            }
+            ItemDetail::CanPlaceOn(blocks) => stack = adventure_blocks(level, stack, true, blocks)?,
             _ => return None,
         }
     }
     Some(stack)
+}
+
+fn adventure_blocks(
+    level: &Control<'_, Shelf>,
+    stack: ItemStack,
+    placing: bool,
+    blocks: Vec<String>,
+) -> Option<ItemStack> {
+    if blocks.len() > 32 {
+        return None;
+    }
+    let names = blocks.into_iter().map(|name| {
+        if name.len() > MAX_NAME_BYTES {
+            return None;
+        }
+        let terrain = level.terrain();
+        let block = level.block(&name)?;
+        Some(terrain.name_of(block)?.to_owned())
+    });
+    Some(stack.with_adventure_blocks(placing, names.collect::<Option<Vec<_>>>()?))
 }
 
 pub(crate) fn item_data(stack: &ItemStack, name: Option<&str>) -> Option<ItemData> {
@@ -371,6 +395,16 @@ pub(crate) fn item_data(stack: &ItemStack, name: Option<&str>) -> Option<ItemDat
             xo_player::ItemLock::Slot => xo_contract::ItemLock::Slot,
             xo_player::ItemLock::Inventory => xo_contract::ItemLock::Inventory,
         }));
+    }
+    for placing in [false, true] {
+        let blocks: Vec<_> = stack.adventure_blocks(placing).map(str::to_owned).collect();
+        if !blocks.is_empty() {
+            details.push(if placing {
+                ItemDetail::CanPlaceOn(blocks)
+            } else {
+                ItemDetail::CanDestroy(blocks)
+            });
+        }
     }
     let name = detailed_item_name(name, &details).unwrap_or_else(|| name.to_owned());
     let display_name = stack.custom_name().map(str::to_owned);

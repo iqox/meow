@@ -7,6 +7,8 @@ use crate::item::ItemStack;
 
 const DISPLAY: &str = "display";
 const NAME: &str = "Name";
+const CAN_DESTROY: &str = "CanDestroy";
+const CAN_PLACE_ON: &str = "CanPlaceOn";
 const ITEM_LOCK: &str = "minecraft:item_lock";
 const LORE: &str = "Lore";
 const ENCHANTMENTS: &str = "ench";
@@ -167,6 +169,28 @@ impl ItemStack {
             2 => Some(ItemLock::Inventory),
             _ => None,
         }
+    }
+
+    #[must_use]
+    pub fn with_adventure_blocks(self, placing: bool, blocks: Vec<String>) -> Self {
+        self.with_fields(|fields| {
+            let key = if placing { CAN_PLACE_ON } else { CAN_DESTROY };
+            fields.insert(
+                key.to_owned(),
+                NbtTag::List(blocks.into_iter().map(NbtTag::String).collect()),
+            );
+        })
+    }
+
+    pub fn adventure_blocks(&self, placing: bool) -> impl Iterator<Item = &str> {
+        let key = if placing { CAN_PLACE_ON } else { CAN_DESTROY };
+        self.nbt
+            .as_deref()
+            .and_then(|nbt| nbt.get(key)?.as_list())
+            .into_iter()
+            .flatten()
+            .filter_map(NbtTag::as_str)
+            .take(32)
     }
 
     #[must_use]

@@ -1168,3 +1168,18 @@ fn race_kit(player: Player) {
     player.set_item(1, Item::new("clock").locked(ItemLock::Inventory));
 }
 ```
+
+## Give tools for an adventure course
+
+Use block names to describe what a player can break or place on in Adventure mode.
+
+```rust
+use xo::*;
+
+#[command("Get the bridge course kit")]
+fn bridge_kit(player: Player) {
+    player.set_game_mode(GameMode::Adventure);
+    player.set_item(0, Item::new("diamond_shovel").can_destroy(&["dirt"]));
+    player.set_item(1, Item::new("oak_planks").count(2).can_place_on(&["stone"]));
+}
+```
