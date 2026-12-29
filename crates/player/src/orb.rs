@@ -18,6 +18,8 @@ const PICKUP_DELAY: u64 = 6;
 const REACH: f64 = 7.25;
 const MERGE_DISTANCE: f64 = 0.75;
 const HALF_SIZE: f64 = 0.125;
+const GRAVITY: f64 = 0.04;
+const WATER_RISE: f64 = 0.02;
 
 type Chunk = [i32; 2];
 
@@ -218,7 +220,11 @@ impl Orb {
             })
             .min_by(|(_, left), (_, right)| left.total_cmp(right));
 
-        self.velocity[1] -= 0.04;
+        if terrain.submerges(to_wire([self.position[0], body.high[1], self.position[2]])) {
+            self.velocity[1] = WATER_RISE;
+        } else {
+            self.velocity[1] -= GRAVITY;
+        }
         if let Some((target, _)) = target {
             if self.age >= PICKUP_DELAY && (0..3).all(|axis| body.overlaps(&target.body, axis)) {
                 return Some(target.id);

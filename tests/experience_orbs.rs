@@ -52,6 +52,32 @@ fn drop_orbs(server: &mut TestServer, positions: Vec<[f32; 3]>) {
 }
 
 #[test]
+fn experience_orbs_rise_in_water() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    let observer = server.join("Ana");
+    server.walk_to(observer, [0.5, 64.0, -7.5]);
+    server.console("fill 4 64 4 4 67 4 water");
+    server.packets(observer);
+    drop_orbs(&mut server, vec![DROP]);
+    server.ticks(8);
+
+    let packets = server.packets(observer);
+    let id = orbs(&packets).next().unwrap().runtime_id;
+    let moves: Vec<_> = packets
+        .iter()
+        .filter_map(|packet| match packet {
+            GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == id => {
+                Some(actor.position[1])
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(moves.len() >= 6);
+    assert!(moves.windows(2).all(|pair| pair[1] > pair[0]));
+    println!("per viewer in water: {} orb bytes", orb_bytes(&packets, id));
+}
+
+#[test]
 fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
     let mut server = TestServer::new(GameMode::Survival).unwrap();
     assert_eq!(server.level_mut().install(experience::module()), Ok(()));
