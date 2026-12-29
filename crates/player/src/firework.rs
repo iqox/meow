@@ -152,7 +152,12 @@ impl Firework {
 
     #[must_use]
     pub fn from_item(item: &ItemStack) -> Self {
-        let fireworks = item.nbt.as_deref().and_then(|nbt| nbt.get("Fireworks"));
+        Self::from_item_tag(item.nbt.as_deref())
+    }
+
+    #[must_use]
+    pub fn from_item_tag(tag: Option<&NbtTag>) -> Self {
+        let fireworks = tag.and_then(|nbt| nbt.get("Fireworks"));
         let powder = fireworks
             .and_then(|tag| tag.get("Flight"))
             .and_then(NbtTag::as_i8)

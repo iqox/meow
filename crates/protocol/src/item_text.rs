@@ -19,6 +19,7 @@ const CHARGED_ITEM: &str = "chargedItem";
 const CHARGED_NAME: &str = "Name";
 const CHARGED_COUNT: &str = "Count";
 const CHARGED_DAMAGE: &str = "Damage";
+const CHARGED_TAG: &str = "tag";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Enchantment {
@@ -239,15 +240,28 @@ impl ItemStack {
 
     #[must_use]
     pub fn charged_with(self, name: &str, metadata: u32) -> Self {
+        self.charged_with_tag(name, metadata, None)
+    }
+
+    #[must_use]
+    pub fn charged_with_tag(self, name: &str, metadata: u32, tag: Option<&NbtTag>) -> Self {
         let damage = i16::try_from(metadata).unwrap_or(0);
-        let item = NbtTag::Compound(Fields::from([
+        let mut item = Fields::from([
             (CHARGED_NAME.to_owned(), NbtTag::String(name.to_owned())),
             (CHARGED_COUNT.to_owned(), NbtTag::Byte(1)),
             (CHARGED_DAMAGE.to_owned(), NbtTag::Short(damage)),
-        ]));
+        ]);
+        if let Some(tag) = tag {
+            item.insert(CHARGED_TAG.to_owned(), tag.clone());
+        }
         self.with_fields(|fields| {
-            fields.insert(CHARGED_ITEM.to_owned(), item);
+            fields.insert(CHARGED_ITEM.to_owned(), NbtTag::Compound(item));
         })
+    }
+
+    #[must_use]
+    pub fn charged_tag(&self) -> Option<&NbtTag> {
+        self.nbt.as_deref()?.get(CHARGED_ITEM)?.get(CHARGED_TAG)
     }
 
     #[must_use]

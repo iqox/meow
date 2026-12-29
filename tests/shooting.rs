@@ -1802,3 +1802,47 @@ fn bows_and_crossbows_wear_out_and_break() {
     server.tick();
     assert_eq!(held(&server), Some(3));
 }
+
+#[test]
+fn crossbow_loads_a_decorated_rocket_and_shoots_it_forward() {
+    let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
+    let rocket = rocket_item(&server, 2, 2, vec![burst_nbt(1, &[14], &[], 0, 0)]);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(&server, "crossbow", 1));
+    items.slots[1] = Some(rocket.clone());
+    dress(&mut server, ana, items);
+
+    draw_and_release(&mut server, ana, 0, 25);
+    assert_eq!(count_slot(&server, ana, 1), 1);
+    server.packets(leo);
+    server.click_air(ana);
+    server.ticks(4);
+    let packets = server.packets(leo);
+    let launched = packets
+        .iter()
+        .find_map(|packet| match packet {
+            GamePacket::AddActor(actor) if actor.kind == "minecraft:fireworks_rocket" => {
+                Some(actor)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let Some(MetadataValue::Compound(data)) = launched.metadata.0.get(&METADATA_FIREWORK) else {
+        panic!("the rocket needs its firework data");
+    };
+    let shown = data.get("Fireworks").unwrap();
+    let original = rocket.nbt.as_deref().unwrap().get("Fireworks").unwrap();
+    assert_eq!(shown.get("Explosions"), original.get("Explosions"));
+    assert_eq!(shown.get("Flight"), Some(&NbtTag::Byte(3)));
+    assert!(launched.velocity[2] > 1.0);
+    assert!(
+        server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .held()
+            .unwrap()
+            .charged()
+            .is_none()
+    );
+}

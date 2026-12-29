@@ -41,6 +41,7 @@ pub struct Projectile {
     gravity: f32,
     drag: f32,
     firework: Option<Firework>,
+    launched_rocket: bool,
     attached_to: Option<PlayerId>,
     item: Option<ItemStack>,
     stays: u32,
@@ -63,6 +64,7 @@ impl Projectile {
             gravity: DEFAULT_GRAVITY,
             drag: DEFAULT_DRAG,
             firework: None,
+            launched_rocket: false,
             attached_to: None,
             item: None,
             stays: 0,
@@ -137,6 +139,15 @@ impl Projectile {
             drag: 0.0,
             firework: Some(firework),
             ..Self::new("fireworks_rocket")
+        }
+    }
+
+    #[must_use]
+    pub fn shot_firework(firework: Firework) -> Self {
+        Self {
+            gravity: 0.0,
+            launched_rocket: true,
+            ..Self::rocket(firework)
         }
     }
 
@@ -757,6 +768,10 @@ impl Flying {
         let thrower = self
             .thrower
             .filter(|_| is_near_thrower || self.projectile.parks);
+        if self.projectile.launched_rocket {
+            self.position = end;
+            return Flight::Going;
+        }
         let players = targets
             .iter()
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())

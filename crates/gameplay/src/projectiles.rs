@@ -18,6 +18,9 @@ const SPLASH_SPEED: f32 = 0.5;
 const XP_BOTTLE_SPEED: f32 = 0.7;
 const ARROW_SPEED: f32 = 3.0;
 const CROSSBOW_SPEED: f32 = 3.15;
+const CROSSBOW_ROCKET_SPEED: f32 = 1.6;
+const ROCKET: &str = "minecraft:firework_rocket";
+const ARROW: &str = "minecraft:arrow";
 const TRIDENT_SPEED: f32 = 2.5;
 const FULL_DRAW_TICKS: f32 = 20.0;
 const WEAKEST_SHOT: f32 = 0.1;
@@ -717,7 +720,7 @@ impl Projectiles {
     }
 
     fn charge_crossbow(&mut self, level: &mut Control<'_, Self>, id: PlayerId, ticks: u8) {
-        let (held, slot, ammo, arrow, is_creative) = {
+        let (held, slot, ammo, stack, is_creative) = {
             let shared: &Level = level;
             let Some(session) = shared.player(id) else {
                 return;
@@ -739,8 +742,8 @@ impl Projectiles {
                 return;
             }
             let is_creative = session.game_mode() == GameMode::Creative;
-            let ammo = find_arrow(shared, session);
-            let arrow = match (&ammo, is_creative) {
+            let ammo = find_ammo(shared, session, true);
+            let stack = match (&ammo, is_creative) {
                 (Some(found), _) => found.stack().clone(),
                 (None, true) => {
                     let Some(arrow) = shared.item("arrow", 1) else {
@@ -751,9 +754,13 @@ impl Projectiles {
                 (None, false) => return,
             };
             let slot = usize::from(session.inventory().held_slot());
-            (held, slot, ammo, arrow, is_creative)
+            (held, slot, ammo, stack, is_creative)
         };
-        let charged = held.charged_with("minecraft:arrow", arrow.metadata);
+        let charged = if level.item_name(&stack) == Some(ROCKET) {
+            held.charged_with_tag(ROCKET, stack.metadata, stack.nbt.as_deref())
+        } else {
+            held.charged_with(ARROW, stack.metadata)
+        };
         if let Some(mut player) = level.player(id) {
             player.set_item(slot, Some(charged));
             if !is_creative && let Some(ammo) = ammo {
@@ -767,7 +774,7 @@ impl Projectiles {
         let Some(token) = self.token(level, id) else {
             return;
         };
-        let (held, metadata, multishot, piercing, slot, eyes, pitch, yaw) = {
+        let (held, metadata, is_rocket, multishot, piercing, slot, eyes, pitch, yaw) = {
             let shared: &Level = level;
             let Some(session) = shared.player(id) else {
                 return;
@@ -784,18 +791,25 @@ impl Projectiles {
             let Some((charged_name, metadata)) = held.charged() else {
                 return;
             };
-            if charged_name != "minecraft:arrow" {
+            if !matches!(charged_name, ARROW | ROCKET) {
                 return;
             }
+            let is_rocket = charged_name == ROCKET;
             let multishot = held.enchantment_level(Enchantment::Multishot) > 0;
             let piercing = held.enchantment_level(Enchantment::Piercing).min(4);
             let slot = usize::from(session.inventory().held_slot());
             let [x, y, z] = session.position();
             let eyes = [x, y + session.pose().height() * EYE_HEIGHT_RATIO, z];
             let [pitch, yaw, _] = session.rotation();
-            (held, metadata, multishot, piercing, slot, eyes, pitch, yaw)
+            (
+                held, metadata, is_rocket, multishot, piercing, slot, eyes, pitch, yaw,
+            )
         };
-        let build_arrow = || {
+        let firework = is_rocket.then(|| Firework::from_item_tag(held.charged_tag()));
+        let build_shot = || {
+            if let Some(firework) = &firework {
+                return Projectile::shot_firework(firework.clone());
+            }
             let arrow = Projectile::arrow()
                 .stays(PROJECTILE_LIFE_TICKS)
                 .with_piercing(piercing);
@@ -808,25 +822,35 @@ impl Projectiles {
         let Some(mut player) = level.player(id) else {
             return;
         };
-        let Some(center_id) = player.throw(build_arrow(), CROSSBOW_SPEED) else {
+        let speed = if is_rocket {
+            CROSSBOW_ROCKET_SPEED
+        } else {
+            CROSSBOW_SPEED
+        };
+        let Some(center_id) = player.throw(build_shot(), speed) else {
             return;
         };
         player.set_item(slot, Some(held.uncharged()));
-        player.damage_held(if multishot { 3 } else { 1 });
+        let arrows = if multishot { 3 } else { 1 };
+        player.damage_held(if is_rocket { arrows * 3 } else { arrows });
         player.play_sound(&Sound::new("crossbow.shoot"));
-        let kind = ShotKind::Arrow(ArrowShot {
-            piercing_left: piercing,
-            power: 0,
-            punch: 0,
-            flame: false,
-            tipped: (metadata > 0).then_some(metadata),
-            is_crit: false,
-        });
+        let kind = if is_rocket {
+            ShotKind::Firework
+        } else {
+            ShotKind::Arrow(ArrowShot {
+                piercing_left: piercing,
+                power: 0,
+                punch: 0,
+                flame: false,
+                tipped: (metadata > 0).then_some(metadata),
+                is_crit: false,
+            })
+        };
         self.record_shot(level, center_id, kind.clone(), token);
         if multishot {
             for delta in [-MULTISHOT_SPREAD_DEGREES, MULTISHOT_SPREAD_DEGREES] {
-                let velocity = direction_velocity(pitch, yaw + delta, CROSSBOW_SPEED);
-                if let Some(side_id) = level.launch(build_arrow(), Some(id), eyes, velocity) {
+                let velocity = direction_velocity(pitch, yaw + delta, speed);
+                if let Some(side_id) = level.launch(build_shot(), Some(id), eyes, velocity) {
                     self.record_shot(level, side_id, kind.clone(), token);
                 }
             }
@@ -984,15 +1008,26 @@ impl AmmoSlot {
 }
 
 fn find_arrow(level: &Level, session: &PlaySession) -> Option<AmmoSlot> {
+    find_ammo(level, session, false)
+}
+
+fn find_ammo(level: &Level, session: &PlaySession, rockets: bool) -> Option<AmmoSlot> {
+    let matches = |stack: &ItemStack| {
+        stack.count > 0
+            && match level.item_name(stack) {
+                Some(ARROW) => true,
+                Some(ROCKET) => rockets,
+                _ => false,
+            }
+    };
     let inventory = session.inventory();
     let offhand = inventory.offhand().stack;
-    if offhand.count > 0 && level.item_name(&offhand) == Some("minecraft:arrow") {
+    if matches(&offhand) {
         return Some(AmmoSlot::Offhand(offhand));
     }
     for slot in 0..INVENTORY_SLOTS {
         if let Some(stack) = inventory.slot(slot)
-            && stack.count > 0
-            && level.item_name(stack) == Some("minecraft:arrow")
+            && matches(stack)
         {
             return Some(AmmoSlot::Inventory(slot, stack.clone()));
         }
