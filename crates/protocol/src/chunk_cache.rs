@@ -117,13 +117,21 @@ impl ChunkCache {
         chunk: &LevelChunk,
         output: &mut BytesMut,
     ) -> Result<(), ProtocolError> {
+        self.encode_offer(chunk, output).map(|_| ())
+    }
+
+    pub fn encode_offer(
+        &mut self,
+        chunk: &LevelChunk,
+        output: &mut BytesMut,
+    ) -> Result<bool, ProtocolError> {
         let mut writer = Writer::new(output);
         PacketHeader::new(ID_LEVEL_CHUNK).encode(&mut writer)?;
         if !*self.enabled.get_or_insert(false)
             || chunk.blob_ends.last().copied().unwrap_or_default() < MIN_CACHEABLE_BYTES
             || chunk.blob_ends.len().checked_sub(1) != Some(chunk.sub_chunk_count as usize)
         {
-            return write_level_chunk(&mut writer, chunk, None);
+            return write_level_chunk(&mut writer, chunk, None).map(|()| false);
         }
         let mut offered = Vec::new();
         let mut added = BTreeMap::new();
@@ -131,10 +139,10 @@ impl ChunkCache {
         let mut start = 0;
         for &end in chunk.blob_ends.iter() {
             let Some(data) = chunk.payload.get(start..end) else {
-                return write_level_chunk(&mut writer, chunk, None);
+                return write_level_chunk(&mut writer, chunk, None).map(|()| false);
             };
             if data.is_empty() {
-                return write_level_chunk(&mut writer, chunk, None);
+                return write_level_chunk(&mut writer, chunk, None).map(|()| false);
             }
             let hash = xxhash64(data);
             if let Some(previous) = self
@@ -144,7 +152,7 @@ impl ChunkCache {
                 .or_else(|| added.get(&hash).copied())
             {
                 if previous != data {
-                    return write_level_chunk(&mut writer, chunk, None);
+                    return write_level_chunk(&mut writer, chunk, None).map(|()| false);
                 }
             } else {
                 added.insert(hash, data);
@@ -157,7 +165,7 @@ impl ChunkCache {
             || self.pending.len() + added.len() > MAX_PENDING_BLOBS
             || self.pending_bytes + added_bytes > MAX_PENDING_BYTES
         {
-            return write_level_chunk(&mut writer, chunk, None);
+            return write_level_chunk(&mut writer, chunk, None).map(|()| false);
         }
         write_level_chunk(
             &mut writer,
@@ -170,11 +178,11 @@ impl ChunkCache {
                 .into_iter()
                 .map(|(hash, data)| (hash, Bytes::copy_from_slice(data))),
         );
-        Ok(())
+        Ok(true)
     }
 
     pub fn acknowledge(&mut self, status: ClientCacheBlobStatus) -> Vec<CacheBlob> {
-        let missing = status
+        let mut missing: Vec<_> = status
             .misses
             .into_iter()
             .filter_map(|hash| self.take(hash).map(|data| CacheBlob { hash, data }))
@@ -182,6 +190,12 @@ impl ChunkCache {
         for hash in status.hits {
             self.take(hash);
         }
+        missing.sort_unstable_by(|a, b| {
+            a.data
+                .len()
+                .cmp(&b.data.len())
+                .then_with(|| a.data.cmp(&b.data))
+        });
         missing
     }
 

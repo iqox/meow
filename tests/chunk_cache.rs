@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bytes::{Bytes, BytesMut};
 use xo_binary::Reader;
@@ -8,6 +8,7 @@ use xo_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, ChunkCache, ClientCacheBlobStatus,
     CompressionAlgorithm, GamePacket, LevelChunk, PacketHeader, ProtocolError,
 };
+use xo_server::CACHED_CHUNKS_PER_BATCH;
 use xo_world::World;
 
 fn packet(packet: GamePacket) -> Bytes {
@@ -139,12 +140,17 @@ fn only_offered_missing_blobs_are_sent_and_their_bytes_rebuild_the_chunk() {
     let mut response = Reader::new(&raw);
     assert_eq!(PacketHeader::decode(&mut response).unwrap().packet_id, 136);
     assert_eq!(response.read_var_u32().unwrap(), 3);
-    let mut rebuilt = Vec::new();
-    for &hash in &hashes {
-        assert_eq!(response.read_u64_le().unwrap(), hash);
-        rebuilt.extend_from_slice(response.read_byte_array(cached_end).unwrap());
+    let mut received = BTreeMap::new();
+    for _ in &hashes {
+        let hash = response.read_u64_le().unwrap();
+        let data = response.read_byte_array(cached_end).unwrap();
+        assert!(received.insert(hash, data).is_none());
     }
     assert!(response.is_empty());
+    let mut rebuilt = Vec::new();
+    for hash in &hashes {
+        rebuilt.extend_from_slice(received[hash]);
+    }
     rebuilt.extend_from_slice(tail);
     assert_eq!(rebuilt, chunk.payload);
     assert_eq!(encode(&mut cache, &chunk), cached);
@@ -215,49 +221,82 @@ fn frame_bytes(codec: &mut BatchCodec, packets: &[Bytes]) -> usize {
     frame.len()
 }
 
-fn visit(
-    chunks: &[LevelChunk],
-    cache: &mut ChunkCache,
-    known: &mut BTreeSet<u64>,
-) -> (usize, usize) {
-    let mut codec = codec();
-    let mut down = 0;
-    let mut up = 0;
-    for group in chunks.chunks(8) {
-        let packets: Vec<_> = group.iter().map(|chunk| encode(cache, chunk)).collect();
-        let mut batch = Vec::new();
-        let mut hashes = BTreeSet::new();
-        for raw in packets {
-            if raw.len() > 16 * 1024 && !batch.is_empty() {
-                down += frame_bytes(&mut codec, &batch);
-                batch.clear();
-            }
-            hashes.extend(read_chunk(&raw).0);
-            batch.push(raw);
+#[derive(Debug, Default, Eq, PartialEq)]
+struct Visit {
+    chunks: usize,
+    status: usize,
+    replies: usize,
+    round_trips: usize,
+}
+
+impl Visit {
+    fn bytes(&self) -> usize {
+        self.chunks + self.status + self.replies
+    }
+
+    fn receive(
+        &mut self,
+        batch: &[Bytes],
+        codec: &mut BatchCodec,
+        cache: &mut ChunkCache,
+        known: &mut BTreeSet<u64>,
+    ) {
+        self.chunks += frame_bytes(codec, batch);
+        let hashes: BTreeSet<_> = batch.iter().flat_map(|raw| read_chunk(raw).0).collect();
+        if hashes.is_empty() {
+            return;
         }
-        down += frame_bytes(&mut codec, &batch);
-        if !hashes.is_empty() {
-            let (hits, misses) = hashes.into_iter().partition(|hash| known.contains(hash));
-            let status = packet(GamePacket::ClientCacheBlobStatus(ClientCacheBlobStatus {
-                misses,
-                hits,
-            }));
-            up += frame_bytes(&mut codec, std::slice::from_ref(&status));
-            let GamePacket::ClientCacheBlobStatus(status) = GamePacket::decode(&status).unwrap()
-            else {
-                unreachable!();
-            };
-            let missing = cache.acknowledge(status);
-            known.extend(missing.iter().map(|blob| blob.hash));
-            if !missing.is_empty() {
-                down += frame_bytes(
-                    &mut codec,
-                    &[packet(GamePacket::ClientCacheMissResponse(missing))],
-                );
-            }
+        let (hits, misses) = hashes.into_iter().partition(|hash| known.contains(hash));
+        let status = packet(GamePacket::ClientCacheBlobStatus(ClientCacheBlobStatus {
+            misses,
+            hits,
+        }));
+        self.status += frame_bytes(codec, std::slice::from_ref(&status));
+        let GamePacket::ClientCacheBlobStatus(status) = GamePacket::decode(&status).unwrap() else {
+            unreachable!();
+        };
+        let missing = cache.acknowledge(status);
+        known.extend(missing.iter().map(|blob| blob.hash));
+        if !missing.is_empty() {
+            self.replies += frame_bytes(
+                codec,
+                &[packet(GamePacket::ClientCacheMissResponse(missing))],
+            );
+            self.round_trips += 1;
         }
     }
-    (down, up)
+}
+
+fn visit(chunks: &[LevelChunk], cache: &mut ChunkCache, known: &mut BTreeSet<u64>) -> Visit {
+    let mut codec = codec();
+    let mut visit = Visit::default();
+    let mut batch = Vec::new();
+    let mut bytes = 0;
+    let mut all_cached = true;
+    for chunk in chunks {
+        let mut raw = BytesMut::new();
+        let cached = cache.encode_offer(chunk, &mut raw).unwrap();
+        let limit = if all_cached && cached {
+            CACHED_CHUNKS_PER_BATCH
+        } else {
+            8
+        };
+        if !batch.is_empty()
+            && (batch.len() >= limit || bytes + raw.len() > 1024 * 1024 || raw.len() > 16 * 1024)
+        {
+            visit.receive(&batch, &mut codec, cache, known);
+            batch.clear();
+            bytes = 0;
+            all_cached = true;
+        }
+        bytes += raw.len();
+        all_cached &= cached;
+        batch.push(raw.freeze());
+    }
+    if !batch.is_empty() {
+        visit.receive(&batch, &mut codec, cache, known);
+    }
+    visit
 }
 
 #[test]
@@ -290,10 +329,15 @@ fn measure_first_visit_and_return_with_compression() {
         cache.negotiate(true);
         let first = visit(&chunks, &mut cache, &mut known);
         let returned = visit(&chunks, &mut cache, &mut known);
-        println!("{name} down/up bytes: plain {plain:?}, first {first:?}, returned {returned:?}");
+        println!("{name}: plain {plain:?}, first {first:?}, returned {returned:?}");
         if name == "terrain" {
-            assert!((returned.0 + returned.1) * 2 < plain.0);
-            assert!(first.0 + first.1 + returned.0 + returned.1 < plain.0 * 2);
+            assert!(first.bytes() * 100 <= plain.bytes() * 103);
+            assert!(returned.bytes() * 4 <= plain.bytes());
+            assert_eq!(
+                first.round_trips,
+                chunks.len().div_ceil(CACHED_CHUNKS_PER_BATCH)
+            );
+            assert_eq!(returned.round_trips, 0);
         } else {
             assert_eq!(first, plain);
             assert_eq!(returned, plain);

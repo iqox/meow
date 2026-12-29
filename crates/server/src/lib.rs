@@ -84,6 +84,7 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const MESSAGE_SHUTDOWN: &str = "Server closed";
 const PACKETS_PER_BATCH: usize = 256;
 const CHUNKS_PER_BATCH: usize = 8;
+pub const CACHED_CHUNKS_PER_BATCH: usize = 24;
 const BATCH_BYTES: usize = 1024 * 1024;
 const LONG_PACKET_BYTES: usize = 16 * 1024;
 const PLAYER_EVENTS: usize = 256;
@@ -193,29 +194,36 @@ impl Wire {
         let mut raw = BytesMut::new();
         let mut ends = Vec::with_capacity(packets.len().min(PACKETS_PER_BATCH));
         let mut chunks = 0;
+        let mut all_cached = true;
         for packet in packets {
             let start = raw.len();
-            let is_chunk = if let GamePacket::LevelChunk(chunk) = packet {
-                self.chunk_cache.encode(chunk, &mut raw)?;
-                true
+            let (is_chunk, cached) = if let GamePacket::LevelChunk(chunk) = packet {
+                (true, self.chunk_cache.encode_offer(chunk, &mut raw)?)
             } else {
                 packet.encode(&mut raw)?;
-                false
+                (false, false)
+            };
+            let chunk_limit = if all_cached && cached {
+                CACHED_CHUNKS_PER_BATCH
+            } else {
+                CHUNKS_PER_BATCH
             };
             let full = ends.len() >= PACKETS_PER_BATCH
                 || raw.len() > BATCH_BYTES
                 || raw.len() - start > LONG_PACKET_BYTES
-                || chunks >= CHUNKS_PER_BATCH
+                || chunks >= chunk_limit
                 || (chunks > 0) != is_chunk;
             if full && !ends.is_empty() {
                 let next = raw.split_off(start);
                 self.send_batch(&raw, &ends, chunks).await?;
                 chunks = 0;
+                all_cached = true;
                 raw = next;
                 ends.clear();
             }
             ends.push(raw.len());
             chunks += usize::from(is_chunk);
+            all_cached &= cached;
         }
         if ends.is_empty() {
             return Ok(());
