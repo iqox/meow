@@ -189,7 +189,7 @@ impl Liquids {
                 .write_liquid(level, position, sample.second_layer, source)
                 .then_some(0);
         }
-        let expected = self.expected_depth(level, position, sample.kind);
+        let expected = self.expected_depth(level, position, sample);
         match expected {
             None => {
                 self.drain_or_clear(level, position, sample.second_layer);
@@ -215,7 +215,8 @@ impl Liquids {
         sources.count() >= 2
     }
 
-    fn expected_depth(&self, level: &Level, position: [i32; 3], kind: Kind) -> Option<i32> {
+    fn expected_depth(&self, level: &Level, position: [i32; 3], sample: Sample) -> Option<i32> {
+        let kind = sample.kind;
         let above = beside(position, UP);
         if self.sample(level, above).is_some_and(|s| s.kind == kind) {
             return Some(FALLING_DEPTH);
@@ -227,6 +228,9 @@ impl Liquids {
                 continue;
             };
             if self.can_fall_through(level, kind, beside(neighbor, DOWN)) {
+                continue;
+            }
+            if other.depth != 0 && effective_depth(other.depth) >= effective_depth(sample.depth) {
                 continue;
             }
             let candidate = effective_depth(other.depth) + kind.step();

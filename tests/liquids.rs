@@ -209,6 +209,24 @@ fn liquids_dry_up_when_the_source_is_gone() {
 }
 
 #[test]
+fn a_weaker_stream_cannot_feed_a_stronger_one_from_downstream() {
+    let mut rig = Rig::new(GameMode::Creative);
+    let near = [0, GROUND + 1, 0];
+    let far = [1, GROUND + 1, 0];
+    let flowing = rig.block_named("flowing_water");
+    let depth = |value| {
+        rig.server
+            .level()
+            .with_block_property(flowing, "liquid_depth", value)
+            .unwrap()
+    };
+    rig.set_blocks(vec![(near, depth(1)), (far, depth(2))]);
+    rig.server.ticks(6);
+
+    assert_eq!(rig.depth_at(near), None);
+}
+
+#[test]
 fn water_makes_new_sources_between_two_sources_and_lava_does_not() {
     let mut rig = Rig::new(GameMode::Creative);
     rig.set_block([0, GROUND + 1, 0], "water");
