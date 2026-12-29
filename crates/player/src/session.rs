@@ -342,6 +342,7 @@ pub struct PlaySession {
     runtime_id: u64,
     locale: Option<Arc<str>>,
     controls: xo_protocol::ClientControls,
+    fog: Vec<String>,
     game_mode: GameMode,
     default_mode: GameMode,
     is_operator: bool,
@@ -435,6 +436,7 @@ impl PlaySession {
             position: settings.position,
             locale: None,
             controls: xo_protocol::ClientControls::default(),
+            fog: Vec::new(),
             rotation: [0.0; 3],
             resync: None,
             ignored_inputs: 0,
@@ -622,6 +624,13 @@ impl PlaySession {
     #[must_use]
     pub fn client_controls(&self) -> xo_protocol::ClientControls {
         self.controls
+    }
+
+    pub(crate) fn set_fog(&mut self, fog: Vec<String>, out: &mut Vec<GamePacket>) {
+        if self.fog != fog {
+            self.fog.clone_from(&fog);
+            out.push(GamePacket::PlayerFog(fog));
+        }
     }
 
     pub(crate) fn set_client_controls(&mut self, controls: xo_protocol::ClientControls) {

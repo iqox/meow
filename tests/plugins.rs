@@ -9537,3 +9537,31 @@ fn plugins_can_read_the_latest_input_mode() {
     );
     assert_eq!(controls.input, Some(xo_protocol::InputMode::Touch));
 }
+
+#[test]
+fn fog_goes_only_to_the_player_and_can_be_cleared() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Change the fog for one player")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let code = build(&written("mist_fog", source), "mist_fog");
+    let mut server = server(GameMode::Survival, [plugin("fog", &code)]);
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    server.run(ana, "/mist true");
+    let fog = GamePacket::PlayerFog(vec!["minecraft:fog_ocean".to_owned()]);
+    let mut encoded = bytes::BytesMut::new();
+    fog.encode(&mut encoded).unwrap();
+    assert_eq!(&encoded[..4], &[0xa0, 1, 1, 19]);
+    assert!(server.packets(ana).contains(&fog));
+    assert!(!server.packets(ben).contains(&fog));
+    server.run(ana, "/mist false");
+    assert!(server.packets(ana).contains(&GamePacket::PlayerFog(vec![])));
+}

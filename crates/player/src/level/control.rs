@@ -1113,6 +1113,26 @@ impl PlayerControl<'_> {
         self.change(|session, out| session.set_hunger(hunger, out))
     }
 
+    pub fn set_fog(&mut self, fog: Vec<String>) -> &mut Self {
+        if fog.len() <= 16
+            && fog.iter().all(|name| {
+                name.len() <= 128
+                    && name.split_once(':').is_some_and(|(namespace, name)| {
+                        !namespace.is_empty()
+                            && !name.is_empty()
+                            && namespace.bytes().chain(name.bytes()).all(|byte| {
+                                byte.is_ascii_lowercase()
+                                    || byte.is_ascii_digit()
+                                    || b"_.-/".contains(&byte)
+                            })
+                    })
+            })
+        {
+            self.change(|session, out| session.set_fog(fog, out));
+        }
+        self
+    }
+
     pub fn set_natural_regeneration(&mut self, enabled: bool) -> &mut Self {
         self.change(|session, _| session.set_natural_regeneration(enabled))
     }

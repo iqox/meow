@@ -960,6 +960,7 @@ pub enum Order {
     ShowForm(PlayerNumber, u32, String, Vec<FormField>),
     CloseForms(PlayerNumber),
     SetNaturalRegeneration(PlayerNumber, bool),
+    SetFog(PlayerNumber, Vec<String>),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

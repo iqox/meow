@@ -73,6 +73,13 @@ impl Player {
         crate::menu::show_form(self, form, Box::new(submit));
     }
 
+    pub fn set_fog(self, fog: &[&str]) {
+        order(Order::SetFog(
+            self.0,
+            fog.iter().map(|name| (*name).to_owned()).collect(),
+        ));
+    }
+
     pub fn close_forms(self) {
         order(Order::CloseForms(self.0));
     }

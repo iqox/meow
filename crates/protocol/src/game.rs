@@ -152,6 +152,7 @@ pub const ID_SPAWN_PARTICLE: u16 = 118;
 pub const ID_TRANSFER: u16 = 85;
 pub const ID_FORM_REQUEST: u16 = 100;
 pub const ID_FORM_RESPONSE: u16 = 101;
+pub const ID_PLAYER_FOG: u16 = 160;
 pub const ID_CLOSE_FORMS: u16 = 310;
 pub const ID_NETWORK_STACK_LATENCY: u16 = 115;
 pub const ID_MOB_EFFECT: u16 = 28;
@@ -403,6 +404,7 @@ pub enum GamePacket {
     FormRequest(FormRequest),
     FormResponse(FormResponse),
     CloseForms,
+    PlayerFog(Vec<String>),
     CameraPresets(&'static [CameraPreset]),
     CameraInstruction(Box<CameraInstruction>),
     CameraShake(CameraShake),
@@ -503,6 +505,7 @@ impl GamePacket {
             Self::FormRequest(_) => ID_FORM_REQUEST,
             Self::FormResponse(_) => ID_FORM_RESPONSE,
             Self::CloseForms => ID_CLOSE_FORMS,
+            Self::PlayerFog(_) => ID_PLAYER_FOG,
             Self::CameraPresets(_) => ID_CAMERA_PRESETS,
             Self::CameraInstruction(_) => ID_CAMERA_INSTRUCTION,
             Self::CameraShake(_) => ID_CAMERA_SHAKE,
@@ -613,6 +616,12 @@ impl GamePacket {
             Self::Emote(value) => write_emote(&mut writer, value)?,
             Self::FormRequest(value) => write_form_request(&mut writer, value)?,
             Self::CloseForms => {}
+            Self::PlayerFog(fogs) => {
+                write_len(&mut writer, fogs.len())?;
+                for fog in fogs {
+                    writer.write_str(fog)?;
+                }
+            }
             Self::CameraPresets(value) => write_camera_presets(&mut writer, value)?,
             Self::CameraInstruction(value) => write_camera_instruction(&mut writer, value)?,
             Self::CameraShake(value) => write_camera_shake(&mut writer, value),

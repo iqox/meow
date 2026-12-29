@@ -1213,3 +1213,20 @@ fn steer_hint(player: Player) -> String {
     }
 }
 ```
+
+## Change the fog for one player
+
+Pass fog names from Minecraft or an active resource pack. Pass an empty list to return the player to the normal fog.
+
+```rust
+use xo::*;
+
+#[command("Enter or leave the mist")]
+fn mist(player: Player, enter: bool) {
+    if enter {
+        player.set_fog(&["minecraft:fog_ocean"]);
+    } else {
+        player.set_fog(&[]);
+    }
+}
+```

@@ -158,6 +158,7 @@ impl Level {
         );
         kept.get_or_insert_with(|| session.record());
         session.clear_effects(&mut packets);
+        session.set_fog(Vec::new(), &mut packets);
         session.clear_cooldowns(&mut packets);
         if session.food() < FULL_FOOD {
             session.set_food(FULL_FOOD, &mut packets);

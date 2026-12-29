@@ -358,6 +358,11 @@ pub(crate) fn obey(
             mirrored,
         } => buildings::paste(level, ledger, plugin, id, position, quarters, mirrored),
         Order::ForgetBuilding(id) => buildings::forget(ledger, id),
+        Order::SetFog(id, fog) => {
+            if let Some(mut player) = level.player(id) {
+                player.set_fog(fog);
+            }
+        }
         Order::CloseForms(id) => level.close_all_forms(id),
         Order::SetNaturalRegeneration(id, enabled) => {
             if let Some(mut player) = level.player(id) {
