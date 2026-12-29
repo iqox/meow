@@ -84,13 +84,22 @@ impl Module for Fire {
 
     fn settled(&mut self, level: &mut Control<'_, Self>, changed: &[[i32; 3]]) {
         for position in changed {
-            let above = beside(*position, [0, 1, 0]);
-            if is_fire(level, above)
-                && !holds_fire(level, above)
-                && level.may_edit(Zone::between(above, above))
+            for place in
+                std::iter::once(*position).chain(AROUND.map(|side| beside(*position, side)))
             {
-                let air = level.world().air();
-                let _ = level.set_block(above, air);
+                if !is_fire(level, place) {
+                    continue;
+                }
+                if !holds_fire(level, place) {
+                    if level.may_edit(Zone::between(place, place)) {
+                        let _ = level.set_block(place, level.world().air());
+                    }
+                } else if *position == place
+                    || beside(place, [0, -1, 0]) == *position
+                    || level.terrain().name_at(*position) == Some(TNT)
+                {
+                    keep_burning(level, place);
+                }
             }
         }
     }
@@ -269,11 +278,7 @@ fn light(level: &mut Control<'_, Fire>, id: PlayerId, position: [i32; 3], face: 
     let Some(flame) = flame.filter(|_| is_open && holds_fire(level, place)) else {
         return false;
     };
-    let is_lit = may_change(level, id, place, Some(flame)) && level.set_block(place, flame).is_ok();
-    if is_lit {
-        keep_burning(level, place);
-    }
-    is_lit
+    may_change(level, id, place, Some(flame)) && level.set_block(place, flame).is_ok()
 }
 
 fn put_out(level: &mut Control<'_, Fire>, id: PlayerId, position: [i32; 3]) {
@@ -325,6 +330,13 @@ fn may_change(
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn keep_burning(level: &mut Control<'_, Fire>, position: [i32; 3]) {
+    if burns_forever(level, position)
+        && !AROUND
+            .iter()
+            .any(|side| level.terrain().name_at(beside(position, *side)) == Some(TNT))
+    {
+        return;
+    }
     let ticks = BURNING_STEP + level.roll() * BURNING_VARIATION;
     level.schedule(position, ticks as u32);
 }

@@ -230,6 +230,7 @@ impl Level {
         let respawns_at_once = death.respawns_at_once;
         self.announce_death(id, &death, out);
         self.bury(id, &mut death, out);
+        self.check_home(id, out);
         self.facts
             .push_back(News::Of(id, Fact::Died(Box::new(death))));
         if respawns_at_once {

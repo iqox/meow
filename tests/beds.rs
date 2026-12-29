@@ -6,7 +6,7 @@ use xo_player::{
 };
 use xo_protocol::{
     ANIMATE_WAKE_UP, ActorMetadata, BlockAction, GameMode, GamePacket, INPUT_START_SNEAKING,
-    ItemStack, METADATA_BED_POSITION, METADATA_PLAYER_FLAGS, MetadataValue,
+    ItemStack, METADATA_BED_POSITION, METADATA_PLAYER_FLAGS, MetadataValue, PLAYER_ACTION_RESPAWN,
     PLAYER_ACTION_STOP_SLEEPING, PlayerAction,
 };
 use xo_testing::{GROUND, SPAWN, TestServer, catalog};
@@ -486,6 +486,63 @@ fn a_bed_broken_while_nobody_was_near_is_noticed_after_returning() {
         let lines = server.messages(ana);
         assert_eq!(lines.contains(&"%tile.bed.notValid".to_owned()), is_broken);
     }
+}
+
+#[test]
+fn replacing_a_broken_bed_on_the_death_screen_does_not_restore_the_spawn() {
+    let (mut server, ana) = with_bed();
+    click_bed(&mut server, ana, FOOT);
+    let leo = server.join("Leo");
+    server.ticks(10);
+    let [x, y, z] = FOOT;
+    server.console(&format!("fill {x} {y} {z} {x} {y} {z} air"));
+    let [x, y, z] = HEAD;
+    server.console(&format!("fill {x} {y} {z} {x} {y} {z} air"));
+    server.console("kill Ana");
+    server.tick();
+    server.messages(ana);
+    server.select(leo, 0);
+    server.click_block(leo, [2, GROUND, 1]);
+    server.ticks(10);
+    assert!(server.level().bed(HEAD).is_some());
+    server.respawn(ana);
+    assert_eq!(place_of(&server, ana), SPAWN);
+    assert_eq!(server.messages(ana), ["%tile.bed.notValid"]);
+}
+
+#[test]
+fn a_missing_bed_returns_a_player_to_spawn_even_if_they_moved_while_waiting() {
+    let (mut server, ana) = with_bed();
+    click_bed(&mut server, ana, FOOT);
+    server.messages(ana);
+    let [x, y, z] = HEAD;
+    server.console(&format!("fill {x} {y} {z} {x} {y} {z} air"));
+    server.console("tp Ana 3000 64 3000");
+    for _ in 0..UNLOAD_INTERVAL_TICKS * 3 {
+        server.input(ana, |_| {});
+        server.tick();
+        server.save();
+    }
+    assert_eq!(server.block_at(HEAD), None);
+
+    let mut out = Vec::new();
+    let level = server.level_mut();
+    level.run_console("kill Ana", &mut out);
+    level.handle(
+        ana,
+        GamePacket::PlayerAction(PlayerAction {
+            runtime_id: ana,
+            action: PLAYER_ACTION_RESPAWN,
+        }),
+        &mut out,
+    );
+    level.run_console("tp Ana 8 64 8", &mut out);
+    assert_eq!(place_of(&server, ana), [8.5, 64.0, 8.5]);
+    assert_eq!(server.block_at(HEAD), None);
+    server.ticks(20);
+
+    assert_eq!(place_of(&server, ana), SPAWN);
+    assert_eq!(server.messages(ana), ["%tile.bed.notValid"]);
 }
 
 #[test]

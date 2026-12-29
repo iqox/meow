@@ -337,6 +337,19 @@ fn a_crowded_chunk_keeps_the_item_in_the_frame() {
 }
 
 #[test]
+fn a_crowded_chunk_keeps_the_wall_of_a_filled_frame() {
+    let (mut server, ana) = framed_in(GameMode::Creative);
+    assert!(server.hold(ana, "diamond", 1));
+    click(&mut server, ana);
+    server.say(ana, "crowd");
+    server.tick();
+    server.break_block(ana, WALL);
+    server.ticks(5);
+    assert_eq!(server.block_at(WALL), Some("minecraft:stone"));
+    assert_eq!(shown(&server).as_deref(), Some("minecraft:diamond"));
+}
+
+#[test]
 fn a_frame_comes_back_from_the_disk() {
     let (mut server, ana) = framed_in(GameMode::Survival);
     assert!(server.hold(ana, "diamond", 1));

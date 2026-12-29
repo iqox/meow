@@ -724,6 +724,37 @@ fn items_burn_in_lava_or_fire_and_break_on_cactus() {
 }
 
 #[test]
+fn netherite_slows_down_when_it_moves_through_lava() {
+    let run = |blocks| {
+        let entity = dropped_entity("netherite_ingot", 1, [4.25, 64.5, 4.5], [0.2, 0.0, 0.0]);
+        let mut server = Server::new(with_entities(flat(blocks), vec![entity]));
+        server.spawn_at(1, InventoryItems::default(), [0.5, FLOOR, 0.5], [0.0; 3]);
+        server.tick();
+        let speed = server.only_item().velocity()[0];
+        server.ticks(3);
+        let id = server.level.dropped_items().iter().next().unwrap().0;
+        let mut encoded = Default::default();
+        for packet in server.take_sent(1) {
+            let is_item = match &packet {
+                GamePacket::AddItemActor(actor) => actor.runtime_id == id,
+                GamePacket::MoveActorAbsolute(actor) => actor.runtime_id == id,
+                GamePacket::SetActorMotion(actor) => actor.runtime_id == id,
+                _ => false,
+            };
+            if is_item {
+                packet.encode(&mut encoded).unwrap();
+            }
+        }
+        (speed, encoded.len())
+    };
+    let (air_speed, air_bytes) = run(&[]);
+    let (lava_speed, lava_bytes) = run(&[([4, 64, 4], block("lava"))]);
+    assert!(lava_speed < air_speed);
+    assert!(lava_bytes > 0 && lava_bytes <= air_bytes);
+    println!("item bytes per viewer in air and lava: {air_bytes}, {lava_bytes}");
+}
+
+#[test]
 fn an_item_burned_in_the_next_chunk_leaves_the_saved_one_it_came_from() {
     let lava: Vec<_> = (64..130).map(|y| ([16, y, 8], block("lava"))).collect();
     let mut server = physics(&lava, [2.5, 130.0, 8.5], [0.4, 0.0, 0.0]);
@@ -842,6 +873,26 @@ fn entities_xo_does_not_know_are_kept() {
         .zip(&others)
         .filter(|(stored, other)| format!("{stored:?}") == format!("{other:?}"));
     assert_eq!(kept.count(), others.len());
+}
+
+#[test]
+fn saving_an_imported_item_keeps_its_owner_and_thrower() {
+    let mut entity = dropped_entity("diamond", 1, [4.5, 66.0, 4.5], [0.0; 3]);
+    let tags = [("Owner", "Ana"), ("Thrower", "Leo")];
+    let NbtTag::Compound(fields) = &mut entity else {
+        unreachable!();
+    };
+    for (key, value) in tags {
+        fields.insert(key.to_owned(), NbtTag::String(value.to_owned()));
+    }
+    let mut server = Server::new(with_entities(flat(&[]), vec![entity]));
+    server.spawn_at(1, InventoryItems::default(), [40.5, FLOOR, 0.5], [0.0; 3]);
+    server.settle();
+    server.save();
+    let saved = &server.level.world().entities([0, 0])[0];
+    for (key, value) in tags {
+        assert_eq!(saved.get(key).and_then(NbtTag::as_str), Some(value));
+    }
 }
 
 #[test]

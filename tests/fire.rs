@@ -1,7 +1,9 @@
 use std::sync::mpsc::{Sender, channel};
 
 use xo_gameplay::{fire, gravity};
-use xo_player::{Control, Damage, Impact, Module, PlayerId, Zone, ZoneRules, Zones};
+use xo_player::{
+    Control, Damage, Impact, MAX_SCHEDULED_BLOCKS, Module, PlayerId, Zone, ZoneRules, Zones,
+};
 use xo_protocol::{
     ACTOR_FLAG_IGNITED, AddActor, GameMode, GamePacket, METADATA_FLAGS, METADATA_FUSE,
     MetadataValue,
@@ -99,6 +101,55 @@ fn fire_burns_forever_on_the_ground_of_the_nether() {
     fill(&mut server, NEAR, NEAR, "air");
     server.ticks(2);
     assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
+}
+
+#[test]
+fn fire_goes_out_when_its_only_side_support_is_removed() {
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let [x, y, z] = above(NEAR);
+    let support = [x + 1, y, z];
+    fill(&mut server, support, support, "oak_planks");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    fill(&mut server, NEAR, NEAR, "air");
+    server.ticks(2);
+    assert_eq!(server.block_at([x, y, z]), Some("minecraft:fire"));
+    fill(&mut server, support, support, "air");
+    server.ticks(2);
+    assert_eq!(server.block_at([x, y, z]), Some("minecraft:air"));
+}
+
+#[test]
+fn a_permanent_flame_leaves_room_for_other_scheduled_blocks() {
+    struct Count(Sender<usize>);
+
+    impl Module for Count {
+        type Player = ();
+
+        fn said(&mut self, level: &mut Control<'_, Self>, _: PlayerId, line: &xo_player::ChatLine) {
+            if line.message == "count" {
+                let capacity = Zone::between([-32, 100, -32], [31, 140, 31])
+                    .blocks()
+                    .take(MAX_SCHEDULED_BLOCKS)
+                    .take_while(|place| level.schedule(*place, 200))
+                    .count();
+                self.0.send(capacity).unwrap();
+            }
+        }
+    }
+
+    let (mut server, ana) = yard(GameMode::Survival, None);
+    let (tx, rx) = channel();
+    assert_eq!(server.level_mut().install(Count(tx)), Ok(()));
+    server.start();
+    fill(&mut server, NEAR, NEAR, "netherrack");
+    assert!(server.hold(ana, "flint_and_steel", 1));
+    click(&mut server, ana, NEAR);
+    server.ticks(50);
+    assert_eq!(server.block_at(above(NEAR)), Some("minecraft:fire"));
+    server.say(ana, "count");
+    server.tick();
+    assert_eq!(rx.try_recv(), Ok(MAX_SCHEDULED_BLOCKS));
 }
 
 #[test]

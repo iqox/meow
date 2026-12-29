@@ -237,6 +237,10 @@ impl<M: Module> Control<'_, M> {
         self.level.set_blocks(changes)
     }
 
+    pub fn set_blocks_spilling(&mut self, changes: &[([i32; 3], u32)]) -> bool {
+        self.level.set_blocks_spilling(changes)
+    }
+
     pub fn set_second_layer(&mut self, position: [i32; 3], block: u32) -> Result<(), EditError> {
         self.level.set_second_layer(position, block)
     }

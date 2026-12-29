@@ -165,6 +165,40 @@ fn an_offer_costs_levels_and_lapis_and_enchants() {
 }
 
 #[test]
+fn an_offer_without_a_matching_enchantment_cannot_be_bought() {
+    struct Seed;
+
+    impl Module for Seed {
+        type Player = ();
+
+        fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
+            level.player(id).unwrap().set_enchantment_seed(0);
+        }
+    }
+
+    let modules = Modules::default().with(enchanting::module).with(|| Seed);
+    let mut server = TestServer::with_modules(GameMode::Creative, &modules).unwrap();
+    server.start();
+    let id = server.join("Ana");
+    server.tick();
+    build(&mut server, false);
+    assert!(open(&mut server, id));
+
+    let options = offered(&mut server, id, "fishing_rod");
+    assert_eq!(options.len(), 3);
+    assert!(options[0].enchantments.is_empty(), "{options:?}");
+    assert!(!choose(&mut server, id, options[0].id));
+    assert!(
+        server
+            .player(id)
+            .unwrap()
+            .inventory()
+            .slot(TAKEN.into())
+            .is_none()
+    );
+}
+
+#[test]
 fn leaving_without_enchanting_keeps_the_offers() {
     let (mut server, id) = at_the_table(GameMode::Survival, 40, true);
     let profile = server.level().profile(id).unwrap().clone();
@@ -499,7 +533,7 @@ fn every_offer_fits_the_item_and_itself() {
         "mace",
         "stone_axe",
     ] {
-        let (mut server, id) = at_the_table(GameMode::Creative, 40, item != "fishing_rod");
+        let (mut server, id) = at_the_table(GameMode::Creative, 40, true);
         for _ in 0..12 {
             let options = offered(&mut server, id, item);
             assert_eq!(options.len(), 3, "{item}");
@@ -514,7 +548,6 @@ fn every_offer_fits_the_item_and_itself() {
 }
 
 fn check(item: &str, enchantments: &[(Enchantment, u8)]) {
-    assert!(!enchantments.is_empty(), "{item}");
     for (enchantment, level) in enchantments {
         assert!(enchantment_fits(*enchantment, item));
         assert!((1..=highest_enchantment_level(*enchantment)).contains(level));

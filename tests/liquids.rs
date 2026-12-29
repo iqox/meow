@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use xo_gameplay::liquids;
+use xo_nbt::NbtTag;
 use xo_player::{Control, MAX_SCHEDULED_BLOCKS, Module, PlayerId, Zone, ZoneRules, Zones};
 use xo_protocol::GameMode;
-use xo_testing::{GROUND, TestServer};
+use xo_testing::{GROUND, TestServer, catalog};
 
 type Job = Box<dyn FnOnce(&mut Control<'_, Harness>) + Send>;
 
@@ -313,6 +314,52 @@ fn water_washes_away_torches_and_plants_and_never_enters_full_blocks() {
 }
 
 #[test]
+fn water_drops_the_plant_when_it_washes_a_filled_pot() {
+    let catalog = catalog().unwrap();
+    let block = |name| catalog.blocks.default_state(name).unwrap();
+    let air = block("minecraft:air");
+    let mut layers = vec![air; 127];
+    layers.push(block("minecraft:stone"));
+    let mut world = xo_world::World::flat(air, &layers);
+    world.load([0, 0], world.generate([0, 0]));
+    let pot = [3, GROUND + 1, 0];
+    world.set(pot, block("minecraft:flower_pot")).unwrap();
+    let plant = NbtTag::Compound(
+        [
+            (
+                "name".to_owned(),
+                NbtTag::String("minecraft:cactus".to_owned()),
+            ),
+            ("states".to_owned(), NbtTag::Compound(Default::default())),
+        ]
+        .into(),
+    );
+    let data = NbtTag::Compound(
+        [
+            ("id".to_owned(), NbtTag::String("FlowerPot".to_owned())),
+            ("PlantBlock".to_owned(), plant),
+        ]
+        .into(),
+    );
+    world.set_block_data(pot, data).unwrap();
+    let mut server = TestServer::with_world(GameMode::Creative, world).unwrap();
+    assert_eq!(server.level_mut().install(liquids::module()), Ok(()));
+    server.start();
+    server.join("Ana");
+    server.ticks(4);
+    server.console(&format!("fill 2 {} 0 2 {} 0 water", pot[1], pot[1]));
+    server.ticks(12);
+    assert!(server.level().world().block_data(pot).is_none());
+    let level = server.level();
+    assert!(
+        level
+            .dropped_items()
+            .iter()
+            .any(|(_, item)| { level.item_name(item.stack()) == Some("minecraft:cactus") })
+    );
+}
+
+#[test]
 fn water_keeps_second_layer_of_waterlogged_blocks_and_flows_out() {
     let mut rig = Rig::new(GameMode::Creative);
     let slab = rig.block_named("oak_slab");
@@ -498,6 +545,29 @@ fn buckets_place_waterlog_and_scoop_in_survival() {
         Some("minecraft:air")
     );
     assert_eq!(held_name(&rig).as_deref(), Some("minecraft:water_bucket"));
+}
+
+#[test]
+fn a_bucket_leaves_the_far_side_of_a_reachable_block_alone() {
+    let mut rig = Rig::new(GameMode::Survival);
+    let ana = rig.ana();
+    let near = [6, GROUND + 1, 0];
+    let far = [7, GROUND + 1, 0];
+    rig.set_block(near, "stone");
+    assert!(rig.server.hold(ana, "water_bucket", 1));
+    rig.server.click_face(ana, near, 5);
+    rig.server.ticks(2);
+    assert_eq!(rig.depth_at(far), None);
+    let level = rig.server.level();
+    assert_eq!(
+        level
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .held()
+            .and_then(|stack| level.item_name(stack)),
+        Some("minecraft:water_bucket"),
+    );
 }
 
 #[test]

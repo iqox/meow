@@ -362,14 +362,22 @@ pub(crate) fn other_half_of_bed(
         Some((state.states.get("direction")?.as_i32()?, is_head))
     };
     let (direction, is_head) = half(position)?;
+    let other = beside_bed_half(position, direction, is_head)?;
+    (half(other)? == (direction, !is_head)).then_some(other)
+}
+
+pub(crate) fn beside_bed_half(
+    position: [i32; 3],
+    direction: i32,
+    is_head: bool,
+) -> Option<[i32; 3]> {
     let foot_to_head = [3, 4, 2, 5].get(usize::try_from(direction).ok()?)?;
     let face = if is_head {
         opposite_face(*foot_to_head)
     } else {
         *foot_to_head
     };
-    let other = neighbour(position, face)?;
-    (half(other)? == (direction, !is_head)).then_some(other)
+    neighbour(position, face)
 }
 
 pub(crate) fn is_two_high(name: &str) -> bool {

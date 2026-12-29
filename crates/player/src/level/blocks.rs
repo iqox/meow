@@ -139,6 +139,39 @@ impl Level {
         Ok(changed)
     }
 
+    pub(super) fn set_blocks_spilling(&mut self, changes: &[([i32; 3], u32)]) -> bool {
+        if changes.len() > MAX_CHANGED_BLOCKS {
+            return false;
+        }
+        let mut reserved = BTreeMap::<_, usize>::new();
+        let mut spilled = BTreeMap::new();
+        for &(position, block) in changes {
+            if self.world.block(position) == Some(block)
+                || self.world.block_data(position).is_none()
+                || spilled.contains_key(&position)
+            {
+                continue;
+            }
+            let Some(contents) = self.dropped.contents_to_scatter(&self.world, position) else {
+                return false;
+            };
+            let column = column_position(position);
+            let used = reserved.entry(column).or_default();
+            *used += contents.len();
+            if *used > self.dropped.room(&self.world, column) {
+                return false;
+            }
+            spilled.insert(position, contents);
+        }
+        if self.set_blocks(changes).is_err() {
+            return false;
+        }
+        for (position, contents) in spilled {
+            self.dropped.scatter(position, contents);
+        }
+        true
+    }
+
     pub(super) fn set_second_layer(
         &mut self,
         position: [i32; 3],

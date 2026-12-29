@@ -1,9 +1,11 @@
 use xo_protocol::{GameMode, GamePacket, Text};
 
-use super::{Level, LevelEvent, MemberState, PlayerId, chunk_of, push_packets};
-use crate::bed::{Bed, Bedroom, lying_on};
+use super::{Level, LevelEvent, MemberState, PlayerId, push_packets};
+use crate::bed::{BED, Bed, Bedroom, lying_on};
+use crate::placement::{beside_bed_half, integer};
 use crate::record::Home;
 use crate::session::PlaySession;
+use xo_world::column_position;
 
 const HOME_MISSING: &str = "%tile.bed.notValid";
 const HOME_DISTANCE: f32 = 3.0;
@@ -96,9 +98,7 @@ impl Level {
         let home = || {
             let home = session.home_in(&self.atlas.name)?;
             match home.bed {
-                Some(bed) if self.world.is_loaded(chunk_of(lying_on(bed))) => {
-                    self.place_at_bed(bed)
-                }
+                Some(bed) if self.missing_bed_column(bed).is_none() => self.place_at_bed(bed),
                 _ => Some(home.position),
             }
         };
@@ -128,7 +128,7 @@ impl Level {
             {
                 gone.push(id);
             }
-            if session.returns_to_bed() && session.is_alive() {
+            if session.returns_to_bed() {
                 returning.push(id);
             }
         }
@@ -150,15 +150,32 @@ impl Level {
         else {
             return;
         };
-        if !self.world.is_loaded(chunk_of(lying_on(bed))) {
+        if !session.missed_bed
+            && let Some(column) = self.missing_bed_column(bed)
+            && !self.failed_columns.contains(&column)
+        {
+            self.request_all([column]);
             return;
         }
         let position = session.position();
-        let place = self.place_at_bed(bed);
+        let place = if session.missed_bed {
+            None
+        } else {
+            self.place_at_bed(bed)
+        };
         let spawn = self.settings.position;
+        if !session.is_alive() {
+            if place.is_none()
+                && let Some(session) = self.session_mut(id)
+            {
+                session.miss_bed(spawn);
+            }
+            return;
+        }
         let is_waiting = is_near(position, home) || position == spawn;
         if let Some(session) = self.session_mut(id) {
             session.return_to_bed(false);
+            session.missed_bed = false;
             if place.is_none() {
                 session.settle_at(None);
             }
@@ -170,9 +187,9 @@ impl Level {
             };
             push_packets(id, vec![GamePacket::Text(missing)], out);
         }
-        let place = place.unwrap_or(spawn);
-        if is_waiting && place != position {
-            self.move_player(id, place, out);
+        let destination = place.unwrap_or(spawn);
+        if (place.is_none() || is_waiting) && destination != position {
+            self.move_player(id, destination, out);
         }
     }
 
@@ -180,6 +197,21 @@ impl Level {
         let bedroom = self.bedroom();
         let bed = bedroom.bed(bed)?;
         bedroom.place_beside(bed)
+    }
+
+    fn missing_bed_column(&self, bed: [i32; 3]) -> Option<[i32; 2]> {
+        let head = column_position(bed);
+        if !self.world.is_loaded(head) {
+            return Some(head);
+        }
+        let state = self.catalog.blocks.state(self.world.block(bed)?)?;
+        if state.name != BED {
+            return None;
+        }
+        let direction = integer(state.states.get("direction")?)?;
+        let is_head = integer(state.states.get("head_piece_bit")?)? != 0;
+        let other = column_position(beside_bed_half(bed, direction, is_head)?);
+        (!self.world.is_loaded(other)).then_some(other)
     }
 }
 

@@ -10,11 +10,12 @@ use xo_protocol::{
 };
 use xo_world::{MIN_Y, World, column_position};
 
+use crate::block_drops::picked_item;
 use crate::container::filled_box;
 use crate::frame::{framed_stack, is_frame};
 use crate::inventory::same_item;
-use crate::record::RecordError;
-use crate::stored_item::{StoredStack, known_items, read_stored, write_item};
+use crate::record::{RecordError, stored_block};
+use crate::stored_item::{StoredStack, item_named, known_items, read_stored, write_item};
 
 pub const MAX_DROPPED_ITEMS_PER_CHUNK: usize = 256;
 pub const FIRST_DROPPED_ITEM_ID: u64 = 1 << 32;
@@ -35,6 +36,7 @@ const ESCAPE_SPEED: f64 = 0.2;
 const MAX_SPEED: f64 = 4.0;
 const STILL_SPEED: f64 = 0.003;
 const WATER_DRAG: f64 = 0.01;
+const LAVA_DRAG: f64 = 0.2;
 const WATER_LIFT: f64 = 0.0005;
 const MAX_WATER_RISE: f64 = 0.06;
 const WATER_LEVELS: f64 = 9.0;
@@ -56,6 +58,7 @@ const POSITION: &str = "Pos";
 const MOTION: &str = "Motion";
 const AGE: &str = "Age";
 const PICKUP_DELAY: &str = "PickupDelay";
+const ITEM_NAMES: [&str; 2] = ["Owner", "Thrower"];
 const LIQUID_DEPTH: &str = "liquid_depth";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +68,7 @@ pub struct DroppedItem {
     velocity: [f64; 3],
     age: i16,
     pickup_delay: i16,
+    names: [Option<Arc<str>>; 2],
     is_on_ground: bool,
     is_resting: bool,
 }
@@ -142,6 +146,7 @@ impl DroppedItem {
             velocity,
             age: 0,
             pickup_delay,
+            names: [None, None],
             is_on_ground: false,
             is_resting: false,
         }
@@ -211,6 +216,7 @@ impl DroppedItem {
         let ticks = |name| entity.get(name).and_then(NbtTag::as_i16).unwrap_or(0);
         let item = Self {
             age: ticks(AGE),
+            names: ITEM_NAMES.map(|key| entity.get(key).and_then(NbtTag::as_str).map(Arc::from)),
             ..Self::thrown(stack, position, velocity, ticks(PICKUP_DELAY).max(0))
         };
         (item.chunk() == chunk).then_some(item)
@@ -227,8 +233,19 @@ impl DroppedItem {
             (PICKUP_DELAY, NbtTag::Short(self.pickup_delay)),
             ("Health", NbtTag::Short(HEALTH)),
         ];
-        let fields = fields.map(|(name, value)| (name.to_owned(), value));
-        Ok(NbtTag::Compound(fields.into()))
+        let names = ITEM_NAMES
+            .into_iter()
+            .zip(&self.names)
+            .filter_map(|(key, name)| {
+                Some((key.to_owned(), NbtTag::String(name.as_deref()?.to_owned())))
+            });
+        Ok(NbtTag::Compound(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .chain(names)
+                .collect(),
+        ))
     }
 
     fn body(&self) -> Body {
@@ -256,6 +273,7 @@ impl DroppedItem {
 
     fn advance(&mut self, terrain: &Terrain<'_>, may_enter: &dyn Fn([i32; 2]) -> bool) {
         let water = terrain.water_at(self.position);
+        let lava = water.is_none() && terrain.is_in_lava(self.position);
         if water.is_some() {
             self.velocity[0] *= 1.0 - WATER_DRAG;
             self.velocity[2] *= 1.0 - WATER_DRAG;
@@ -264,6 +282,9 @@ impl DroppedItem {
             }
         } else {
             self.velocity[1] -= GRAVITY;
+            if lava {
+                self.velocity = self.velocity.map(|axis| axis * (1.0 - LAVA_DRAG));
+            }
         }
         let body = self.body();
         let is_stuck = terrain.overlaps(body);
@@ -441,6 +462,25 @@ impl DroppedItems {
                     .into_iter()
                     .collect()
             }
+            Some(data) if state.is_some_and(|state| state.name == "minecraft:flower_pot") => {
+                match data.get("PlantBlock") {
+                    Some(plant) => {
+                        let (name, states) = stored_block(plant).ok()?;
+                        let catalog = &self.catalog;
+                        let item = catalog.blocks.hash(name, states).and_then(|block| {
+                            picked_item(&catalog.blocks, &catalog.mining, &catalog.creative, block)
+                        });
+                        vec![item.or_else(|| item_named(name, catalog))?]
+                    }
+                    None if data
+                        .get("item")
+                        .is_some_and(|item| item.as_i16() != Some(0)) =>
+                    {
+                        return None;
+                    }
+                    None => Vec::new(),
+                }
+            }
             Some(data) => known_items(data, &self.catalog)?,
             None => Vec::new(),
         };
@@ -453,8 +493,18 @@ impl DroppedItems {
         position: [i32; 3],
         stacks: impl Iterator<Item = &'a ItemStack> + Clone,
     ) -> Option<Scatter> {
+        self.plan_scatter_reserving(world, position, stacks, 0)
+    }
+
+    pub(crate) fn plan_scatter_reserving<'a>(
+        &self,
+        world: &World,
+        position: [i32; 3],
+        stacks: impl Iterator<Item = &'a ItemStack> + Clone,
+        reserved: usize,
+    ) -> Option<Scatter> {
         let chunk = column_position(position);
-        let room = self.room(world, chunk);
+        let room = self.room(world, chunk).saturating_sub(reserved);
         let largest =
             |stack: &ItemStack| u16::from(self.catalog.stack_sizes.max(stack.network_id)).max(1);
         let needed: usize = stacks
@@ -490,7 +540,9 @@ impl DroppedItems {
                     break;
                 }
                 let Some(item) = self.items.get(id).filter(|item| {
-                    item.pickup_delay != NEVER_PICKED_UP && same_item(&item.stack, stack)
+                    item.pickup_delay != NEVER_PICKED_UP
+                        && item.names == [None, None]
+                        && same_item(&item.stack, stack)
                 }) else {
                     continue;
                 };
@@ -650,6 +702,7 @@ impl DroppedItems {
             let Some(other) = self.items.get(&other_id).filter(|other| {
                 other_id != kept.0
                     && other.is_resting
+                    && other.names == kept.1.names
                     && same_item(&other.stack, &kept.1.stack)
                     && other.stack.count.saturating_add(kept.1.stack.count) <= max
             }) else {
@@ -1067,6 +1120,29 @@ impl Terrain<'_> {
         let height = if depth < 8 { 8 - depth } else { 8 };
         let surface = f64::from(block[1]) + f64::from(height) / WATER_LEVELS;
         (position[1] <= surface + CONTACT).then_some(Some(surface))
+    }
+
+    fn is_in_lava(&self, position: [f64; 3]) -> bool {
+        let block = block_at(position);
+        let state = self
+            .world
+            .block(block)
+            .and_then(|block| self.blocks.state(block));
+        let Some(state) = state.filter(|state| {
+            matches!(
+                state.name.as_str(),
+                "minecraft:lava" | "minecraft:flowing_lava"
+            )
+        }) else {
+            return false;
+        };
+        let depth = state
+            .states
+            .get(LIQUID_DEPTH)
+            .and_then(NbtTag::as_i32)
+            .unwrap_or(0);
+        let height = if depth < 8 { 8 - depth.max(0) } else { 8 };
+        position[1] <= f64::from(block[1]) + f64::from(height) / WATER_LEVELS + CONTACT
     }
 
     pub(crate) fn is_water(&self, position: [i32; 3]) -> bool {

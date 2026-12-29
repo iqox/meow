@@ -494,7 +494,7 @@ impl Liquids {
                 washed.push((position, old));
             }
         }
-        if level.set_blocks(changes).is_err() {
+        if !level.set_blocks_spilling(changes) {
             return false;
         }
         for (position, old) in washed {
@@ -510,7 +510,7 @@ impl Liquids {
                     && !self.is_liquid(lower)
                     && !level.is_supported(below)
                     && level.may_edit(Zone::between(below, below))
-                    && level.set_block(below, air).is_ok()
+                    && level.set_blocks_spilling(&[(below, air)])
                 {
                     for stack in level.block_drops(lower) {
                         let _ = level.drop_item(below, stack);
@@ -536,7 +536,7 @@ impl Liquids {
                 break;
             }
             let is_upper = level.block_property(block, UPPER_HALF) == Some(1);
-            if level.set_block(above, air).is_err() {
+            if !level.set_blocks_spilling(&[(above, air)]) {
                 break;
             }
             if !is_upper {
@@ -833,9 +833,12 @@ impl Liquids {
         if !in_bounds(target) || !is_loaded(level, target) {
             return;
         }
-        let allowed = level
-            .player(id)
-            .is_some_and(|mut player| player.may_place(target, source));
+        let allowed = level.player(id).is_some_and(|mut player| {
+            player
+                .session()
+                .is_some_and(|session| session.within_reach(target))
+                && player.may_place(target, source)
+        });
         if !allowed {
             return;
         }
@@ -905,9 +908,12 @@ impl Liquids {
         let Some((target, sample)) = found else {
             return;
         };
-        let allowed = level
-            .player(id)
-            .is_some_and(|mut player| player.may_break(target));
+        let allowed = level.player(id).is_some_and(|mut player| {
+            player
+                .session()
+                .is_some_and(|session| session.within_reach(target))
+                && player.may_break(target)
+        });
         if !allowed {
             return;
         }

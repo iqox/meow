@@ -17,7 +17,6 @@ const FEWEST_BONUS: u32 = 850;
 const BONUS_STEPS: u32 = 151;
 const WHOLE: u32 = 1_000;
 const MORE_CHANCES: u32 = 50;
-const STRONGEST: u32 = 100;
 const WORDS_IN_NAME: usize = 3;
 const WORDS: [&str; 16] = [
     "amber", "breeze", "cinder", "drift", "ember", "frost", "glimmer", "hollow", "ivory", "jade",
@@ -250,7 +249,7 @@ impl Module for Enchanting {
         };
         let offered = player.data.offers.get(*offer)?;
         let laid = player.data.laid.as_ref()?;
-        if laid.stack != *item || item.count != 1 {
+        if laid.stack != *item || item.count != 1 || offered.enchantments.is_empty() {
             return None;
         }
         let price = u8::try_from(*offer).ok()?.checked_add(1)?;
@@ -334,10 +333,7 @@ impl Kind {
         let power = levels + 1 + dice.below(half) + dice.below(half);
         let bonus = FEWEST_BONUS + dice.below(BONUS_STEPS) + dice.below(BONUS_STEPS);
         let power = ((power * bonus + WHOLE / 2) / WHOLE).max(1);
-        let mut possible = (power..=STRONGEST)
-            .map(|power| self.possible(power))
-            .find(|possible| !possible.is_empty())
-            .unwrap_or_default();
+        let mut possible = self.possible(power);
         let mut chosen = Vec::new();
         let mut chance = power;
         while let Some((enchantment, level)) = dice.pick(&possible) {

@@ -36,7 +36,7 @@ use xo_protocol::{
     WORLD_EVENT_HIT_BLOCK, WORLD_EVENT_START_CRACKS, WORLD_EVENT_STOP_CRACKS,
     WORLD_EVENT_UPDATE_CRACKS, WorldEvent, WorldSound, clamp_chunk_radius,
 };
-use xo_world::{World, visible_block_data};
+use xo_world::{World, column_position, visible_block_data};
 
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement, Surroundings};
 use crate::bed::{BED, Bedroom, bed_data, head_of_bed, lying_on};
@@ -414,6 +414,7 @@ pub struct PlaySession {
     home: Option<Home>,
     bed: Option<[i32; 3]>,
     returns_to_bed: bool,
+    pub(crate) missed_bed: bool,
     respawn_place: [f32; 3],
     sees_death_screen: bool,
 }
@@ -498,6 +499,7 @@ impl PlaySession {
             home: None,
             bed: None,
             returns_to_bed: false,
+            missed_bed: false,
             respawn_place: settings.position,
             sees_death_screen: false,
         };
@@ -791,6 +793,11 @@ impl PlaySession {
 
     pub(crate) fn return_to_bed(&mut self, returns: bool) {
         self.returns_to_bed = returns;
+    }
+
+    pub(crate) fn miss_bed(&mut self, spawn: [f32; 3]) {
+        self.missed_bed = true;
+        self.respawn_place = spawn;
     }
 
     pub(crate) fn returns_to_bed(&self) -> bool {
@@ -3733,6 +3740,24 @@ impl PlaySession {
             && let Some(contents) = dropped.contents_to_scatter(world, position)
         {
             let parts = self.broken_with(world, position);
+            let chunk = column_position(position);
+            let mut reserved = BTreeMap::<_, usize>::new();
+            for &part in parts.iter().skip(1) {
+                if world.block(part).is_some_and(|block| self.is_frame(block)) {
+                    let Some(stacks) = dropped.contents_to_scatter(world, part) else {
+                        send_block(world, position, out);
+                        return;
+                    };
+                    let column = column_position(part);
+                    let used = reserved.entry(column).or_default();
+                    *used += stacks.len();
+                    if *used > dropped.room(world, column) {
+                        send_block(world, position, out);
+                        return;
+                    }
+                }
+            }
+            let reserved = reserved.get(&chunk).copied().unwrap_or_default();
             let mut broken = BlockBreak {
                 position,
                 block,
@@ -3746,12 +3771,19 @@ impl PlaySession {
                 return;
             }
             let drops = &broken.drops;
-            let ground = dropped.plan_scatter(world, position, contents.iter().chain(drops));
+            let ground = dropped.plan_scatter_reserving(
+                world,
+                position,
+                contents.iter().chain(drops),
+                reserved,
+            );
             let picks_up =
                 ground.is_none() && !drops.is_empty() && self.inventory.has_room_for(drops);
             let ground = ground.or_else(|| {
                 picks_up
-                    .then(|| dropped.plan_scatter(world, position, contents.iter()))
+                    .then(|| {
+                        dropped.plan_scatter_reserving(world, position, contents.iter(), reserved)
+                    })
                     .flatten()
             });
             let Some(ground) = ground else {
@@ -4015,15 +4047,15 @@ impl PlaySession {
     }
 
     fn scatter_fallen(&mut self, dropped: &mut DroppedItems) {
+        for (position, stack) in std::mem::take(&mut self.spilled) {
+            dropped.scatter(position, vec![stack]);
+        }
         for (position, block) in std::mem::take(&mut self.fallen) {
             if let Some(state) = self.blocks.state(block) {
                 let harvest = Harvest::default();
                 let drops = drops_of(&self.mining, state, harvest, &mut || dropped.next_roll());
                 dropped.scatter(position, drops);
             }
-        }
-        for (position, stack) in std::mem::take(&mut self.spilled) {
-            dropped.scatter(position, vec![stack]);
         }
     }
 
@@ -4129,8 +4161,9 @@ impl PlaySession {
         Some(previous)
     }
 
+    #[must_use]
     #[allow(clippy::cast_precision_loss)]
-    fn within_reach(&self, position: [i32; 3]) -> bool {
+    pub fn within_reach(&self, position: [i32; 3]) -> bool {
         let [x, y, z] = self.position;
         let eye = [x, y + PLAYER_EYE_HEIGHT, z];
         let distance: f32 = position

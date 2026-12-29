@@ -750,25 +750,32 @@ fn water_hit(
     step: [f64; 3],
     limit: f64,
 ) -> Option<[f64; 3]> {
-    if let Some(surface) = terrain.water_surface(start) {
-        return Some([start[0], surface, start[2]]);
-    }
-    for sample in [0.5 * limit, limit] {
-        let point = std::array::from_fn(|axis| start[axis] + step[axis] * sample);
-        if let Some(surface) = terrain.water_surface(point) {
-            let ratio = if start[1] > surface && (start[1] - point[1]).abs() > 1e-9 {
-                ((start[1] - surface) / (start[1] - point[1])).clamp(0.0, 1.0) * sample
-            } else {
-                sample
-            };
-            return Some([
-                start[0] + step[0] * ratio,
-                surface,
-                start[2] + step[2] * ratio,
-            ]);
+    const EDGE: f64 = 0.000_1;
+    let end: [f64; 3] = std::array::from_fn(|axis| start[axis] + step[axis] * limit);
+    let [x0, y0, z0] = block_at(std::array::from_fn(|axis| start[axis].min(end[axis])));
+    let [x1, y1, z1] = block_at(std::array::from_fn(|axis| start[axis].max(end[axis])));
+    let mut first = None;
+    for x in x0..=x1 {
+        for y in y0..=y1 {
+            for z in z0..=z1 {
+                let low = [x, y, z].map(f64::from);
+                let Some(surface) = terrain.water_surface(low) else {
+                    continue;
+                };
+                let high = [low[0] + 1.0, (low[1] + 1.0).min(surface), low[2] + 1.0];
+                if let Some((part, _)) = entry(Body { low, high }, start, step)
+                    && part <= limit
+                    && first.is_none_or(|(earlier, _)| part < earlier)
+                {
+                    let inside = |axis: usize| {
+                        (start[axis] + step[axis] * part).clamp(low[axis], high[axis] - EDGE)
+                    };
+                    first = Some((part, [inside(0), surface - EDGE, inside(2)]));
+                }
+            }
         }
     }
-    None
+    first.map(|(_, position)| position)
 }
 
 #[allow(clippy::cast_possible_truncation)]

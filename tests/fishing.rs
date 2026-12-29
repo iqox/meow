@@ -142,6 +142,42 @@ fn wait_for_bite(server: &mut TestServer, viewer: PlayerId, hook_id: u64, limit:
 }
 
 #[test]
+fn a_hook_can_catch_fish_in_a_thin_layer_over_a_solid_floor() {
+    let catalog = xo_testing::catalog().unwrap();
+    let stone = catalog.blocks.default_state("minecraft:stone").unwrap();
+    let air = catalog.blocks.default_state("minecraft:air").unwrap();
+    let base = catalog
+        .blocks
+        .default_state("minecraft:flowing_water")
+        .unwrap();
+    let mut states = catalog.blocks.state(base).unwrap().states.clone();
+    states.insert("liquid_depth".to_owned(), xo_nbt::NbtTag::Int(7));
+    let thin = catalog
+        .blocks
+        .hash("minecraft:flowing_water", &states)
+        .unwrap();
+    let mut layers = vec![air; 127];
+    layers.push(stone);
+    let mut world = xo_world::World::flat(air, &layers);
+    world.load([0, 0], world.generate([0, 0]));
+    world.set([0, 64, 0], thin).unwrap();
+    let mut server = TestServer::with_world(GameMode::Survival, world).unwrap();
+    assert_eq!(server.level_mut().install(fishing::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.ticks(10);
+    server.console("tp Ana 0 65 0");
+    assert!(server.hold(ana, "fishing_rod", 1));
+    server.input(ana, |input| input.pitch = 90.0);
+    server.ticks(6);
+    server.click_air(ana);
+    server.tick();
+    let packets = server.packets(ana);
+    let hook = added_hooks(&packets)[0].0;
+    wait_for_bite(&mut server, ana, hook, 650);
+}
+
+#[test]
 fn throwing_and_pulling_keeps_rod_and_sets_owner() {
     let (mut server, ana, leo) = server_with(GameMode::Survival);
     server.console("fill 2 64 0 2 64 0 chest");
