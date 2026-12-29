@@ -113,4 +113,6 @@ pub enum ProtocolError {
     UnknownTransactionType(u32),
     #[error("invalid map item data area")]
     InvalidMapArea,
+    #[error("packet {0} must come from the server")]
+    UnexpectedClientPacket(u16),
 }

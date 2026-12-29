@@ -332,6 +332,7 @@ impl Column {
             .map_or(0, |index| index + 1);
         let mut payload = BytesMut::new();
         let mut writer = Writer::new(&mut payload);
+        let mut blob_ends = Vec::with_capacity(count + 1);
         let empty = Arc::new(SubChunk::filled(self.air));
         let layers = self.sub_chunks.iter().zip(&self.second_layer);
         for ((first, second), index) in layers.take(count).zip(MIN_Y >> 4..) {
@@ -342,8 +343,10 @@ impl Column {
             if let Some(second) = second {
                 second.write(&mut writer);
             }
+            blob_ends.push(writer.len());
         }
         self.biomes.write(&mut writer);
+        blob_ends.push(writer.len());
         writer.write_u8(0);
         self.block_data.write_visible(&mut writer);
         LevelChunk {
@@ -351,6 +354,7 @@ impl Column {
             z: 0,
             sub_chunk_count: u32::try_from(count).unwrap_or(0),
             payload: payload.freeze(),
+            blob_ends: blob_ends.into(),
         }
     }
 }

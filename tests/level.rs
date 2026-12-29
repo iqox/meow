@@ -124,6 +124,7 @@ fn packet_of(world: &World, position: [i32; 2]) -> LevelChunk {
         z: 0,
         sub_chunk_count: u32::MAX,
         payload: Bytes::new(),
+        blob_ends: Default::default(),
     })
 }
 

@@ -42,6 +42,7 @@ impl Flat {
             z,
             sub_chunk_count: u32::MAX,
             payload: Bytes::new(),
+            blob_ends: Default::default(),
         })
     }
 }

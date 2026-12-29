@@ -7,6 +7,7 @@ mod batch;
 mod biome;
 mod budget;
 mod camera;
+mod chunk_cache;
 mod combat;
 mod command;
 mod compression;
@@ -80,6 +81,10 @@ pub use camera::{
     INPUT_LOCK_DISMOUNT, INPUT_LOCK_FORWARD, INPUT_LOCK_JUMP, INPUT_LOCK_LATERAL_MOVEMENT,
     INPUT_LOCK_LEFT, INPUT_LOCK_MOUNT, INPUT_LOCK_MOVEMENT, INPUT_LOCK_RIGHT, INPUT_LOCK_SNEAK,
     MAX_SPLINE_POINTS, MIN_CURVED_SPLINE_POINTS, MIN_STRAIGHT_SPLINE_POINTS, ShakeKind,
+};
+pub use chunk_cache::{
+    CacheBlob, ChunkCache, ClientCacheBlobStatus, ID_CLIENT_CACHE_BLOB_STATUS,
+    ID_CLIENT_CACHE_MISS_RESPONSE, ID_CLIENT_CACHE_STATUS,
 };
 pub use combat::{
     DeathInfo, EffectChange, MobEffect, PLAYER_ACTION_RESPAWN, PLAYER_ACTION_STOP_SLEEPING,

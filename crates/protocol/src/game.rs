@@ -16,6 +16,10 @@ use crate::camera::{
     CameraInstruction, CameraPreset, CameraShake, write_camera_instruction, write_camera_presets,
     write_camera_shake,
 };
+use crate::chunk_cache::{
+    CacheBlob, ClientCacheBlobStatus, ID_CLIENT_CACHE_BLOB_STATUS, ID_CLIENT_CACHE_MISS_RESPONSE,
+    ID_CLIENT_CACHE_STATUS, write_misses,
+};
 use crate::combat::{
     DeathInfo, MobEffect, PlayerAction, Respawn, read_player_action, read_respawn,
     write_death_info, write_mob_effect, write_respawn,
@@ -300,6 +304,7 @@ pub struct LevelChunk {
     pub z: i32,
     pub sub_chunk_count: u32,
     pub payload: Bytes,
+    pub blob_ends: Arc<[usize]>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -406,6 +411,9 @@ pub enum GamePacket {
     MapItemData(Box<MapItemData>),
     MapInfoRequest(i64),
     Raw(RawPacket),
+    ClientCacheStatus(bool),
+    ClientCacheBlobStatus(ClientCacheBlobStatus),
+    ClientCacheMissResponse(Vec<CacheBlob>),
 }
 
 impl GamePacket {
@@ -503,6 +511,9 @@ impl GamePacket {
             Self::MapItemData(_) => ID_CLIENTBOUND_MAP_ITEM_DATA,
             Self::MapInfoRequest(_) => ID_MAP_INFO_REQUEST,
             Self::Raw(raw) => raw.id,
+            Self::ClientCacheStatus(_) => ID_CLIENT_CACHE_STATUS,
+            Self::ClientCacheBlobStatus(_) => ID_CLIENT_CACHE_BLOB_STATUS,
+            Self::ClientCacheMissResponse(_) => ID_CLIENT_CACHE_MISS_RESPONSE,
         }
     }
 
@@ -529,7 +540,7 @@ impl GamePacket {
                 writer.write_var_u32(update.radius);
                 writer.write_u32_le(0);
             }
-            Self::LevelChunk(chunk) => write_level_chunk(&mut writer, chunk)?,
+            Self::LevelChunk(chunk) => write_level_chunk(&mut writer, chunk, None)?,
             Self::PlayStatus(status) => writer.write_u32_be(status.status.to_wire() as u32),
             Self::CreativeContent(creative) => write_creative_content(&mut writer, creative)?,
             Self::CraftingData(data) => write_crafting_data(&mut writer, data)?,
@@ -609,6 +620,9 @@ impl GamePacket {
             Self::NetworkStackLatency(value) => write_network_stack_latency(&mut writer, value),
             Self::MapItemData(map) => write_map_item_data(&mut writer, map)?,
             Self::Raw(raw) => writer.write_slice(&raw.payload),
+            Self::ClientCacheStatus(enabled) => writer.write_bool(*enabled),
+            Self::ClientCacheBlobStatus(status) => status.write(&mut writer)?,
+            Self::ClientCacheMissResponse(blobs) => write_misses(&mut writer, blobs)?,
             Self::ResourcePackClientResponse(_)
             | Self::RequestChunkRadius(_)
             | Self::SetLocalPlayerAsInitialised(_)
@@ -669,6 +683,13 @@ impl GamePacket {
                 Self::NetworkStackLatency(read_network_stack_latency(&mut reader)?)
             }
             ID_MAP_INFO_REQUEST => Self::MapInfoRequest(read_map_info_request(&mut reader)?),
+            ID_CLIENT_CACHE_STATUS => Self::ClientCacheStatus(reader.read_bool()?),
+            ID_CLIENT_CACHE_BLOB_STATUS => {
+                Self::ClientCacheBlobStatus(ClientCacheBlobStatus::read(&mut reader)?)
+            }
+            ID_CLIENT_CACHE_MISS_RESPONSE => {
+                return Err(ProtocolError::UnexpectedClientPacket(header.packet_id));
+            }
             id => {
                 let payload = Bytes::copy_from_slice(reader.read_remaining());
                 Self::Raw(RawPacket { id, payload })
@@ -835,7 +856,11 @@ fn write_block_pos(writer: &mut Writer<'_>, position: [i32; 3]) {
     }
 }
 
-fn write_level_chunk(writer: &mut Writer<'_>, chunk: &LevelChunk) -> Result<(), ProtocolError> {
+pub(crate) fn write_level_chunk(
+    writer: &mut Writer<'_>,
+    chunk: &LevelChunk,
+    cache: Option<(&[u64], &[u8])>,
+) -> Result<(), ProtocolError> {
     if chunk.sub_chunk_count > MAX_SUB_CHUNK_COUNT {
         return Err(ProtocolError::CollectionLimitExceeded {
             len: chunk.sub_chunk_count as usize,
@@ -847,9 +872,13 @@ fn write_level_chunk(writer: &mut Writer<'_>, chunk: &LevelChunk) -> Result<(), 
     writer.write_var_i32(0);
     writer.write_var_u32(chunk.sub_chunk_count);
     writer.write_bool(false);
-    writer.write_bool(false);
-    writer.write_var_u32(0);
-    writer.write_byte_array(&chunk.payload)?;
+    writer.write_bool(cache.is_some());
+    let (hashes, payload) = cache.unwrap_or((&[], &chunk.payload));
+    writer.write_var_u32(hashes.len() as u32);
+    for &hash in hashes {
+        writer.write_u64_le(hash);
+    }
+    writer.write_byte_array(payload)?;
     writer.write_bool(false);
     Ok(())
 }

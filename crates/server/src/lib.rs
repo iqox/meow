@@ -46,7 +46,7 @@ use xo_player::{
     ChunkPace, Feature, LevelEvent, Modules, PlayerId, PlayerProfile, keep_last_movements,
 };
 use xo_protocol::{
-    BATCH_BUDGET_CAPACITY, BATCH_BUDGET_PER_SECOND, BatchCodec, BatchLimits, BatchMode,
+    BATCH_BUDGET_CAPACITY, BATCH_BUDGET_PER_SECOND, BatchCodec, BatchLimits, BatchMode, ChunkCache,
     CompressionAlgorithm, DEFAULT_COMPRESSION_THRESHOLD, DISCONNECT_BAD_PACKET,
     DISCONNECT_SHUTDOWN, DISCONNECT_SKIN_ISSUE, DISCONNECT_TIMEOUT, Disconnect, GAME_VERSION,
     GamePacket, HandshakePacket, ID_DISCONNECT, LoginAction, LoginSequence, LoginSettings,
@@ -157,6 +157,7 @@ struct LoginRules {
 struct Wire {
     link: Link,
     codec: BatchCodec,
+    chunk_cache: ChunkCache,
     pace: ChunkPace,
     opened_at: Instant,
     allowed_chunks: watch::Sender<u64>,
@@ -194,8 +195,13 @@ impl Wire {
         let mut chunks = 0;
         for packet in packets {
             let start = raw.len();
-            let is_chunk = matches!(packet, GamePacket::LevelChunk(_));
-            packet.encode(&mut raw)?;
+            let is_chunk = if let GamePacket::LevelChunk(chunk) = packet {
+                self.chunk_cache.encode(chunk, &mut raw)?;
+                true
+            } else {
+                packet.encode(&mut raw)?;
+                false
+            };
             let full = ends.len() >= PACKETS_PER_BATCH
                 || raw.len() > BATCH_BYTES
                 || raw.len() - start > LONG_PACKET_BYTES
@@ -788,6 +794,7 @@ async fn serve_connection(
     let mut wire = Wire {
         link,
         codec: BatchCodec::new(mode, BatchLimits::for_login()),
+        chunk_cache: ChunkCache::default(),
         pace: ChunkPace::default(),
         opened_at: Instant::now(),
         allowed_chunks,
@@ -1017,6 +1024,16 @@ async fn play(
                 }
                 for payload in &payloads {
                     match GamePacket::decode(payload) {
+                        Ok(GamePacket::ClientCacheStatus(enabled)) => wire.chunk_cache.negotiate(enabled),
+                        Ok(GamePacket::ClientCacheBlobStatus(status)) => {
+                            let missing = wire.chunk_cache.acknowledge(status);
+                            if !missing.is_empty()
+                                && let Err(err) = wire.send_game(&[GamePacket::ClientCacheMissResponse(missing)]).await
+                            {
+                                tracing::warn!(%peer, %err, "send failed");
+                                return;
+                            }
+                        }
                         Ok(GamePacket::Raw(raw)) if raw.id == ID_DISCONNECT => {
                             match HandshakePacket::decode(payload) {
                                 Ok((_, HandshakePacket::Disconnect(disconnect))) => {

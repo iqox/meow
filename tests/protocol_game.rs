@@ -116,6 +116,7 @@ fn server_packets_match_gophertunnel_bytes() {
                 z: -2,
                 sub_chunk_count: 0,
                 payload: Bytes::from([[0x01, 0x02].as_slice(), &[0xff; 23], &[0x00]].concat()),
+                blob_ends: Default::default(),
             }),
             "3a060300000000001a0102ffffffffffffffffffffffffffffffffffffffffffffff0000",
         ),
@@ -234,9 +235,9 @@ fn decodes_the_packs_a_client_wants() {
 
 #[test]
 fn unknown_packets_keep_their_payload_and_can_be_sent() {
-    let bytes = hex("8101ffffff");
+    let bytes = hex("ff07ffffff");
     let raw = GamePacket::Raw(RawPacket {
-        id: 129,
+        id: 1023,
         payload: Bytes::from_static(&[0xFF; 3]),
     });
     assert_eq!(GamePacket::decode(&bytes), Ok(raw.clone()));
