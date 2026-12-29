@@ -1367,8 +1367,13 @@ impl Level {
         }
         self.show_containers();
         self.fires.put_out(position);
-        if furnace.burn_left > 0 {
-            self.fires.light(position, self.ticks, furnace.is_cooking);
+        if furnace.burn_left > 0 || furnace.cooked > 0 {
+            self.fires.light(
+                position,
+                self.ticks,
+                furnace.is_cooking,
+                furnace.cooling_rate(),
+            );
         }
         true
     }

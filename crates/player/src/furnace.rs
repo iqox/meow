@@ -29,6 +29,21 @@ pub struct Furnace {
     pub is_cooking: bool,
 }
 
+impl Furnace {
+    pub(crate) fn cooling_rate(&self) -> u16 {
+        match self.station {
+            Station::Furnace => 2,
+            _ => 4,
+        }
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn cooling_ticks(&self) -> u16 {
+        self.cooked.div_ceil(self.cooling_rate())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Heat {
     pub(crate) burn_left: u16,
@@ -64,14 +79,20 @@ impl Heat {
         Some(NbtTag::Compound(fields))
     }
 
-    fn after(self, ticks: u64, is_cooking: bool) -> Self {
-        let burnt = u16::try_from(ticks).unwrap_or(u16::MAX).min(self.burn_left);
+    fn after(self, ticks: u64, fire: Burning) -> Self {
+        let ticks = u16::try_from(ticks).unwrap_or(u16::MAX);
+        let burnt = ticks.min(self.burn_left);
+        let cooked = if fire.is_cooking {
+            self.cooked.saturating_add(burnt)
+        } else if self.burn_left == 0 {
+            self.cooked
+                .saturating_sub(ticks.saturating_mul(fire.cooling_rate))
+        } else {
+            self.cooked
+        };
         Self {
             burn_left: self.burn_left - burnt,
-            cooked: match is_cooking {
-                true => self.cooked.saturating_add(burnt),
-                false => self.cooked,
-            },
+            cooked,
             ..self
         }
     }
@@ -102,6 +123,7 @@ impl Heat {
 struct Burning {
     since: u64,
     is_cooking: bool,
+    cooling_rate: u16,
 }
 
 #[derive(Debug, Default)]
@@ -111,10 +133,17 @@ pub(crate) struct Fires {
 }
 
 impl Fires {
-    pub(crate) fn light(&mut self, position: [i32; 3], now: u64, is_cooking: bool) {
+    pub(crate) fn light(
+        &mut self,
+        position: [i32; 3],
+        now: u64,
+        is_cooking: bool,
+        cooling_rate: u16,
+    ) {
         let burning = Burning {
             since: now,
             is_cooking,
+            cooling_rate,
         };
         self.burning.insert(position, burning);
     }
@@ -128,7 +157,7 @@ impl Fires {
         match self.burning.get(&position) {
             Some(burning) => {
                 let ticks = now.saturating_sub(burning.since);
-                (stored.after(ticks, burning.is_cooking), burning.is_cooking)
+                (stored.after(ticks, *burning), burning.is_cooking)
             }
             None => (stored, false),
         }
@@ -146,10 +175,13 @@ impl Fires {
             self.burning.remove(&position);
             return;
         };
-        let (heat, is_cooking) = self.heat(position, Heat::read(data), now);
+        let Some(fire) = self.burning.get_mut(&position) else {
+            return;
+        };
+        let heat = Heat::read(data).after(now.saturating_sub(fire.since), *fire);
         let stored = heat.write((**data).clone());
         if stored.is_some_and(|stored| world.set_block_data(position, stored).is_ok()) {
-            self.light(position, now, is_cooking);
+            fire.since = now;
         }
     }
 

@@ -109,14 +109,18 @@ impl Furnaces {
             self.add_fuel(furnace, cook_ticks);
         }
         furnace.is_cooking = can_cook && furnace.burn_left > 0;
-        if !furnace.is_cooking {
+        if !can_cook {
             furnace.cooked = 0;
+        }
+        if furnace.burn_left == 0 {
+            let cooling = furnace.cooling_ticks();
+            return (cooling > 0).then_some(cooling);
         }
         let until_done = match furnace.is_cooking {
             true => cook_ticks.saturating_sub(furnace.cooked).max(1),
             false => u16::MAX,
         };
-        (furnace.burn_left > 0).then(|| furnace.burn_left.min(until_done))
+        Some(furnace.burn_left.min(until_done))
     }
 
     fn result_with_room(&self, furnace: &Furnace) -> Option<ItemStack> {

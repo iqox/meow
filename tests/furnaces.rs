@@ -152,6 +152,23 @@ fn dropped(server: &TestServer, name: &str) -> u16 {
 }
 
 #[test]
+fn a_furnace_cools_gradually_when_it_runs_out_of_fuel() -> TestResult {
+    let (mut server, id) = at_the("furnace")?;
+    assert!(put(&mut server, id, INGREDIENT, "raw_iron", 1));
+    assert!(put(&mut server, id, FUEL, "bamboo", 1));
+    server.ticks(55);
+
+    let cooling = furnace(&server)?;
+    assert_eq!(cooling.burn_left, 0);
+    assert!(cooling.cooked > 0 && cooling.cooked < 50);
+    server.ticks(3);
+    assert_eq!(furnace(&server)?.cooked, cooling.cooked - 6);
+    server.ticks(25);
+    assert_eq!(furnace(&server)?.cooked, 0);
+    Ok(())
+}
+
+#[test]
 fn iron_is_smelted_in_ten_seconds_with_the_window_closed() -> TestResult {
     let (mut server, id) = at_the("furnace")?;
     assert!(put(&mut server, id, INGREDIENT, "raw_iron", 3));
