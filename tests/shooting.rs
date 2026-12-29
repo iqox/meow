@@ -1804,16 +1804,49 @@ fn bows_and_crossbows_wear_out_and_break() {
 }
 
 #[test]
+fn crossbow_ignores_inventory_rockets_without_arrows() {
+    let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(&server, "crossbow", 1));
+    items.slots[1] = Some(item(&server, "firework_rocket", 2));
+    dress(&mut server, ana, items);
+
+    draw_and_release(&mut server, ana, 0, 25);
+    let held = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(held.charged(), None);
+    assert_eq!(count_slot(&server, ana, 1), 2);
+}
+
+#[test]
+fn crossbow_takes_an_arrow_after_an_inventory_rocket() {
+    let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
+    let mut items = InventoryItems::default();
+    items.slots[0] = Some(item(&server, "crossbow", 1));
+    items.slots[1] = Some(item(&server, "firework_rocket", 2));
+    items.slots[9] = Some(item(&server, "arrow", 2));
+    dress(&mut server, ana, items);
+
+    draw_and_release(&mut server, ana, 0, 25);
+    let held = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(held.charged(), Some(("minecraft:arrow", 0)));
+    assert_eq!(count_slot(&server, ana, 1), 2);
+    assert_eq!(count_slot(&server, ana, 9), 1);
+}
+
+#[test]
 fn crossbow_loads_a_decorated_rocket_and_shoots_it_forward() {
     let (mut server, ana, leo) = server_with(projectiles::module(), GameMode::Survival);
     let rocket = rocket_item(&server, 2, 2, vec![burst_nbt(1, &[14], &[], 0, 0)]);
     let mut items = InventoryItems::default();
     items.slots[0] = Some(item(&server, "crossbow", 1));
-    items.slots[1] = Some(rocket.clone());
+    items.slots[1] = Some(item(&server, "arrow", 2));
+    items.offhand = Some(rocket.clone());
     dress(&mut server, ana, items);
 
     draw_and_release(&mut server, ana, 0, 25);
-    assert_eq!(count_slot(&server, ana, 1), 1);
+    let offhand = server.player(ana).unwrap().inventory().offhand();
+    assert_eq!(offhand.stack.count, 1);
+    assert_eq!(count_slot(&server, ana, 1), 2);
     server.packets(leo);
     server.click_air(ana);
     server.ticks(4);

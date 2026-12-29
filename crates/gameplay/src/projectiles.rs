@@ -1013,8 +1013,8 @@ fn find_arrow(level: &Level, session: &PlaySession) -> Option<AmmoSlot> {
     find_ammo(level, session, false)
 }
 
-fn find_ammo(level: &Level, session: &PlaySession, rockets: bool) -> Option<AmmoSlot> {
-    let matches = |stack: &ItemStack| {
+fn find_ammo(level: &Level, session: &PlaySession, offhand_rockets: bool) -> Option<AmmoSlot> {
+    let matches = |stack: &ItemStack, rockets| {
         stack.count > 0
             && match level.item_name(stack) {
                 Some(ARROW) => true,
@@ -1024,12 +1024,12 @@ fn find_ammo(level: &Level, session: &PlaySession, rockets: bool) -> Option<Ammo
     };
     let inventory = session.inventory();
     let offhand = inventory.offhand().stack;
-    if matches(&offhand) {
+    if matches(&offhand, offhand_rockets) {
         return Some(AmmoSlot::Offhand(offhand));
     }
     for slot in 0..INVENTORY_SLOTS {
         if let Some(stack) = inventory.slot(slot)
-            && matches(stack)
+            && matches(stack, false)
         {
             return Some(AmmoSlot::Inventory(slot, stack.clone()));
         }
