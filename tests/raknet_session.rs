@@ -1240,11 +1240,11 @@ fn timing_out_sends_one_goodbye_without_resending_game_data() {
 }
 
 #[test]
-fn closing_discards_unsent_game_data() {
+fn closing_sends_the_last_message_before_the_goodbye() {
     let mut session = connected_at(0);
     session
         .send(
-            Bytes::from_static(b"\xfegame"),
+            Bytes::from_static(b"\xfereason"),
             Reliability::ReliableOrdered,
             0,
         )
@@ -1258,9 +1258,10 @@ fn closing_discards_unsent_game_data() {
         .collect();
     assert_eq!(
         payloads,
-        [encode_connected_bytes(
-            &ConnectedPacket::DisconnectNotification
-        )]
+        [
+            Bytes::from_static(b"\xfereason"),
+            encode_connected_bytes(&ConnectedPacket::DisconnectNotification),
+        ]
     );
 }
 

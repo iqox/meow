@@ -549,7 +549,6 @@ impl DroppedItems {
                     item.pickup_delay != NEVER_PICKED_UP
                         && item.names == [None, None]
                         && item.health == HEALTH
-                        && item.pickup_delay != NEVER_PICKED_UP
                         && same_item(&item.stack, stack)
                 }) else {
                     continue;

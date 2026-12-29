@@ -497,7 +497,6 @@ impl Session {
         if self.state == SessionState::Disconnected {
             return;
         }
-        self.drop_unsent();
         self.queue_farewell();
         self.state = SessionState::Disconnected;
     }
@@ -524,6 +523,7 @@ impl Session {
             channel.pending.clear();
         }
         self.order_pending_bytes = 0;
+        self.drop_unsent();
         self.disconnect();
     }
 
@@ -638,6 +638,11 @@ impl Session {
             self.flush_resends(now_ms, &mut outgoing);
         }
         self.flush_outbound_frames(now_ms, &mut outgoing);
+        if self.state == SessionState::Disconnected && !self.outbound_frames.is_empty() {
+            self.drop_unsent();
+            self.queue_farewell();
+            self.flush_outbound_frames(now_ms, &mut outgoing);
+        }
 
         (outgoing, events)
     }
