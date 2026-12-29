@@ -15,7 +15,6 @@ const MAX_ORBS: usize = 1_024;
 const MAX_PER_CHUNK: usize = 16;
 const LIFE: u16 = 6_000;
 const PICKUP_DELAY: u64 = 6;
-const SEND_EVERY: u64 = 5;
 const REACH: f64 = 7.25;
 const MERGE_DISTANCE: f64 = 0.75;
 const HALF_SIZE: f64 = 0.125;
@@ -256,7 +255,7 @@ impl Orb {
     }
 
     fn update_movement(&mut self) {
-        if self.age.is_multiple_of(SEND_EVERY) && self.position() != self.sent {
+        if self.position() != self.sent {
             self.sent = self.position();
             self.moved = true;
         }

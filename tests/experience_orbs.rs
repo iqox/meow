@@ -17,6 +17,8 @@ impl Module for Drops {
     }
 }
 
+const FASTEST_STEP: f32 = 0.6;
+
 fn orbs(packets: &[GamePacket]) -> impl Iterator<Item = &AddActor> {
     packets.iter().filter_map(|packet| match packet {
         GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb" => Some(actor.as_ref()),
@@ -92,6 +94,18 @@ fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
     assert!(flying.iter().any(|packet| {
         matches!(packet, GamePacket::RemoveActor(actor) if u64::try_from(actor.unique_id) == Ok(orb))
     }));
+    let path: Vec<_> = flying
+        .iter()
+        .filter_map(|packet| match packet {
+            GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == orb => Some(actor.position),
+            _ => None,
+        })
+        .collect();
+    let longest = path.windows(2).map(|pair| {
+        let [x, _, z] = std::array::from_fn(|axis| pair[1][axis] - pair[0][axis]);
+        x.hypot(z)
+    });
+    assert!(longest.fold(0.0, f32::max) <= FASTEST_STEP);
     assert_eq!(xp(&server, ana), Experience::default().plus(24));
     assert_eq!(xp(&server, leo), Experience::default());
     let flying_other = server.packets(leo);
@@ -99,7 +113,7 @@ fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
     let fly_bytes = orb_bytes(&flying, orb);
     assert_eq!(fly_bytes, orb_bytes(&flying_other, orb));
     println!("per viewer: {fall_bytes} bytes falling, {fly_bytes} flying and removed");
-    assert!(fall_bytes + fly_bytes <= 300);
+    assert!(fall_bytes + fly_bytes <= 900);
 }
 
 #[test]
@@ -179,7 +193,7 @@ fn an_orb_reaches_a_player_across_a_full_chunk_border() {
     let flying = server.packets(ana);
     let bytes: usize = ids.iter().map(|&id| orb_bytes(&flying, id)).sum();
     println!("per viewer across a full border: {bytes} orb bytes");
-    assert!(bytes <= 300);
+    assert!(bytes <= 400);
     assert_eq!(orbs(&flying).count(), 0);
     assert_eq!(xp(&server, ana), Experience::default().plus(2));
 }
