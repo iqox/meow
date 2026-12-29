@@ -168,7 +168,6 @@ pub fn module() -> Enchanting {
 
 #[derive(Debug, Default)]
 pub struct Enchanter {
-    seed: Option<u64>,
     laid: Option<ItemInstance>,
     offers: Vec<EnchantOffer>,
 }
@@ -204,9 +203,9 @@ impl Module for Enchanting {
             let session = player.session()?;
             let is_open = session.open_station() == Some(station);
             let [laid, ..] = session.inventory().grid();
-            is_open.then_some((session.open_container()?, laid))
+            is_open.then_some((session.open_container()?, laid, session.enchantment_seed()))
         });
-        let Some((table, laid)) = session else {
+        let Some((table, laid, saved_seed)) = session else {
             return;
         };
         let roll = level.roll().to_bits();
@@ -217,7 +216,7 @@ impl Module for Enchanting {
         if enchanter.laid.as_ref() == Some(&laid) {
             return;
         }
-        let seed = *enchanter.seed.get_or_insert(roll);
+        let seed = saved_seed.unwrap_or(roll);
         let is_plain = laid.stack.count == 1 && laid.stack.enchantments().is_empty();
         let kind = self.kinds.get(&laid.stack.network_id);
         let kind = kind.filter(|_| is_plain);
@@ -225,6 +224,9 @@ impl Module for Enchanting {
         enchanter.laid = Some(laid);
         enchanter.offers.clone_from(&offers);
         if let Some(mut player) = level.player(id) {
+            if saved_seed.is_none() {
+                player.set_enchantment_seed(seed);
+            }
             player.offer_enchantments(&offers);
         }
     }
@@ -286,9 +288,11 @@ impl Module for Enchanting {
         }
         let seed = level.roll().to_bits();
         if let Some(enchanter) = level.data(id) {
-            enchanter.seed = Some(seed);
             enchanter.laid = None;
             enchanter.offers.clear();
+        }
+        if let Some(mut player) = level.player(id) {
+            player.set_enchantment_seed(seed);
         }
     }
 }

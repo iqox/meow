@@ -1,13 +1,13 @@
 use xo_gameplay::enchanting;
 use xo_player::{
-    Control, Experience, Module, Modules, PlayerId, enchantment_fits, enchantment_rivals,
-    highest_enchantment_level,
+    Control, Experience, Module, Modules, PlayerId, PlayerRecord, enchantment_fits,
+    enchantment_rivals, highest_enchantment_level,
 };
 use xo_protocol::{
     CONTAINER_TYPE_ENCHANTING_TABLE, EnchantOption, Enchantment, GameMode, GamePacket, ItemStack,
     SlotRef, StackAction,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use xo_testing::{GROUND, SPAWN, TestServer, catalog};
 
 const TABLE: [i32; 3] = [3, GROUND + 1, 0];
 const ITEM: u8 = 0;
@@ -90,6 +90,13 @@ fn offered(server: &mut TestServer, id: PlayerId, item: &str) -> Vec<EnchantOpti
     options(server, id).unwrap()
 }
 
+fn visible_offers(mut offers: Vec<EnchantOption>) -> Vec<EnchantOption> {
+    for offer in &mut offers {
+        offer.id = 0;
+    }
+    offers
+}
+
 fn request(server: &TestServer, id: PlayerId, recipe_id: u32, to: SlotRef) -> Vec<StackAction> {
     vec![
         StackAction::CraftRecipe {
@@ -155,6 +162,43 @@ fn an_offer_costs_levels_and_lapis_and_enchants() {
         expected.sort_by_key(|(enchantment, _)| enchantment.id());
         assert_eq!(taken(&server, id).enchantments(), expected);
     }
+}
+
+#[test]
+fn leaving_without_enchanting_keeps_the_offers() {
+    let (mut server, id) = at_the_table(GameMode::Survival, 40, true);
+    let profile = server.level().profile(id).unwrap().clone();
+    let before = visible_offers(offered(&mut server, id, "diamond_sword"));
+    server.leave(id);
+
+    let id = server.join_as(profile);
+    server.tick();
+    assert!(open(&mut server, id));
+    let after = visible_offers(offered(&mut server, id, "diamond_sword"));
+    assert_eq!(after, before);
+}
+
+#[test]
+fn enchanting_refreshes_the_offers_and_the_new_ones_survive_a_save() {
+    let (mut server, id) = at_the_table(GameMode::Survival, 40, true);
+    let profile = server.level().profile(id).unwrap().clone();
+    let first = offered(&mut server, id, "diamond_sword");
+    assert!(server.lay(id, LAPIS, "lapis_lazuli", 1));
+    assert!(choose(&mut server, id, first[0].id));
+    let next = visible_offers(offered(&mut server, id, "diamond_sword"));
+    assert_ne!(next, visible_offers(first));
+    server.leave(id);
+    server.save();
+
+    let account = profile.account();
+    let catalog = catalog().unwrap();
+    let bytes = server.stored(&account).unwrap().to_disk(catalog).unwrap();
+    server.store(account, PlayerRecord::from_disk(&bytes, catalog).unwrap());
+    let id = server.join_as(profile);
+    server.tick();
+    assert!(open(&mut server, id));
+    let after = visible_offers(offered(&mut server, id, "diamond_sword"));
+    assert_eq!(after, next);
 }
 
 #[test]

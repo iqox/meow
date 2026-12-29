@@ -395,6 +395,7 @@ pub struct PlaySession {
     fire_ticks: u32,
     air: u16,
     experience: Experience,
+    enchantment_seed: Option<u64>,
     shown_experience: Experience,
     hidden_hud: BTreeSet<HudElement>,
     is_flight_allowed: bool,
@@ -478,6 +479,7 @@ impl PlaySession {
             fire_ticks: 0,
             air: FULL_AIR,
             experience: Experience::default(),
+            enchantment_seed: None,
             shown_experience: Experience::default(),
             hidden_hud: BTreeSet::new(),
             is_flight_allowed: false,
@@ -530,6 +532,7 @@ impl PlaySession {
         session.keeps_hunger = record.hunger.is_some();
         session.hunger = record.hunger.unwrap_or_default().bounded();
         session.experience = record.experience.unwrap_or_default().bounded();
+        session.enchantment_seed = record.enchantment_seed;
         session.shown_experience = session.experience;
         session.fire_ticks = record.fire_ticks.min(MAX_FIRE_TICKS);
         session.air = record.air.unwrap_or(FULL_AIR).min(FULL_AIR);
@@ -558,6 +561,7 @@ impl PlaySession {
             effects: self.active.iter().collect(),
             hunger: (self.keeps_hunger && self.is_alive()).then_some(self.hunger),
             experience: Some(self.experience).filter(|held| *held != Experience::default()),
+            enchantment_seed: self.enchantment_seed,
             fire_ticks: if self.is_alive() {
                 self.fire_ticks.min(MAX_FIRE_TICKS)
             } else {
@@ -1864,6 +1868,15 @@ impl PlaySession {
             self.laid = laid;
             self.facts.extend(bench.map(Fact::Laid));
         }
+    }
+
+    #[must_use]
+    pub fn enchantment_seed(&self) -> Option<u64> {
+        self.enchantment_seed
+    }
+
+    pub(crate) fn set_enchantment_seed(&mut self, seed: u64) {
+        self.enchantment_seed = Some(seed);
     }
 
     pub(crate) fn offer_enchantments(

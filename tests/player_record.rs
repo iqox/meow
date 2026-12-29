@@ -46,6 +46,7 @@ fn record() -> PlayerRecord {
         absorption: None,
         hunger: None,
         experience: None,
+        enchantment_seed: None,
         fire_ticks: 0,
         air: None,
         effects: Vec::new(),

@@ -40,6 +40,7 @@ const FOOD: &str = "Food";
 const SATURATION: &str = "Saturation";
 const EXHAUSTION: &str = "Exhaustion";
 const EXPERIENCE: &str = "Experience";
+const ENCHANTMENT_SEED: &str = "EnchantmentSeed";
 const LEVEL: &str = "Level";
 const PROGRESS: &str = "Progress";
 const EFFECTS: &str = "ActiveEffects";
@@ -112,6 +113,7 @@ pub struct PlayerRecord {
     pub absorption: Option<f32>,
     pub hunger: Option<Hunger>,
     pub experience: Option<Experience>,
+    pub enchantment_seed: Option<u64>,
     pub fire_ticks: u32,
     pub air: Option<u16>,
     pub effects: Vec<ActiveEffect>,
@@ -183,6 +185,11 @@ impl PlayerRecord {
                 (ABSORPTION, self.absorption.map(NbtTag::Float)),
                 (HUNGER, self.hunger.map(write_hunger)),
                 (EXPERIENCE, self.experience.map(write_experience)),
+                (
+                    ENCHANTMENT_SEED,
+                    self.enchantment_seed
+                        .map(|seed| NbtTag::Long(seed.cast_signed())),
+                ),
                 (FIRE, fire),
                 (AIR, air),
             ] {
@@ -275,6 +282,14 @@ impl PlayerRecord {
             absorption,
             hunger: root.get(HUNGER).map(read_hunger).transpose()?,
             experience: root.get(EXPERIENCE).map(read_experience).transpose()?,
+            enchantment_seed: root
+                .get(ENCHANTMENT_SEED)
+                .map(|seed| {
+                    seed.as_i64()
+                        .map(i64::cast_unsigned)
+                        .ok_or(RecordError::InvalidField(ENCHANTMENT_SEED))
+                })
+                .transpose()?,
             fire_ticks: read_fire(&root)?,
             air: read_air(&root)?,
             effects: read_effects(&root)?,

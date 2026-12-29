@@ -1030,6 +1030,10 @@ impl PlayerControl<'_> {
         self.show(|session, out| session.set_experience(experience, out))
     }
 
+    pub fn set_enchantment_seed(&mut self, seed: u64) -> &mut Self {
+        self.change(|session, _| session.set_enchantment_seed(seed))
+    }
+
     pub fn offer_enchantments(&mut self, offers: &[EnchantOffer]) -> &mut Self {
         self.show(|session, out| session.offer_enchantments(offers, out))
     }
