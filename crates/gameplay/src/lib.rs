@@ -33,6 +33,15 @@ pub fn with_features(
     setup: &mut Setup,
     is_wanted: impl Fn(Feature) -> bool,
 ) -> Result<Modules, SetupError> {
+    with_appetite(modules, setup, is_wanted, hunger::module)
+}
+
+pub fn with_appetite(
+    modules: Modules,
+    setup: &mut Setup,
+    is_wanted: impl Fn(Feature) -> bool,
+    appetite: fn() -> hunger::Appetite,
+) -> Result<Modules, SetupError> {
     let mut before = Modules::default();
     let mut after = Modules::default().with(terrain::module);
     for feature in Feature::ALL {
@@ -60,7 +69,7 @@ pub fn with_features(
                 };
                 unless_brought(after, &modules, fishing)
             }
-            Feature::Hunger => unless_brought(after, &modules, hunger::module),
+            Feature::Hunger => unless_brought(after, &modules, appetite),
             Feature::Hazards => unless_brought(after, &modules, hazards::module),
             Feature::Meals => unless_brought(after, &modules, meals::module),
             Feature::Experience => unless_brought(after, &modules, experience::module),

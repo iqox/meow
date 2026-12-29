@@ -2,7 +2,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use xo_config::{
-    ConfigError, DEFAULT_FILE, GameplayConfig, LandConfig, MAX_PEER_PORTS, PacksConfig,
+    ConfigError, DEFAULT_FILE, Difficulty, GameplayConfig, LandConfig, MAX_PEER_PORTS, PacksConfig,
     ServerConfig, WorldName,
 };
 use xo_protocol::GameMode;
@@ -50,7 +50,7 @@ fn the_default_file_names_every_option() {
     let options = DEFAULT_FILE
         .lines()
         .filter(|line| !line.starts_with('#') && line.contains(" = "));
-    assert_eq!(options.count(), 37);
+    assert_eq!(options.count(), 38);
 }
 
 #[test]
@@ -76,6 +76,7 @@ fn every_option_can_be_changed() {
         seed = 3
         [gameplay]
         combat = false
+        difficulty = "hard"
         plants = false
         [view]
         max_chunk_radius = 12
@@ -113,6 +114,7 @@ fn every_option_can_be_changed() {
         },
         gameplay: GameplayConfig {
             combat: false,
+            difficulty: Difficulty::Hard,
             plants: false,
             ..GameplayConfig::default()
         },
@@ -491,4 +493,25 @@ fn each_world_names_its_own_generator_and_seed() {
     assert!(ServerConfig::parse("[world]\nseed = \"abc\"").is_err());
     let (_, needs_restart) = parse("").reload(config);
     assert!(needs_restart);
+}
+
+#[test]
+fn gameplay_difficulty_defaults_to_easy_and_rejects_unknown_values() {
+    assert_eq!(parse("").gameplay.difficulty, Difficulty::Easy);
+    for (name, difficulty) in [
+        ("peaceful", Difficulty::Peaceful),
+        ("easy", Difficulty::Easy),
+        ("normal", Difficulty::Normal),
+        ("hard", Difficulty::Hard),
+    ] {
+        assert_eq!(
+            parse(&format!("[gameplay]\ndifficulty = {name:?}"))
+                .gameplay
+                .difficulty,
+            difficulty
+        );
+    }
+    for value in ["\"extreme\"", "1"] {
+        assert!(refused(&format!("[gameplay]\ndifficulty = {value}")).contains("difficulty"));
+    }
 }

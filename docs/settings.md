@@ -52,13 +52,14 @@ seed = 1234
 
 ## [gameplay]
 
-Parts of the game that come with the server. All of them are on. `false` turns one off in every world.
+Parts of the game that come with the server. Each switch is on by default. `false` turns that part off in every world.
 
 | Option | What it does |
 | --- | --- |
 | `combat` | Falls, the void, and other players hurt |
 | `projectiles` | Bows, crossbows, tridents, pearls, and splash potions |
 | `hunger` | Running and jumping tire, food feeds, and a full bar heals |
+| `difficulty` | Changes hunger when `hunger` is on. `"easy"` (default) keeps the usual 1-point starvation hit while health is above 10. In `"normal"`, starvation stops at 1 health point. In `"hard"`, starvation can kill. In `"peaceful"`, hunger never drains the food bar, which fills by 1 point every 10 ticks, and players recover 1 health point every 20 ticks. |
 | `hazards` | Lava, fire, cactus, drowning, and being buried hurt |
 | `meals` | Golden apples, potions, milk, and bad food give or take away effects |
 | `experience` | Ores, furnaces, and beaten players give experience |

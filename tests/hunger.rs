@@ -166,7 +166,7 @@ fn starvation_stops_where_the_server_says() {
     }
     let (mut server, ana) = survival(hunger::module().starving_down_to(0.0));
     feed(&mut server, ana, 0, 0.0);
-    wound(&mut server, ana, 19.0);
+    wound(&mut server, ana, 19.5);
     server.messages(ana);
     server.ticks(90);
     assert_eq!(health(&server, ana), 0.0);
@@ -178,6 +178,28 @@ fn starvation_stops_where_the_server_says() {
     server.respawn(ana);
     server.tick();
     assert_eq!(hunger(&server, ana), Hunger::default());
+}
+
+#[test]
+fn easy_starvation_keeps_the_full_hit_above_ten() {
+    let (mut server, ana) = survival(hunger::module());
+    feed(&mut server, ana, 0, 0.0);
+    wound(&mut server, ana, 9.5);
+    server.ticks(85);
+    assert_eq!(health(&server, ana), 9.5);
+    server.ticks(80);
+    assert_eq!(health(&server, ana), 9.5);
+}
+
+#[test]
+fn normal_starvation_leaves_a_full_point_of_health() {
+    let (mut server, ana) = survival(hunger::module().normal());
+    feed(&mut server, ana, 0, 0.0);
+    wound(&mut server, ana, 18.5);
+    server.ticks(85);
+    assert_eq!(health(&server, ana), 1.0);
+    server.ticks(80);
+    assert_eq!(health(&server, ana), 1.0);
 }
 
 #[test]
@@ -366,4 +388,39 @@ fn a_cake_has_seven_slices_for_who_is_hungry() {
 fn bites(server: &TestServer, position: [i32; 3]) -> Option<i32> {
     let block = server.level().terrain().block(position)?;
     server.level().block_property(block, "bite_counter")
+}
+
+#[test]
+fn peaceful_recovers_food_and_health_without_spending_food() {
+    let (mut server, ana) = survival(hunger::module().peaceful());
+    feed(&mut server, ana, 0, 0.0);
+    wound(&mut server, ana, 4.0);
+    server.ticks(9);
+    assert_eq!(hunger(&server, ana).food, 0);
+    server.tick();
+    assert_eq!(hunger(&server, ana).food, 1);
+    server.ticks(9);
+    assert_eq!(hunger(&server, ana).food, 1);
+    assert_eq!(health(&server, ana), 16.0);
+    server.tick();
+    assert_eq!(hunger(&server, ana).food, 2);
+    assert_eq!(health(&server, ana), 17.0);
+    for _ in 0..60 {
+        server.press(ana, INPUT_START_JUMPING);
+        server.tick();
+    }
+    assert_eq!(hunger(&server, ana).food, 8);
+    assert_eq!(hunger(&server, ana).exhaustion, 0.0);
+    assert_eq!(health(&server, ana), 20.0);
+    server.ticks(140);
+    assert_eq!(hunger(&server, ana).food, 20);
+    assert_eq!(health(&server, ana), 20.0);
+    server.packets(ana);
+    server.ticks(20);
+    assert!(
+        server
+            .packets(ana)
+            .into_iter()
+            .all(|packet| !matches!(packet, xo_protocol::GamePacket::UpdateAttributes(_)))
+    );
 }

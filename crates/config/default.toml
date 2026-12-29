@@ -62,6 +62,8 @@ combat = true
 projectiles = true
 # Running and jumping tire, food feeds, and a full bar heals.
 hunger = true
+# Hunger difficulty: peaceful, easy, normal, or hard.
+difficulty = "easy"
 # Lava, fire, cactus, drowning, and being buried hurt.
 hazards = true
 # Golden apples, potions, milk, and bad food do what they do in the game.

@@ -35,8 +35,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use xo_auth::{OidcKeys, RefresherConfig, spawn_key_refresher};
-use xo_config::{DEFAULT_FILE, GameplayConfig, ServerConfig};
-use xo_gameplay::{combat::COMBAT_OPTIONS, with_features};
+use xo_config::{DEFAULT_FILE, Difficulty, GameplayConfig, ServerConfig};
+use xo_gameplay::{combat::COMBAT_OPTIONS, hunger, with_appetite};
 use xo_nethernet::{
     DISCOVERY_PORT, LanConfig, MAX_PEERS, NetherNetConnection, ServerIdentity, ServerStatus,
     Signaling, bind_lan, serve_lan,
@@ -289,7 +289,14 @@ async fn serve() -> Result<(), io::Error> {
         .map_err(io::Error::other)?;
     let modules = initial_plugins.clone().add_to(modules);
     let is_wanted = |feature| is_wanted(&config.gameplay, feature);
-    let modules = with_features(modules, &mut setup, is_wanted).map_err(io::Error::other)?;
+    let appetite: fn() -> hunger::Appetite = match config.gameplay.difficulty {
+        Difficulty::Peaceful => || hunger::module().peaceful(),
+        Difficulty::Easy => hunger::module,
+        Difficulty::Normal => || hunger::module().normal(),
+        Difficulty::Hard => || hunger::module().starving_down_to(0.0),
+    };
+    let modules =
+        with_appetite(modules, &mut setup, is_wanted, appetite).map_err(io::Error::other)?;
     let packs = read_packs(Path::new(PACKS_FOLDER), &config.packs, &mut setup)?;
     let packs = Arc::new(packs);
     let configs = initial_plugins.configs().clone();

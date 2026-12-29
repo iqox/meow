@@ -47,12 +47,23 @@ pub struct PacksConfig {
     pub addresses: BTreeMap<String, String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Difficulty {
+    Peaceful,
+    #[default]
+    Easy,
+    Normal,
+    Hard,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct GameplayConfig {
     pub combat: bool,
     pub projectiles: bool,
     pub hunger: bool,
+    pub difficulty: Difficulty,
     pub hazards: bool,
     pub meals: bool,
     pub experience: bool,
@@ -75,6 +86,7 @@ impl Default for GameplayConfig {
             combat: true,
             projectiles: true,
             hunger: true,
+            difficulty: Difficulty::default(),
             hazards: true,
             meals: true,
             experience: true,

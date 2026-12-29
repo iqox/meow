@@ -28,7 +28,9 @@ const FULL: u8 = 20;
 const ENOUGH_TO_HEAL: u8 = 18;
 const QUICK_TICKS: u8 = 10;
 const SLOW_TICKS: u8 = 80;
+const PEACEFUL_HEAL_TICKS: u8 = 20;
 const EASY_STARVATION: f32 = 10.0;
+const NORMAL_STARVATION: f32 = 1.0;
 const STARVATION: Cause = Cause::Other("starvation");
 
 pub const FOODS: [(&str, u8, f32); 40] = [
@@ -77,14 +79,21 @@ pub const FOODS: [(&str, u8, f32); 40] = [
 #[derive(Debug)]
 pub struct Appetite {
     foods: BTreeMap<i32, (u8, f32)>,
-    starves_to: f32,
+    starvation: Starvation,
+}
+
+#[derive(Debug)]
+enum Starvation {
+    Above(f32),
+    Normal,
+    Peaceful,
 }
 
 #[must_use]
 pub fn module() -> Appetite {
     Appetite {
         foods: BTreeMap::new(),
-        starves_to: EASY_STARVATION,
+        starvation: Starvation::Above(EASY_STARVATION),
     }
 }
 
@@ -92,12 +101,31 @@ impl Appetite {
     #[must_use]
     pub fn starving_down_to(self, health: f32) -> Self {
         Self {
-            starves_to: health,
+            starvation: Starvation::Above(health),
             ..self
         }
     }
 
-    fn exhaust(level: &mut Control<'_, Self>, id: PlayerId, points: f32) {
+    #[must_use]
+    pub fn normal(self) -> Self {
+        Self {
+            starvation: Starvation::Normal,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn peaceful(self) -> Self {
+        Self {
+            starvation: Starvation::Peaceful,
+            ..self
+        }
+    }
+
+    fn exhaust(&self, level: &mut Control<'_, Self>, id: PlayerId, points: f32) {
+        if matches!(self.starvation, Starvation::Peaceful) {
+            return;
+        }
         if let Some(hunger) = Level::player(level, id)
             .filter(|_| !Level::is_puppet(id))
             .and_then(hunger_of)
@@ -121,6 +149,22 @@ impl Appetite {
         let Some(ticks) = level.data(id) else {
             return;
         };
+        if matches!(self.starvation, Starvation::Peaceful) {
+            *ticks = (*ticks + 1) % PEACEFUL_HEAL_TICKS;
+            let feeds = hunger.food < FULL && (*ticks).is_multiple_of(QUICK_TICKS);
+            let heals = is_hurt && *ticks == 0;
+            if (feeds || heals)
+                && let Some(mut player) = level.player(id)
+            {
+                if feeds {
+                    player.set_hunger(fed(hunger, 1, 0.0));
+                }
+                if heals {
+                    player.heal(1.0);
+                }
+            }
+            return;
+        }
         if !heals && hunger.food > 0 {
             *ticks = 0;
             return;
@@ -141,8 +185,16 @@ impl Appetite {
             };
             player.heal(spent / HEALING);
             player.set_hunger(tired(hunger, spent));
-        } else if health > self.starves_to {
-            player.hurt(1.0, STARVATION);
+        } else {
+            match self.starvation {
+                Starvation::Above(limit) if health > limit => {
+                    player.hurt(1.0, STARVATION);
+                }
+                Starvation::Normal if health > NORMAL_STARVATION => {
+                    player.hurt((health - NORMAL_STARVATION).min(1.0), STARVATION);
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -172,7 +224,7 @@ impl Module for Appetite {
                 let effect = Level::player(level, id)
                     .map_or(0, |session| session.effect_level(Effect::Hunger));
                 if effect > 0 {
-                    Self::exhaust(level, id, f32::from(effect) * EFFECT_TICK);
+                    self.exhaust(level, id, f32::from(effect) * EFFECT_TICK);
                 }
                 self.pass_tick(level, id);
             }
@@ -191,7 +243,7 @@ impl Module for Appetite {
             (false, false) => return,
         };
         if walked <= LONGEST_STEP {
-            Self::exhaust(level, id, walked * cost);
+            self.exhaust(level, id, walked * cost);
         }
     }
 
@@ -199,19 +251,19 @@ impl Module for Appetite {
         let session = Level::player(level, id);
         let is_sprinting = session.is_some_and(|session| session.pose().sprinting);
         let cost = if is_sprinting { SPRINTING_JUMP } else { JUMP };
-        Self::exhaust(level, id, cost);
+        self.exhaust(level, id, cost);
     }
 
     fn broke(&mut self, level: &mut Control<'_, Self>, id: PlayerId, _: &BlockBreak) {
-        Self::exhaust(level, id, BROKEN_BLOCK);
+        self.exhaust(level, id, BROKEN_BLOCK);
     }
 
     fn hurt(&mut self, level: &mut Control<'_, Self>, id: PlayerId, damage: &Damage) {
         if let Cause::Attack(attacker) = damage.cause {
-            Self::exhaust(level, attacker, BLOW);
+            self.exhaust(level, attacker, BLOW);
         }
         if !matches!(damage.cause, Cause::Fall | Cause::Void | Cause::Other(_)) {
-            Self::exhaust(level, id, BLOW);
+            self.exhaust(level, id, BLOW);
         }
     }
 
