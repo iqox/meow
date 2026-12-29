@@ -1,17 +1,17 @@
 # Plugins
 
-A plugin is one `.wasm` file in the `plugins/` folder. xo loads every file of
-that folder when it starts, and each world runs its own copy of the plugin.
+A plugin is one `.wasm` file in the `plugins/` folder. xo loads the plugins
+when it starts, and each world runs its own copy of each plugin.
 
-`examples/spleef` is a whole minigame in fewer than 200 lines: a menu, a
-countdown, an arena, winners, and texts that the owner can edit.
-`examples/duel` is a 1v1 duel in fewer than 160 lines that keeps wins
-with `Saved` and shows them in the player list. `examples/demo` shows almost
-everything a plugin can do, one thing at a time.
+Start with [your first plugin](#your-first-plugin), then build a game from the
+[tutorials](#make-a-small-game). For larger examples, see
+[`examples/spleef`](../examples/spleef) for an arena with rounds,
+[`examples/duel`](../examples/duel) for a duel that saves wins, or
+[`examples/demo`](../examples/demo) for more of the plugin API.
 
 ## Your first plugin
 
-You need Rust and its WebAssembly target:
+You need a Rust toolchain with Cargo. Add the WebAssembly target once:
 
 ```
 rustup target add wasm32-wasip1
@@ -23,17 +23,31 @@ In the folder of the server:
 xo new greeter
 ```
 
-It creates the folder `greeter` with a plugin that works. Change
-`greeter/src/lib.rs`, build it, and write `reload` in the server:
+This creates `greeter/Cargo.toml` (the build settings and the xo library)
+and `greeter/src/lib.rs` (your code). Replace the contents of `src/lib.rs`
+with the example below and build from the server folder:
 
 ```
 xo build greeter
 ```
 
-With the source code of xo, write `cargo run -- new greeter` and `cargo run --
-build greeter` instead.
+`xo build` puts the finished file in `plugins/greeter.wasm` for you.
+When the server is already running, type `reload` in its console. Otherwise,
+it reads the file when it starts. Join and try `/heal` or `/heal 5`.
 
-A plugin is made of functions:
+If you are working from the xo source checkout, run
+`cargo run -- new greeter` and `cargo run -- build greeter` there instead.
+After building, the folders look like this:
+
+```text
+server/
+  greeter/
+    Cargo.toml
+    src/
+      lib.rs
+  plugins/
+    greeter.wasm
+```
 
 ```rust
 use xo::*;
@@ -44,7 +58,7 @@ fn join(player: Player) {
 }
 
 #[event]
-fn break_block(player: Player, block: Block) -> Answer {
+fn break_block(block: Block) -> Answer {
     if block.is("bedrock") {
         return deny("You cannot break that");
     }
@@ -58,6 +72,37 @@ fn heal(player: Player, amount: Option<u8>) {
 }
 ```
 
+### The Rust used here
+
+- `use xo::*;` brings in xo's plugin tools. `fn` starts a function.
+  `#[event]` tells xo to call it when something happens, and `#[command]`
+  makes it available as a command in the game.
+- `let` names a value, and `let mut` lets you change it later. A `struct`
+  groups named values. A `static` gives a long-lived name to a value such as
+  a [save key](#saved-data).
+- `Option<u8>` is either a whole number from 0 to 255 in `Some(number)`, or
+  `None`. Here, `unwrap_or(20)` uses 20 if the player left the number out.
+  `if let Some(value) = ...` runs its block only when a value is present.
+- `-> Answer` says what the function gives back. The last expression without
+  a semicolon is the result, so `allow()` is the answer at the end of
+  `break_block`. `return deny(...)` sends the answer early.
+- Text in quotes can be borrowed as `&str`. Use `String` for owned text, such
+  as the result of `format!("Hello {name}!")`. An `&` lets a function read an
+  existing value, as in `&title` or `&[HudElement::Health]`. An `&mut`
+  also lets it make changes. `&'static str` works for fixed text in quotes.
+- A closure is a small function written inline. The bars in `|player: Player|`
+  hold its inputs. Empty bars `||` mean it takes no input, and `|_|` ignores
+  an input. `move` lets delayed code carry values such as `player` with it.
+
+### Units, slots and coordinates
+
+| In the guide | How to read it |
+|---|---|
+| Ticks | At full speed, 20 ticks are one second. `seconds(3)` gives 60 ticks. |
+| `Title::times(5, 40, 10)` | Fade in for 5 ticks, stay for 40, then fade out for 10. |
+| Slots | The hotbar is 0–8. A chest menu uses 0–26 for three rows or 0–53 for six, from left to right and top to bottom. |
+| `[x, y, z]` | X runs east–west, Y is height, and Z runs north–south. A `Position` has `x`, `y` and `z` fields and can hold fractional coordinates. |
+
 ## Reload
 
 `reload` reads the `plugins/` folder again. It opens the new files, closes the
@@ -66,10 +111,18 @@ remember. A restarted plugin receives `start`, not a `join` for each player who
 was already inside: use `players()` there. If a file is wrong, nothing changes
 and the answer says why.
 
+`prepare` registers custom items, blocks and rules for loading the plugin.
+`start` runs for each world instance when the plugin begins running in it.
+Use it for work in that world, such as drawing a map. Restart the server after
+changing [packs or registrations](#items-blocks-and-packs).
+
 ## Events
 
-The name of the function says which event it wants. Write only the parameters
-that you need.
+The function name chooses the event. xo matches event parameters by name, so
+use the names and types in the table and leave out the ones you do not need.
+For example, `fn death(killer: Option<Player>)` asks only for the killer.
+`if let Some(killer) = killer` handles deaths that have a killer.
+A [state parameter](#remembering-things) can have a name you choose.
 
 | Event | Parameters | Can answer |
 |---|---|---|
@@ -125,7 +178,10 @@ crafted result, `wrote_sign` runs after a player writes on a sign,
 `scene_ended` runs when a player's camera returns at the end of a scene, and
 `touched` runs when a player clicks or hits a display shown by that plugin.
 
-An event that can answer returns an `Answer`: `allow()` or `deny("the reason")`.
+### Before an action
+
+Events marked **yes** ask before the action. Return `allow()` or
+`deny("the reason")` as an `Answer` to decide what happens.
 `allow_if(is_right)` allows or refuses without a text. In `pick_up_item`, a
 refusal shows no message in chat. In `break_block`, `allow().without_drops()` breaks the block without dropping
 items. In `hurt`, `allow().with_damage(0.5)` sets the damage and `allow().without_critical()` removes the critical hit (both can be used together). In `dying`, `allow().keep_items()` keeps the player's items and `allow().respawn_at([x, y, z])` brings the player back at once at that place. In other events these act like `allow()`. Without an answer it is allowed.
@@ -136,6 +192,13 @@ tick. In events that can answer, `player.take_item` takes nothing and returns
 and `open_copy`, `Recording::start`, `recording.stop`, `replay.play`,
 `playback.tick`, `Bot::spawn`, `Display::show`, `player.aims_at` and
 `Building::copy` give `None`, while `is_copy()` still answers normally.
+
+### After an action
+
+Use `broke_block` for a reward that depends on a successful break or
+`was_hurt` to react to damage that already landed. These events are also
+places to check or take items. To stop the action itself, use `break_block`
+or `hurt` instead.
 
 `click_block` runs once for each click on any block. `deny` stops everything that
 the click would do: open the block, use it, or place what is in the hand.
@@ -167,6 +230,8 @@ Use an enum when the command has a fixed list of words. The game shows the list
 while the player types, and `TeamRed` is written `team_red`:
 
 ```rust
+use xo::*;
+
 #[derive(Choice)]
 enum Shop {
     Open,
@@ -174,17 +239,43 @@ enum Shop {
 }
 
 #[command("Opens or closes the shop", operator)]
-fn shop(shop: Shop) -> &'static str {
-    match shop {
+fn shop(action: Shop) -> &'static str {
+    match action {
         Shop::Open => "The shop is open",
         Shop::Close => "The shop is closed",
     }
 }
 ```
 
-When the first parameter is a `Player`, it is who typed the command. Return a
-text (or `Option`) to answer, or a `Result` to answer with an error. `#[command("Heals you",
-operator)]` keeps the command for operators.
+When the first parameter is a `Player`, it is who typed the command.
+`operator` in the attribute limits the command to operators. `match` chooses
+the line that fits the input.
+
+A command can return a text reply or use `Some(text)` to reply and `None` to
+stay quiet. With `Result`, use `Ok(text)` for success or `Err(text)` for a
+failure. These commands show both forms:
+
+```rust
+use xo::*;
+
+#[command("Shows a hint when asked")]
+fn hint(show: bool) -> Option<&'static str> {
+    if show {
+        Some("Look for gold")
+    } else {
+        None
+    }
+}
+
+#[command("Tries a door code")]
+fn door(code: u8) -> Result<&'static str, &'static str> {
+    if code == 7 {
+        Ok("The door opens")
+    } else {
+        Err("Try again")
+    }
+}
+```
 
 ## Showing things and playing sounds
 
@@ -209,31 +300,14 @@ operator)]` keeps the command for operators.
   camera.
 - `player.show_menu(menu)` shows a menu with up to 64 buttons. Each button runs
   a function of yours, which takes the player and, if it wants, what the plugin
-  remembers:
-
-  ```rust
-  let menu = Menu::new("Spleef")
-      .text("Players waiting: 3")
-      .button("Play", enter)
-      .button("Not now", |_| {});
-  player.show_menu(menu);
-  ```
+  remembers. [Lantern Countdown](#lantern-countdown) shows a complete menu.
 
   `button_with_image("Play", "textures/items/diamond_shovel", enter)` adds a
   picture. In a closure write the type: `|player: Player| player.message("Hi")`.
   A new menu replaces the one that is open.
 - `player.show_chest(menu)` shows a chest menu with `rows(3)` or `rows(6)` where
-  items cannot be taken out, and `player.close_chest()` closes it:
-
-  ```rust
-  let menu = ChestMenu::new("Vault")
-      .rows(3)
-      .slot(13, Item::new("emerald").named("Claim Relic"), |player: Player, game: &mut Vault| {
-          game.claims += 1;
-          player.give("emerald");
-      });
-  player.show_chest(menu);
-  ```
+  items cannot be taken out, and `player.close_chest()` closes it.
+  [Relic Vault](#relic-vault) uses a chest slot as a button.
 
 ## Game mode, state and items
 
@@ -307,14 +381,7 @@ operator)]` keeps the command for operators.
   shulker box.
 - `keep_loaded(from, to)` keeps a zone loaded (with the same bounds and volume
   limits as `fill`, up to 16 zones per plugin, released when the plugin stops
-  or restarts), and `is_loaded(position)` tells whether a position is loaded:
-
-  ```rust
-  keep_loaded([200, 64, 200], [215, 70, 215]);
-  if is_loaded([205, 65, 205]) {
-      write_sign([205, 65, 205], "Ready");
-  }
-  ```
+  or restarts), and `is_loaded(position)` tells whether a position is loaded.
 - `explode(position, power)` breaks blocks and hurts nearby players with power
   between 0 and 10 (up to 8 explosions per tick).
   `Explosion::new(power).at(position).by(player).without_blocks().without_damage().explode()`
@@ -340,6 +407,10 @@ operator)]` keeps the command for operators.
 - `Position` can be built from both `[f32; 3]` and `[i32; 3]`, so
   `player.teleport([4, 64, 4])` works directly, and
   `player.teleport_facing(position, 0.0, 90.0)` also sets where they look.
+- `player.name()` gives the player's name, `player.position()` returns
+  `Option<Position>`, and `players()` lists the players in this world.
+  `block_at([4, 64, 4])` gives `Option<Block>` for a loaded position.
+  Use `block.position()` for that block's integer coordinates.
 - Unknown item, block, enchantment, effect, projectile or sound names do nothing
   and are written once in the server log with the name of the plugin.
 
@@ -352,18 +423,25 @@ with `.at(position)`, `.scale(2.0)`, `.labelled("Shop")`, `.watching(8.0)` and
 `.only_for(player)`:
 
 ```rust
-if let Some(shop) = Display::character(player)
-    .labelled("Shop")
-    .watching(8.0)
-    .at([0.5, 64.0, 4.5])
-    .show()
-{
-    shop.set_text("Open!");
-    shop.move_to([0.5, 64.0, 5.5]);
+use xo::*;
+
+#[command("Shows a sample display", operator)]
+fn sample_display(player: Player) {
+    let Some(position) = player.position() else {
+        return;
+    };
+    if let Some(shop) = Display::character(player)
+        .labelled("Shop")
+        .watching(8.0)
+        .at(position)
+        .show()
+    {
+        shop.set_text("Open!");
+    }
 }
 
 #[event]
-fn touched(player: Player, display: Shown, is_hit: bool) {
+fn touched(player: Player, is_hit: bool) {
     player.message(if is_hit { "Ouch!" } else { "Welcome to the shop" });
 }
 ```
@@ -371,7 +449,10 @@ fn touched(player: Player, display: Shown, is_hit: bool) {
 - `show()` returns `Option<Shown>` (or `None` over the limit of 256 per plugin,
   when the skin player is missing, with invalid values, or in events that can
   answer).
-- `touched` only fires for the plugin that showed that display.
+- `touched` only fires for the plugin that showed that display. When
+  `is_hit` is true the player hit it. Otherwise they interacted with it.
+- Save the returned `Shown` to compare it with the `display` in `touched` or
+  to call `shop.move_to(position)` and `shop.remove()` later.
 - A plugin can only change and remove displays that it made, and they leave when
   the plugin stops, restarts, or is removed on reload.
 
@@ -382,13 +463,22 @@ returns `Option<Player>` (or `None` over the world limit or in events that can
 answer):
 
 ```rust
-let bot: Option<Player> = Bot::new("Bot")
-    .name_tag("Vantorio")
-    .skin(SKIN)
-    .at([10.5, 64.0, 0.5])
-    .facing(90.0)
-    .delay(2)
-    .spawn();
+use xo::*;
+
+#[command("Places a practice bot", operator)]
+fn practice_bot(player: Player) {
+    let Some(position) = player.position() else {
+        return;
+    };
+    if Bot::new("Practice")
+        .at(position)
+        .facing(90.0)
+        .spawn()
+        .is_none()
+    {
+        player.message("Could not place the bot.");
+    }
+}
 ```
 
 - `skin` and `slim_skin` take 64 by 64 RGBA pixels (16,384 bytes). Without a
@@ -402,34 +492,40 @@ let bot: Option<Player> = Bot::new("Bot")
 
 ## Timers
 
-`after(seconds(3), || ..)` runs once and `every(seconds(1), || ..)` repeats. Both
-return a `Timer` with `cancel()`.
+`after` runs a function once after the given number of ticks. `every` repeats
+it. Both return a `Timer` with `cancel()`. A player's logout does not cancel a
+timer. Use `leave` to clear entries for players who leave. A timer stays with
+its plugin instance and disappears if that instance is stopped or restarted.
 
 ## Remembering things
 
-Write a struct with `Default` and ask for it with `&mut`. xo keeps it while the
-plugin is open and hands it to any event, command or timer that asks:
+Think of plugin state as a notebook for the current world. Define its fields
+in a struct. `#[derive(Default)]` lets xo start with empty lists, zeroes or
+`None` for the fields shown in this guide. Ask for `&mut Match` to read or
+change that notebook in an event, command, menu button or timer:
 
 ```rust
+use xo::*;
+
 #[derive(Default)]
 struct Match {
-    players: Vec<Player>,
+    round: u32,
 }
 
-#[command("Joins the next match")]
-fn play(player: Player, game: &mut Match) {
-    game.players.push(player);
+#[command("Starts a round after three seconds", operator)]
+fn next_round() {
+    after(seconds(3), open_round);
 }
 
-#[event]
-fn leave(player: Player, game: &mut Match) {
-    game.players.retain(|other| *other != player);
+fn open_round(game: &mut Match) {
+    game.round += 1;
+    broadcast(format!("Round {} is open", game.round));
 }
 ```
 
 A function can ask for one struct. Each world has its own, and it is lost when
-the server stops or the plugin changes. `examples/countdown` uses one with a
-timer.
+the server stops or the plugin changes. Use [`Saved`](#saved-data) for values
+such as points that should still be there after a restart.
 
 ## Options
 
@@ -437,6 +533,8 @@ To let the owner of the server change values in a file, list them with
 `options!`:
 
 ```rust
+use xo::*;
+
 options! {
     "Seconds before a match begins"
     countdown: u32 = 5,
@@ -455,6 +553,8 @@ fn join(player: Player) {
 The text before each option becomes its comment in `plugin_data/<plugin>/config.toml` when
 the file is missing; an existing file is never changed. The allowed types are
 `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, and `String`.
+For `plugins/greeter.wasm`, the owner edits `plugin_data/greeter/config.toml`
+and types `reload` in the server console.
 
 An option missing from the file keeps its default. An unknown name, a wrong
 type, or a number out of range stops the server from starting, or is refused on
@@ -468,8 +568,9 @@ plugin only reaches its own keys, named with 1 to 64 characters of `a-z`, `0-9`,
 and `_`.
 
 ```rust
+use xo::*;
+
 static COINS: Saved<i64> = ranked("coins");
-static TITLE: Saved<String> = saved("title");
 
 #[event]
 fn death(killer: Option<Player>) {
@@ -495,7 +596,8 @@ fn buy(player: Player) {
 - `get` reads a value (`0`, `false`, or `""` when missing), `set` writes one,
   `remove` deletes one, and `add` and `take` change a `Saved<i64>`.
 - `ranked` makes a `Saved<i64>` whose highest values can be listed with
-  `top(count)` (up to 100 `Place { name, value }` entries).
+  `top(count).then(...)` (up to 100 entries, with `name: String` and
+  `value: i64` on each `Place`).
 - `then` runs later, when the value was read or changed.
   `then_with(|total, game: &mut Match| ...)` also gives what the plugin
   remembers. For `take` it runs with `false` when there is not enough. Without
@@ -526,15 +628,17 @@ kits, shops, or places. The end of its name chooses the format: `.toml`,
 `.json`, `.yml`, or `.yaml`. Without one it is `.toml`.
 
 ```rust
+use xo::*;
+
 static KITS: Config = config("kits.json");
-static ARENA: Config = config_from("arena.yml", include_str!("../arena.yml"));
+static ARENA: Config = config_from("arena.yml", "red:\n  size: 2\n");
 
 #[command("Sets the size of a team", operator)]
-fn size(player: Player, team: String, size: u8) {
-    let old = ARENA.get::<u8>(&format!("{team}.size")).unwrap_or(1);
-    ARENA.set(&format!("{team}.size"), size);
+fn size(player: Player, team: String, new_size: u8) {
+    let old: u8 = ARENA.get(&format!("{team}.size")).unwrap_or(1);
+    ARENA.set(&format!("{team}.size"), new_size);
     KITS.set("last.place", player.position());
-    player.message(format!("{old} -> {size}"));
+    player.message(format!("{old} -> {new_size}"));
 }
 ```
 
@@ -567,7 +671,13 @@ A plugin can turn off parts of the game, add items and blocks in `prepare` (up
 to 1,024 of each), and embed a `.mcpack` resource pack with `resource_pack!`
 outside any function:
 
+`resource_pack!("../ruby.mcpack")` looks one folder above `src/lib.rs`.
+To try this example, put [`ruby.mcpack`](../examples/ruby/ruby.mcpack) beside
+your plugin's `Cargo.toml`.
+
 ```rust
+use xo::*;
+
 resource_pack!("../ruby.mcpack");
 
 #[event]
@@ -676,17 +786,25 @@ fn scene_ended(player: Player) {
 
 ## Buildings
 
-`Building::copy(from, to)` captures loaded blocks in a box as a `Copy` handle
-(`Option<Building>`, at most 8 per plugin, same zone limits as `fill`),
+`Building::copy(from, to)` saves a blueprint of loaded blocks in a box
+(`Option<Building>`, at most 8 per plugin). The box can contain up to
+262,144 blocks and must fit within the world's height.
 `.turned(quarters)` and `.mirrored()` (east-west) choose how it is placed
 without making extra copies on the server, `.paste(position)` pastes it
 (copying and pasting count toward the 262,144 filled blocks per tick, and a
 large one appears over several ticks), and `.forget()` drops it.
 
 ```rust
-if let Some(gate) = Building::copy([0, 64, 0], [4, 68, 4]) {
-    gate.turned(1).mirrored().paste([20, 64, 20]);
-    gate.forget();
+use xo::*;
+
+#[command("Copies and turns a gate", operator)]
+fn copy_gate(player: Player) {
+    if let Some(gate) = Building::copy([0, 64, 0], [4, 68, 4]) {
+        gate.turned(1).mirrored().paste([20, 64, 20]);
+        gate.forget();
+    } else {
+        player.message("Load the template area first.");
+    }
 }
 ```
 
@@ -746,6 +864,209 @@ fn join(player: Player) {
 }
 ```
 
+## Make a small game
+
+Each game below is a separate plugin. For each one, run `xo new` with the
+given name, paste the whole example into that project's `src/lib.rs`,
+then run `xo build` with the same name and type `reload` in the server
+console. The games use stock items and need no extra files.
+
+### Lantern Countdown
+
+Race to light a lantern. The first person to type `/spark` after the signal
+wins. Create and build the plugin as `lantern-countdown`.
+
+1. `/lantern` opens a menu. Its Start button calls `begin`.
+2. `begin` puts the game into its counting phase and sets a three-second
+   timer. The timer calls `light`, which opens the race.
+3. `/spark` checks the phase. The first valid claim sets it back to idle, so a
+   second player cannot win the same round.
+
+```rust
+use xo::*;
+
+#[derive(Default)]
+enum Phase {
+    #[default]
+    Idle,
+    Counting,
+    Ready,
+}
+
+#[command("Opens Lantern Countdown")]
+fn lantern(player: Player) {
+    let menu = Menu::new("Lantern Countdown")
+        .text("Type /spark as soon as the lantern lights.")
+        .button("Start", begin)
+        .button("Close", |_| {});
+    player.show_menu(menu);
+}
+
+fn begin(player: Player, phase: &mut Phase) {
+    if !matches!(phase, Phase::Idle) {
+        player.message("A round is already open.");
+        return;
+    }
+    *phase = Phase::Counting;
+    broadcast("The lantern lights in three seconds...");
+    after(seconds(3), light);
+}
+
+fn light(phase: &mut Phase) {
+    *phase = Phase::Ready;
+    broadcast("The lantern is lit! Type /spark.");
+}
+
+#[command("Tries to claim the lantern")]
+fn spark(player: Player, phase: &mut Phase) -> Result<(), &'static str> {
+    match phase {
+        Phase::Idle => return Err("Start a round with /lantern."),
+        Phase::Counting => return Err("Too soon!"),
+        Phase::Ready => {}
+    }
+    *phase = Phase::Idle;
+    broadcast(format!("{} claimed the lantern!", player.name()));
+    Ok(())
+}
+```
+
+In the same world, have one player open `/lantern` and choose Start. Try
+`/spark` before the signal, then have two players try it after the signal.
+Only one should win. You can also try all three phases on your own.
+
+### Relic Vault
+
+Pick the gem that matches the clue in a chest menu. Create and build
+`relic-vault`.
+
+1. `/vault` puts a clue in the menu title and two items in clickable slots.
+2. Each slot calls a different function. The correct one records the player's
+   name in a set, then gives the prize and closes the chest.
+3. A set holds each name once. `insert` returns `false` if the name was
+   already there, so reconnecting in the same world cannot reset a claim.
+   This notebook lasts until the plugin instance restarts.
+
+```rust
+use std::collections::BTreeSet;
+use xo::*;
+
+#[derive(Default)]
+struct Vault {
+    claimed: BTreeSet<String>,
+}
+
+#[command("Opens the Relic Vault")]
+fn vault(player: Player) {
+    let menu = ChestMenu::new("Pick the green gem")
+        .rows(3)
+        .slot(11, Item::new("redstone").named("Red relic"), wrong)
+        .slot(15, Item::new("emerald").named("Green relic"), claim);
+    player.show_chest(menu);
+}
+
+fn wrong(player: Player) {
+    player.message("Try the other gem.");
+}
+
+fn claim(player: Player, vault: &mut Vault) {
+    player.close_chest();
+    if vault.claimed.insert(player.name()) {
+        player.give("emerald");
+        player.show_toast("Vault opened", "You found the relic!");
+    } else {
+        player.message("You already found this relic.");
+    }
+}
+```
+
+Use `/vault` and tap the red relic first. Then tap the green one with room in
+your inventory. Reopen the vault and tap green again to check that it gives
+only one prize.
+
+### Trophy Keeper
+
+Earn three stamps from a display and unlock a painted map. Create and build
+`trophy-keeper`.
+
+1. `start` draws the map for this world. An operator uses `/place-keeper` in
+   an open area to place the display. The plugin remembers which display it
+   placed so it can replace it and recognize it in `touched`.
+2. Hit the keeper to collect a stamp. `Saved<i64>` keeps the count for each
+   player on disk. The code in `then` runs after xo changes the count.
+3. Interact with the keeper to check the count. At three stamps the map is
+   unlocked, and you can collect it again if you lose it.
+
+```rust
+use xo::*;
+
+options! {
+    "Name shown above the keeper"
+    keeper_name: String = "Trophy Keeper",
+}
+
+static STAMPS: Saved<i64> = saved("stamps");
+
+#[derive(Default)]
+struct Booth {
+    keeper: Option<Shown>,
+}
+
+#[event]
+fn start() {
+    let picture = Picture::new(128, 128)
+        .fill([20, 40, 120])
+        .rectangle(28, 24, 72, 48, [255, 210, 0])
+        .rectangle(58, 72, 12, 20, [255, 210, 0])
+        .rectangle(44, 92, 40, 8, [255, 210, 0]);
+    draw_map("trophy", picture);
+}
+
+#[command("Places the trophy keeper where you stand", operator)]
+fn place_keeper(player: Player, booth: &mut Booth) -> Result<(), &'static str> {
+    let Some(position) = player.position() else {
+        return Err("Could not read your position.");
+    };
+    let Some(keeper) = Display::character(player)
+        .labelled(&options().keeper_name)
+        .at(position)
+        .show()
+    else {
+        return Err("Could not place the keeper.");
+    };
+    if let Some(old) = booth.keeper.replace(keeper) {
+        old.remove();
+    }
+    player.message("Step back. Hit for a stamp, interact for the map.");
+    Ok(())
+}
+
+#[event]
+fn touched(player: Player, display: Shown, is_hit: bool, booth: &mut Booth) {
+    if booth.keeper != Some(display) {
+        return;
+    }
+    if is_hit {
+        STAMPS.add(player, 1).then(move |total| {
+            player.message(format!("Stamps: {total}"));
+        });
+    } else {
+        STAMPS.get(player).then(move |total| {
+            if total >= 3 {
+                player.give(Item::map("trophy"));
+            } else {
+                player.message(format!("You have {total} of 3 stamps."));
+            }
+        });
+    }
+}
+```
+
+Place the keeper and interact before earning any stamps. Hit it three times,
+then interact again with room for the map. To try persistence, stop the server
+normally, start it again and place the keeper again. Your stamps should still
+unlock the map. You can rename the keeper in
+`plugin_data/trophy-keeper/config.toml`, reload and place it with the new name.
+
 ## Limits
 
 A plugin cannot open files or the network. In each tick it may use 50 million
@@ -754,4 +1075,7 @@ memory. When it goes over a limit or panics, xo writes why in the log and starts
 it again, without what it remembered. After three failures it stays off until
 the server restarts, and the world goes on without it.
 
-`println!` writes to the log of the server.
+`println!` writes to the server log. If a command does nothing, check the
+console or the `logs/` folder for your plugin's name. Files are written there
+when [log retention](settings.md#logs) is enabled. For a build error, start
+with the first error from `xo build` and the line it names in `src/lib.rs`.
