@@ -152,6 +152,7 @@ impl Player {
 
     fn sneak(&mut self) {
         self.handle(GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+            input_mode: None,
             flags: 1 << INPUT_START_SNEAKING,
             pitch: 0.0,
             yaw: 0.0,

@@ -18,7 +18,26 @@ impl Level {
         locale: Option<String>,
         out: &mut Events,
     ) {
-        self.settle(out, |level, out| level.admit(id, profile, locale, out));
+        self.join_with_client(
+            id,
+            profile,
+            locale,
+            xo_protocol::ClientControls::default(),
+            out,
+        );
+    }
+
+    pub fn join_with_client(
+        &mut self,
+        id: PlayerId,
+        profile: PlayerProfile,
+        locale: Option<String>,
+        controls: xo_protocol::ClientControls,
+        out: &mut Events,
+    ) {
+        self.settle(out, |level, out| {
+            level.admit(id, profile, locale, controls, out)
+        });
     }
 
     pub fn load_player(&mut self, id: PlayerId, loaded: LoadedPlayer, out: &mut Events) {

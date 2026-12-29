@@ -191,6 +191,7 @@ impl Level {
         ];
         let set = flags.iter().filter(|(_, is_set)| *is_set);
         let input = PlayerAuthInput {
+            input_mode: None,
             flags: set.fold(0, |flags, (flag, _)| flags | 1 << flag),
             pitch: steering.pitch,
             yaw: steering.yaw,

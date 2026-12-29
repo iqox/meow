@@ -290,6 +290,7 @@ impl TestServer {
         let [x, y, z] = session.map_or(SPAWN, |session| session.position());
         let [pitch, yaw, head_yaw] = session.map_or([0.0; 3], |session| session.rotation());
         let mut input = PlayerAuthInput {
+            input_mode: None,
             flags: 0,
             pitch,
             yaw,

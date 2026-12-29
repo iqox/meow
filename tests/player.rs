@@ -578,6 +578,7 @@ fn use_item(action: i32, position: [i32; 3], face: u8, network_id: i32) -> GameP
 
 fn input(position: [f32; 3], block_actions: Vec<BlockAction>) -> GamePacket {
     GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+        input_mode: None,
         flags: 0,
         pitch: 0.0,
         yaw: 0.0,
@@ -713,6 +714,7 @@ fn answers_stack_requests_embedded_in_auth_input() {
     let mut out = Vec::new();
     session.handle(
         GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+            input_mode: None,
             flags: 0,
             pitch: 0.0,
             yaw: 0.0,
@@ -1069,6 +1071,7 @@ fn reverts_moves_longer_than_the_safety_limit() {
 
 fn flight(flags: u128) -> GamePacket {
     GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+        input_mode: None,
         flags,
         pitch: 0.0,
         yaw: 0.0,

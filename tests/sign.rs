@@ -135,6 +135,7 @@ impl Player {
 
     fn walk(&mut self, position: [f32; 3], yaw: f32, flags: u128) {
         self.handle(GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+            input_mode: None,
             flags,
             pitch: 0.0,
             yaw,

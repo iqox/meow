@@ -168,6 +168,22 @@ impl Player {
     }
 
     #[must_use]
+    pub fn device_platform(self) -> Option<String> {
+        match ask(Question::DevicePlatform(self.0)) {
+            Reply::Text(platform) => Some(platform),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn input_mode(self) -> Option<String> {
+        match ask(Question::InputMode(self.0)) {
+            Reply::Text(mode) => Some(mode),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn locale(self) -> Option<String> {
         match ask(Question::Locale(self.0)) {
             Reply::Text(locale) => Some(locale),

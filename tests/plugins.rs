@@ -9501,3 +9501,39 @@ fn lose_health(player: Player) {
     server.ticks(100);
     assert!(server.player(ana).unwrap().health() > hurt);
 }
+
+#[test]
+fn plugins_can_read_the_latest_input_mode() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Pick a control hint")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let code = build(&written("steer_hint", source), "steer_hint");
+    let mut server = server(GameMode::Survival, [plugin("input", &code)]);
+    let ana = server.join("Ana");
+    assert_eq!(server.run(ana, "/steer-hint"), ["Look at the marker"]);
+    server.input(ana, |input| {
+        input.input_mode = Some(xo_protocol::InputMode::Touch)
+    });
+    assert_eq!(server.run(ana, "/steer-hint"), ["Tap the marker"]);
+    server.input(ana, |input| {
+        input.input_mode = Some(xo_protocol::InputMode::Controller)
+    });
+    assert_eq!(
+        server.run(ana, "/steer-hint"),
+        ["Aim at the marker with the right stick"]
+    );
+    let controls = xo_protocol::client_controls(br#"{"DeviceOS":13,"CurrentInputMode":2}"#);
+    assert_eq!(
+        controls.platform,
+        Some(xo_protocol::DevicePlatform::Console)
+    );
+    assert_eq!(controls.input, Some(xo_protocol::InputMode::Touch));
+}

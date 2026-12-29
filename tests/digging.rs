@@ -230,6 +230,7 @@ impl Server {
     fn send_input(&mut self, block_actions: Vec<BlockAction>, stack_request: Option<StackRequest>) {
         let [x, y, z] = self.feet;
         let input = PlayerAuthInput {
+            input_mode: None,
             flags: 0,
             pitch: 0.0,
             yaw: 0.0,

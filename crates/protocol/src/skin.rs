@@ -476,3 +476,50 @@ fn without_comments(json: &[u8]) -> Vec<u8> {
     }
     kept
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DevicePlatform {
+    Mobile,
+    Desktop,
+    Console,
+}
+
+impl DevicePlatform {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Mobile => "mobile",
+            Self::Desktop => "desktop",
+            Self::Console => "console",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ClientControls {
+    pub platform: Option<DevicePlatform>,
+    pub input: Option<crate::InputMode>,
+}
+
+#[must_use]
+pub fn client_controls(client_data: &[u8]) -> ClientControls {
+    #[derive(Deserialize)]
+    struct Controls {
+        #[serde(rename = "DeviceOS")]
+        device: Option<i32>,
+        #[serde(rename = "CurrentInputMode")]
+        input: Option<u32>,
+    }
+
+    let Ok(controls) = serde_json::from_slice::<Controls>(client_data) else {
+        return ClientControls::default();
+    };
+    let platform = match controls.device {
+        Some(1 | 2 | 4 | 14) => Some(DevicePlatform::Mobile),
+        Some(3 | 7 | 8 | 15) => Some(DevicePlatform::Desktop),
+        Some(11..=13) => Some(DevicePlatform::Console),
+        _ => None,
+    };
+    let input = controls.input.and_then(crate::InputMode::from_wire);
+    ClientControls { platform, input }
+}

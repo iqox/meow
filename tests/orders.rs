@@ -144,6 +144,7 @@ impl Server {
 
     fn input(&mut self, id: PlayerId, [x, y, z]: [f32; 3], flags: u128) {
         let input = PlayerAuthInput {
+            input_mode: None,
             flags,
             pitch: 0.0,
             yaw: 0.0,

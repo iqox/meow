@@ -130,6 +130,7 @@ fn packets_of_one_player_travel_together_and_in_order() {
 
 fn claim(server: &mut TestServer, id: PlayerId, [x, y, z]: [f32; 3]) {
     let input = PlayerAuthInput {
+        input_mode: None,
         flags: 0,
         pitch: 0.0,
         yaw: 0.0,

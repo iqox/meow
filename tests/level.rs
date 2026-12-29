@@ -248,6 +248,7 @@ fn break_block(position: [i32; 3]) -> GamePacket {
 
 fn walk(position: [f32; 3]) -> GamePacket {
     GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+        input_mode: None,
         flags: 0,
         pitch: 0.0,
         yaw: 0.0,
@@ -595,6 +596,7 @@ fn removes_players_that_leave_from_the_list_and_the_world() {
 
 fn flagged(flags: u128) -> GamePacket {
     GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+        input_mode: None,
         flags,
         pitch: 0.0,
         yaw: 0.0,

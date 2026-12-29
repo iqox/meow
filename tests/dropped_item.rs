@@ -287,6 +287,7 @@ impl Server {
         self.handle(
             id,
             GamePacket::PlayerAuthInput(Box::new(PlayerAuthInput {
+                input_mode: None,
                 flags: 0,
                 pitch: 0.0,
                 yaw: 0.0,

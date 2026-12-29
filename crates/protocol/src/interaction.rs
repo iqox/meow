@@ -84,6 +84,7 @@ pub struct BlockAction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerAuthInput {
+    pub input_mode: Option<InputMode>,
     pub flags: u128,
     pub pitch: f32,
     pub yaw: f32,
@@ -199,7 +200,7 @@ pub(crate) fn read_player_auth_input(
         }
         flags |= bit;
     }
-    reader.read_var_u32()?;
+    let input_mode = InputMode::from_wire(reader.read_var_u32()?);
     reader.read_var_u32()?;
     reader.read_var_i32()?;
     skip_f32s(reader, 2)?;
@@ -242,6 +243,7 @@ pub(crate) fn read_player_auth_input(
     }
     skip_f32s(reader, 7)?;
     Ok(PlayerAuthInput {
+        input_mode,
         flags,
         pitch,
         yaw,
@@ -481,4 +483,37 @@ fn skip_f32s(reader: &mut Reader<'_>, count: usize) -> Result<(), ProtocolError>
         reader.read_f32_le()?;
     }
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputMode {
+    KeyboardAndMouse,
+    Touch,
+    Controller,
+    MotionController,
+    ControllerAndMouse,
+}
+
+impl InputMode {
+    pub(crate) const fn from_wire(value: u32) -> Option<Self> {
+        match value {
+            1 => Some(Self::KeyboardAndMouse),
+            2 => Some(Self::Touch),
+            3 => Some(Self::Controller),
+            4 => Some(Self::MotionController),
+            5 => Some(Self::ControllerAndMouse),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::KeyboardAndMouse => "keyboard_and_mouse",
+            Self::Touch => "touch",
+            Self::Controller => "controller",
+            Self::MotionController => "motion_controller",
+            Self::ControllerAndMouse => "controller_and_mouse",
+        }
+    }
 }

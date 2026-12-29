@@ -51,6 +51,7 @@ pub struct Traveller {
     pub id: PlayerId,
     pub profile: PlayerProfile,
     pub locale: Option<std::sync::Arc<str>>,
+    pub controls: xo_protocol::ClientControls,
     pub record: PlayerRecord,
     pub latency: Option<std::time::Duration>,
     pub stage: Stage,

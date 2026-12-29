@@ -76,6 +76,7 @@ struct Seen {
     is_flying: bool,
     account: Option<AccountKey>,
     locale: Option<Arc<str>>,
+    controls: xo_player::ClientControls,
     effects: u32,
 }
 
@@ -110,6 +111,7 @@ impl Seen {
             is_flying: session.is_flying(),
             account: (!is_bot).then(|| profile.account()),
             locale: session.locale().cloned(),
+            controls: session.client_controls(),
             effects: session
                 .effects()
                 .fold(0, |bits, active| bits | (1 << active.effect as u32)),
@@ -177,6 +179,12 @@ impl Server for Judging<'_> {
             Question::AccountId(id) => seen(id)
                 .and_then(|seen| seen.account.as_ref())
                 .map(|account| Told::Text(account.label())),
+            Question::DevicePlatform(id) => seen(id)
+                .and_then(|seen| seen.controls.platform)
+                .map(|platform| Told::Text(platform.name().to_owned())),
+            Question::InputMode(id) => seen(id)
+                .and_then(|seen| seen.controls.input)
+                .map(|mode| Told::Text(mode.name().to_owned())),
             Question::Locale(id) => seen(id)
                 .and_then(|seen| seen.locale.as_deref())
                 .map(|locale| Told::Text(locale.to_owned())),

@@ -341,6 +341,7 @@ impl OpenWindow {
 pub struct PlaySession {
     runtime_id: u64,
     locale: Option<Arc<str>>,
+    controls: xo_protocol::ClientControls,
     game_mode: GameMode,
     default_mode: GameMode,
     is_operator: bool,
@@ -433,6 +434,7 @@ impl PlaySession {
             is_operator: false,
             position: settings.position,
             locale: None,
+            controls: xo_protocol::ClientControls::default(),
             rotation: [0.0; 3],
             resync: None,
             ignored_inputs: 0,
@@ -615,6 +617,15 @@ impl PlaySession {
     #[must_use]
     pub fn locale(&self) -> Option<&Arc<str>> {
         self.locale.as_ref()
+    }
+
+    #[must_use]
+    pub fn client_controls(&self) -> xo_protocol::ClientControls {
+        self.controls
+    }
+
+    pub(crate) fn set_client_controls(&mut self, controls: xo_protocol::ClientControls) {
+        self.controls = controls;
     }
 
     pub(crate) fn set_locale(&mut self, locale: Option<Arc<str>>) {
@@ -2671,6 +2682,9 @@ impl PlaySession {
         input: PlayerAuthInput,
         out: &mut Vec<GamePacket>,
     ) {
+        if let Some(input_mode) = input.input_mode {
+            self.controls.input = Some(input_mode);
+        }
         self.on_flight(&input, out);
         self.on_pose(&input);
         let rotation = [input.pitch, input.yaw, input.head_yaw];

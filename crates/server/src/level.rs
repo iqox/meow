@@ -78,6 +78,7 @@ pub(crate) enum LevelCommand {
         id: PlayerId,
         profile: Box<PlayerProfile>,
         locale: Option<String>,
+        controls: xo_protocol::ClientControls,
         events: Events,
         route: watch::Sender<Route>,
     },
@@ -485,6 +486,7 @@ impl LevelTask {
                 id,
                 profile,
                 locale,
+                controls,
                 events,
                 route,
             }) => {
@@ -498,7 +500,7 @@ impl LevelTask {
                 }
                 main.routes.insert(id, route);
                 self.players.insert(id, events);
-                level.join_with_locale(id, *profile, locale, out);
+                level.join_with_client(id, *profile, locale, controls, out);
             }
             Some(LevelCommand::Packet { id, packet }) => level.handle(id, packet, out),
             Some(LevelCommand::Latency { id, latency }) => level.set_ping(id, latency),

@@ -180,6 +180,7 @@ impl Level {
             sees_death_screen: session.sees_death_screen(),
             pose: session.pose(),
         };
+        let controls = session.client_controls();
         let (profile, locale, latency) = (profile.clone(), locale.clone(), *latency);
         self.scores.hide_from(id, &mut packets);
         push_packets(id, packets, out);
@@ -191,6 +192,7 @@ impl Level {
             id,
             profile,
             locale,
+            controls,
             record,
             latency,
             stage,
@@ -242,6 +244,7 @@ impl Level {
         }
         let mut member = self.member(traveller.profile, Some(traveller.record));
         member.locale = traveller.locale;
+        member.controls = traveller.controls;
         member.latency = traveller.latency;
         match traveller.stage {
             Stage::Connecting => self.start_spawn(traveller.id, member, out),
@@ -300,6 +303,7 @@ impl Level {
         let is_operator = self.is_operator(&member);
         session.set_operator(is_operator);
         session.set_locale(member.locale.clone());
+        session.set_client_controls(member.controls);
         session.keep_pose(pose);
         let mut packets = Vec::new();
         session.enter(&mut packets);
@@ -328,6 +332,7 @@ impl Level {
                     id,
                     profile: member.profile,
                     locale: member.locale,
+                    controls: member.controls,
                     record,
                     latency: member.latency,
                     stage: Stage::Connecting,

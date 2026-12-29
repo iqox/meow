@@ -391,6 +391,14 @@ pub(crate) fn answer(
             .profile(id)
             .filter(|_| !Level::is_puppet(id))
             .map(|profile| Reply::Text(profile.account().label())),
+        Question::DevicePlatform(id) => shared
+            .player(id)
+            .and_then(|player| player.client_controls().platform)
+            .map(|platform| Reply::Text(platform.name().to_owned())),
+        Question::InputMode(id) => shared
+            .player(id)
+            .and_then(|player| player.client_controls().input)
+            .map(|mode| Reply::Text(mode.name().to_owned())),
         Question::Locale(id) => shared
             .player(id)
             .and_then(|player| player.locale())

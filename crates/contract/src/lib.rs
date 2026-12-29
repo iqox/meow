@@ -1003,6 +1003,8 @@ pub enum Question {
     AccountId(PlayerNumber),
     Locale(PlayerNumber),
     HasEffect(PlayerNumber, String),
+    DevicePlatform(PlayerNumber),
+    InputMode(PlayerNumber),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

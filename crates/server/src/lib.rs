@@ -840,6 +840,7 @@ async fn serve_connection(
                 id,
                 profile: Box::new(profile),
                 locale: xo_protocol::client_locale(&login.client_data),
+                controls: xo_protocol::client_controls(&login.client_data),
                 events: Events::new(events_tx, chunks),
                 route: route_tx,
             };

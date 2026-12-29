@@ -280,6 +280,7 @@ struct NameTag {
 struct Member {
     profile: PlayerProfile,
     locale: Option<Arc<str>>,
+    controls: xo_protocol::ClientControls,
     record: Option<PlayerRecord>,
     state: MemberState,
     visible: BTreeSet<PlayerId>,
@@ -1003,6 +1004,7 @@ impl Level {
         id: PlayerId,
         profile: PlayerProfile,
         locale: Option<String>,
+        controls: xo_protocol::ClientControls,
         out: &mut Vec<(PlayerId, LevelEvent)>,
     ) {
         if self.members.contains_key(&id) {
@@ -1039,6 +1041,7 @@ impl Level {
         }
         let mut member = self.member(profile, None);
         member.locale = locale.map(Arc::from);
+        member.controls = controls;
         self.members.insert(id, member);
         self.seat(id, out);
     }
@@ -1048,6 +1051,7 @@ impl Level {
             record,
             profile,
             locale: None,
+            controls: xo_protocol::ClientControls::default(),
             state: MemberState::Loading,
             visible: BTreeSet::new(),
             hidden: BTreeSet::new(),
@@ -2366,6 +2370,7 @@ impl Level {
                     let is_operator = self.is_operator(member);
                     session.set_operator(is_operator);
                     session.set_locale(member.locale.clone());
+                    session.set_client_controls(member.controls);
                     session.ask_radius(sequence.later_radius());
                     session.start(&mut packets);
                     let commands = self.command_list(is_operator);

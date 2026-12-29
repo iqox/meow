@@ -1196,3 +1196,20 @@ fn race_healing(player: Player, enabled: bool) {
     player.set_natural_regeneration(enabled);
 }
 ```
+
+## Pick a control hint
+
+`device_platform` reports `mobile`, `desktop` or `console`. `input_mode` reports the last known control mode. Both are optional hints supplied by the client.
+
+```rust
+use xo::*;
+
+#[command("Get a steering hint")]
+fn steer_hint(player: Player) -> String {
+    match player.input_mode().as_deref() {
+        Some("touch") => "Tap the marker".to_owned(),
+        Some("controller") => "Aim at the marker with the right stick".to_owned(),
+        _ => "Look at the marker".to_owned(),
+    }
+}
+```
