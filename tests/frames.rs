@@ -29,6 +29,22 @@ impl Module for Orders {
     }
 }
 
+struct Gallery;
+
+impl Module for Gallery {
+    type Player = ();
+
+    fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, line: &xo_player::ChatLine) {
+        let colour = if line.message == "red" { 255 } else { 100 };
+        let picture = xo_player::MapPicture::from_rgba(1, 1, &[colour, 0, 0, 255]).unwrap();
+        assert!(level.draw_map("picture", picture));
+        if line.message == "red" {
+            let map = level.map_item("picture").unwrap();
+            level.player(id).unwrap().set_item(0, Some(map));
+        }
+    }
+}
+
 fn server_of(mode: GameMode, modules: &Modules) -> TestServer {
     let mut server = TestServer::with_modules(mode, modules).unwrap();
     server.start();
@@ -169,6 +185,40 @@ fn others_see_what_the_frame_shows() {
     assert!(packets.iter().any(|packet| {
         matches!(packet, GamePacket::WorldEvent(event) if event.event == WORLD_EVENT_FRAME_TURNED)
     }));
+}
+
+#[test]
+fn visitors_receive_the_picture_of_a_framed_map_and_its_updates() {
+    let modules = Modules::default().with(|| Gallery).with(frames::module);
+    let (mut server, ana) = with_frame(server_of(GameMode::Survival, &modules), "frame");
+    server.say(ana, "red");
+    server.tick();
+    click(&mut server, ana);
+    assert_eq!(shown(&server).as_deref(), Some("minecraft:filled_map"));
+
+    let leo = server.join("Leo");
+    let pictures = |packets: Vec<GamePacket>| {
+        packets
+            .into_iter()
+            .filter_map(|packet| match packet {
+                GamePacket::MapItemData(map) => Some((map.is_new, map.pixels)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    server.ticks(25);
+    assert_eq!(
+        pictures(server.packets(leo)),
+        [(true, vec![[255, 0, 0, 255]])]
+    );
+    server.say(ana, "darker");
+    server.tick();
+    assert_eq!(
+        pictures(server.packets(leo)),
+        [(false, vec![[100, 0, 0, 255]])]
+    );
+    server.ticks(5);
+    assert!(pictures(server.packets(leo)).is_empty());
 }
 
 #[test]

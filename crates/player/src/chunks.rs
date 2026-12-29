@@ -49,6 +49,10 @@ impl ChunkView {
         self.sent.iter().chain(&self.pending).copied()
     }
 
+    pub(crate) fn sent(&self) -> impl Iterator<Item = [i32; 2]> {
+        self.sent.iter().copied()
+    }
+
     pub fn move_to(&mut self, center: [i32; 2]) -> bool {
         if center == self.center {
             return false;

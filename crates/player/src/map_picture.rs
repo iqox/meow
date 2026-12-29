@@ -151,7 +151,11 @@ pub(crate) fn with_map(stack: ItemStack, name: &str) -> ItemStack {
 }
 
 pub(crate) fn map_of(stack: &ItemStack) -> Option<i64> {
-    stack.nbt.as_deref()?.get(MAP_ID)?.as_i64()
+    map_in_tag(stack.nbt.as_deref()?)
+}
+
+pub(crate) fn map_in_tag(tag: &NbtTag) -> Option<i64> {
+    tag.get(MAP_ID)?.as_i64()
 }
 
 #[derive(Debug, Default)]
@@ -210,6 +214,7 @@ impl SeenMaps {
         &mut self,
         pictures: &MapPictures,
         held: impl IntoIterator<Item = i64>,
+        displayed: impl IntoIterator<Item = i64>,
         carries: impl Fn(i64) -> bool,
         now: u64,
     ) -> Vec<GamePacket> {
@@ -234,6 +239,11 @@ impl SeenMaps {
         for id in held {
             packets.extend(self.show_one(pictures, id, now));
         }
+        let displayed = displayed
+            .into_iter()
+            .filter_map(|id| self.show_one(pictures, id, now))
+            .take(MAX_MAP_ANSWERS_PER_TICK - answered);
+        packets.extend(displayed);
         packets
     }
 

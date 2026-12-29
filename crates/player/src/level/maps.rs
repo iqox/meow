@@ -1,11 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use xo_protocol::{GamePacket, ItemStack};
+use xo_world::World;
 
 use super::{Control, Level, Member, MemberState, PlayerId};
+use crate::frame::framed;
 use crate::inventory::{INVENTORY_SLOTS, PlayerInventory};
-use crate::map_picture::{MAP_ITEM, MapPicture, map_of, with_map};
+use crate::map_picture::{MAP_ITEM, MapPicture, map_in_tag, map_of, with_map};
 use crate::module::Module;
+use crate::record::{NAME, TAG};
 
 impl Level {
     #[must_use]
@@ -36,7 +39,14 @@ impl Level {
         };
         let inventory = session.inventory();
         let offhand = inventory.offhand();
-        if maps.can_ask() && carries(inventory, &offhand.stack, map) {
+        let carries = carries(inventory, &offhand.stack, map);
+        let sees = || {
+            session
+                .chunks()
+                .sent()
+                .any(|chunk| framed_maps(&self.world, chunk).any(|id| id == map))
+        };
+        if maps.can_ask() && (carries || sees()) {
             maps.ask(map);
         }
     }
@@ -55,6 +65,7 @@ impl Level {
         if self.pictures.is_empty() {
             return;
         }
+        let mut by_chunk = BTreeMap::<_, BTreeSet<_>>::new();
         for (&id, member) in &mut self.members {
             if Self::is_puppet(id) {
                 continue;
@@ -67,10 +78,20 @@ impl Level {
             let offhand = inventory.offhand();
             let held = [inventory.held(), Some(&offhand.stack)];
             let held = held.into_iter().flatten().filter_map(map_of);
+            let mut displayed = BTreeSet::new();
+            for chunk in session.chunks().sent() {
+                let maps = by_chunk.entry(chunk).or_insert_with(|| {
+                    framed_maps(&self.world, chunk)
+                        .filter(|id| self.pictures.has(*id))
+                        .collect()
+                });
+                displayed.extend(maps.iter().copied());
+            }
             let packets = maps.show(
                 &self.pictures,
                 held,
-                |map| carries(inventory, &offhand.stack, map),
+                displayed.iter().copied(),
+                |map| displayed.contains(&map) || carries(inventory, &offhand.stack, map),
                 self.ticks,
             );
             if !packets.is_empty() {
@@ -78,6 +99,17 @@ impl Level {
             }
         }
     }
+}
+
+fn framed_maps(world: &World, chunk: [i32; 2]) -> impl Iterator<Item = i64> {
+    world.block_data_in(chunk).filter_map(|(_, data)| {
+        if !matches!(data.get("id")?.as_str()?, "ItemFrame" | "GlowItemFrame") {
+            return None;
+        }
+        let item = framed(data)?;
+        (item.get(NAME)?.as_str()? == MAP_ITEM).then_some(())?;
+        map_in_tag(item.get(TAG)?)
+    })
 }
 
 fn carries(inventory: &PlayerInventory, offhand: &ItemStack, map: i64) -> bool {
