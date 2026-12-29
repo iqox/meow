@@ -356,6 +356,28 @@ fn a_dead_player_leaves_experience_for_someone_to_collect() {
 }
 
 #[test]
+fn a_player_killed_by_a_fall_leaves_experience() {
+    let (mut server, ana) = survival(hunger::module());
+    let leo = server.join("Leo");
+    server.ticks(80);
+    with(&mut server, leo, |player| {
+        player.set_experience(Experience {
+            level: 20,
+            progress: 0.5,
+        });
+        player.hurt(100.0, Cause::Fall);
+    });
+    server.ticks(2);
+    assert_eq!(health(&server, leo), 0.0);
+    assert_eq!(learned(&server, leo), Experience::default());
+    assert!(server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb")
+    }));
+    server.ticks(20);
+    assert_eq!(learned(&server, ana), Experience::default().plus(100));
+}
+
+#[test]
 fn food_taken_with_the_wrong_name_gives_nothing() {
     let (mut server, ana) = survival(hunger::module());
     feed(&mut server, ana, 5, 0.0);

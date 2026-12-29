@@ -109,9 +109,7 @@ impl Module for Rewards {
         };
         let lost = player.session().map(PlaySession::experience);
         player.set_experience(Experience::default());
-        if death.killer.is_some()
-            && let Some([x, y, z]) = level.death_position()
-        {
+        if let Some([x, y, z]) = level.death_position() {
             let lost = u32::from(lost.unwrap_or_default().level);
             level.drop_experience(
                 [x, y + 0.5, z],
