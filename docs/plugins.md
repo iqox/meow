@@ -1154,3 +1154,17 @@ fn trail_guide(player: Player) {
     player.give(Item::new("book").named("Forest trail").lore(["Follow the markers.", "Finish at the bridge."]));
 }
 ```
+
+## Keep kit items in the inventory
+
+`ItemLock::Slot` prevents moves and drops. `ItemLock::Inventory` allows the player to rearrange the item in their own inventory.
+
+```rust
+use xo::*;
+
+#[command("Hand out race supplies")]
+fn race_kit(player: Player) {
+    player.set_item(0, Item::new("compass").locked(ItemLock::Slot));
+    player.set_item(1, Item::new("clock").locked(ItemLock::Inventory));
+}
+```

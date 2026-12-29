@@ -38,7 +38,7 @@ pub use custom::{
 };
 pub use display::{Display, Shown};
 pub use firework::{Burst, BurstShape, Dye, Firework};
-pub use item::Item;
+pub use item::{Item, ItemLock};
 pub use map::{Picture, draw_map, erase_map};
 pub use menu::{Form, FormValue, Menu};
 pub use player::{Aim, Player, players};

@@ -189,7 +189,7 @@ pub use item::{
     EquipmentSlots, ItemEntry, ItemStack, ItemStackSizes, SpawnCatalog, VoxelCells, VoxelShape,
     VoxelShapes, block_hash, fnv,
 };
-pub use item_text::Enchantment;
+pub use item_text::{Enchantment, ItemLock};
 pub use item_upgrade::{ItemRenames, ItemUpgrades};
 pub use login::{
     DISCONNECT_REASON_NO_REASON, DISCONNECT_REASON_NOT_AUTHENTICATED, LoginAction, LoginRejection,

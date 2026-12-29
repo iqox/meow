@@ -7,6 +7,7 @@ use crate::item::ItemStack;
 
 const DISPLAY: &str = "display";
 const NAME: &str = "Name";
+const ITEM_LOCK: &str = "minecraft:item_lock";
 const LORE: &str = "Lore";
 const ENCHANTMENTS: &str = "ench";
 const ENCHANTMENT_ID: &str = "id";
@@ -119,6 +120,12 @@ impl Enchantment {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ItemLock {
+    Slot = 1,
+    Inventory = 2,
+}
+
 type Fields = BTreeMap<String, NbtTag>;
 
 impl ItemStack {
@@ -144,6 +151,22 @@ impl ItemStack {
             .into_iter()
             .flatten()
             .filter_map(NbtTag::as_str)
+    }
+
+    #[must_use]
+    pub fn locked(self, lock: ItemLock) -> Self {
+        self.with_fields(|fields| {
+            fields.insert(ITEM_LOCK.to_owned(), NbtTag::Byte(lock as i8));
+        })
+    }
+
+    #[must_use]
+    pub fn lock_mode(&self) -> Option<ItemLock> {
+        match self.nbt.as_deref()?.get(ITEM_LOCK)?.as_i8()? {
+            1 => Some(ItemLock::Slot),
+            2 => Some(ItemLock::Inventory),
+            _ => None,
+        }
     }
 
     #[must_use]

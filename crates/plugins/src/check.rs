@@ -342,6 +342,12 @@ pub(crate) fn build_item(
             {
                 stack = stack.lore(lines);
             }
+            ItemDetail::Lock(lock) => {
+                stack = stack.locked(match lock {
+                    xo_contract::ItemLock::Slot => xo_player::ItemLock::Slot,
+                    xo_contract::ItemLock::Inventory => xo_player::ItemLock::Inventory,
+                });
+            }
             _ => return None,
         }
     }
@@ -359,6 +365,12 @@ pub(crate) fn item_data(stack: &ItemStack, name: Option<&str>) -> Option<ItemDat
         details.push(ItemDetail::Lore(
             lore.into_iter().map(str::to_owned).collect(),
         ));
+    }
+    if let Some(lock) = stack.lock_mode() {
+        details.push(ItemDetail::Lock(match lock {
+            xo_player::ItemLock::Slot => xo_contract::ItemLock::Slot,
+            xo_player::ItemLock::Inventory => xo_contract::ItemLock::Inventory,
+        }));
     }
     let name = detailed_item_name(name, &details).unwrap_or_else(|| name.to_owned());
     let display_name = stack.custom_name().map(str::to_owned);

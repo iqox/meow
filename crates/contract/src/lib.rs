@@ -139,6 +139,13 @@ pub struct ItemData {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum ItemDetail {
     Lore(Vec<String>),
+    Lock(ItemLock),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub enum ItemLock {
+    Slot,
+    Inventory,
 }
 
 pub const ITEM_DETAILS_PREFIX: &str = "@item:";

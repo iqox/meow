@@ -3,6 +3,8 @@ use xo_contract::{
     item_name,
 };
 
+pub use xo_contract::ItemLock;
+
 const NAMESPACE: &str = "minecraft:";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -54,6 +56,11 @@ impl Item {
         self.with_detail(ItemDetail::Lore(
             lines.into_iter().map(Into::into).collect(),
         ))
+    }
+
+    #[must_use]
+    pub fn locked(self, mode: ItemLock) -> Self {
+        self.with_detail(ItemDetail::Lock(mode))
     }
 
     fn with_detail(mut self, detail: ItemDetail) -> Self {

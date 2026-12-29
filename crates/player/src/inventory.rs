@@ -6,7 +6,7 @@ use xo_protocol::{
     CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR, CONTAINER_HOTBAR, CONTAINER_INVENTORY,
     CONTAINER_LEVEL_ENTITY, CONTAINER_OFFHAND, CONTAINER_SHULKER_BOX, ContainerSlots,
     CreativeContent, DEFAULT_MAX_STACK_SIZE, Enchantment, EquipmentSlot, EquipmentSlots, GameMode,
-    ItemDrop, ItemInstance, ItemStack, ItemStackSizes, SlotInfo, SlotRef, SpawnCatalog,
+    ItemDrop, ItemInstance, ItemLock, ItemStack, ItemStackSizes, SlotInfo, SlotRef, SpawnCatalog,
     StackAction, StackOutcome, StackRequest, StackResponse,
 };
 
@@ -514,6 +514,18 @@ impl PlayerInventory {
         let source = known.or_else(|| slots.iter().position(Option::is_none));
         let source = source.unwrap_or(held);
         let target = if source < hotbar { source } else { held };
+        let locked = |index: usize| {
+            slots[index]
+                .as_ref()
+                .is_some_and(|slot| slot.item.lock_mode() == Some(ItemLock::Slot))
+        };
+        let replaces_locked = known.is_none()
+            && slots[target]
+                .as_ref()
+                .is_some_and(|slot| slot.item.lock_mode().is_some());
+        if replaces_locked || (source != target && (locked(source) || locked(target))) {
+            return None;
+        }
         if source != target {
             self.contents.slots.swap(source, target);
             self.last_requests.remove(&Location::Slot(source));
@@ -686,7 +698,8 @@ impl PlayerInventory {
         let count = u8::try_from(drop.count).ok().filter(|count| *count > 0)?;
         let slot = self.contents.slots.get_mut(index)?;
         let held = slot.as_ref().filter(|held| {
-            held.item.count >= drop.count
+            held.item.lock_mode().is_none()
+                && held.item.count >= drop.count
                 && held.item.network_id == drop.held.network_id
                 && held.item.metadata == drop.held.metadata
         })?;
@@ -998,6 +1011,14 @@ impl Transaction<'_> {
             return None;
         }
         let moved = self.get(from).clone()?;
+        if !can_move(&moved.item, to)
+            || self
+                .get(to)
+                .as_ref()
+                .is_some_and(|slot| slot.item.lock_mode() == Some(ItemLock::Slot))
+        {
+            return None;
+        }
         let available = moved.item.count;
         if available < u16::from(count)
             || self.is_too_many(from, &moved.item, count)
@@ -1053,7 +1074,8 @@ impl Transaction<'_> {
         for (location, slot) in [(to, &first), (from, &second)] {
             if let Some(slot) = slot {
                 let count = u8::try_from(slot.item.count).ok()?;
-                self.fits(location, &slot.item, count).then_some(())?;
+                (can_move(&slot.item, location) && self.fits(location, &slot.item, count))
+                    .then_some(())?;
             }
         }
         if from.is_container() != to.is_container() {
@@ -1077,6 +1099,7 @@ impl Transaction<'_> {
         }
         let slot = self.get(from).clone()?;
         if count == 0
+            || slot.item.lock_mode().is_some()
             || slot.item.count < u16::from(count)
             || self.is_too_many(from, &slot.item, count)
         {
@@ -1284,4 +1307,15 @@ pub(crate) fn same_item(left: &ItemStack, right: &ItemStack) -> bool {
         && left.metadata == right.metadata
         && left.block_runtime_id == right.block_runtime_id
         && left.nbt == right.nbt
+}
+
+fn can_move(item: &ItemStack, to: Location) -> bool {
+    match item.lock_mode() {
+        None => true,
+        Some(ItemLock::Slot) => false,
+        Some(ItemLock::Inventory) => matches!(
+            to,
+            Location::Slot(_) | Location::Armour(_) | Location::Offhand | Location::Cursor
+        ),
+    }
 }

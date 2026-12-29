@@ -9364,3 +9364,57 @@ fn plugin_item_lore_reaches_the_inventory() {
         ["Follow the markers.", "Finish at the bridge."]
     );
 }
+
+#[test]
+fn plugin_item_locks_stop_drops_and_respect_slot_moves() {
+    let section = include_str!("../docs/plugins.md")
+        .split_once("## Keep kit items in the inventory")
+        .unwrap()
+        .1;
+    let source = section
+        .split_once("```rust")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    let code = build(&written("race_lock", source), "race_lock");
+    let mut server = server(GameMode::Survival, [plugin("lock", &code)]);
+    let ana = server.join("Ana");
+    server.run(ana, "/race-kit");
+    assert_eq!(
+        server
+            .player(ana)
+            .unwrap()
+            .inventory()
+            .held()
+            .unwrap()
+            .lock_mode(),
+        Some(xo_protocol::ItemLock::Slot)
+    );
+    server.drop_held(ana);
+    assert!(server.player(ana).unwrap().inventory().held().is_some());
+    for (slot, allowed) in [(0, false), (1, true)] {
+        let source = server.inventory_slot(ana, slot);
+        let destination = server.inventory_slot(ana, 2);
+        assert_eq!(
+            server.move_items(
+                ana,
+                vec![StackAction::Swap {
+                    source,
+                    destination
+                }]
+            ),
+            allowed
+        );
+    }
+    server.console("fill 2 65 3 2 65 3 stone");
+    assert!(server.hold(ana, "frame", 1));
+    server.click_face(ana, [2, 65, 3], 2);
+    server.ticks(20);
+    assert!(server.level().world().block_data([2, 65, 2]).is_some());
+    server.select(ana, 0);
+    server.click_face(ana, [2, 65, 2], 2);
+    assert!(server.level().framed_item([2, 65, 2]).is_none());
+    assert!(server.player(ana).unwrap().inventory().held().is_some());
+}

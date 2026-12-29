@@ -1902,7 +1902,7 @@ impl PlaySession {
                 Some(around) => around.allows(self, world, Attempt::Drop(&stack)),
                 None => true,
             };
-            if self.drop_room(world, dropped) > 0 && is_allowed {
+            if stack.lock_mode().is_none() && self.drop_room(world, dropped) > 0 && is_allowed {
                 self.inventory.take_loose(location);
                 self.inventory_outdated = true;
                 self.facts.push(Fact::Dropped(stack.clone()));
@@ -3121,7 +3121,10 @@ impl PlaySession {
             self.tell_framed(position, WORLD_EVENT_FRAME_TURNED);
             return Some(());
         }
-        let held = self.inventory.held()?;
+        let held = self
+            .inventory
+            .held()
+            .filter(|item| item.lock_mode().is_none())?;
         let single = ItemStack {
             count: 1,
             ..held.clone()
@@ -3289,7 +3292,9 @@ impl PlaySession {
         let block = self
             .inventory
             .held()
-            .filter(|held| held.network_id == use_item.held.network_id)
+            .filter(|held| {
+                held.lock_mode().is_none() && held.network_id == use_item.held.network_id
+            })
             .and_then(|held| match held.block_runtime_id.cast_unsigned() {
                 0 => self.sign_of(held.network_id, use_item),
                 block => Some(block),
