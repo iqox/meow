@@ -94,11 +94,16 @@ impl ChunkView {
     fn refresh(&mut self) {
         let (center, radius) = (self.center, self.radius);
         self.sent.retain(|chunk| within(center, radius, *chunk));
-        let mut pending: Vec<[i32; 2]> = circle(center, radius)
-            .filter(|chunk| !self.sent.contains(chunk))
-            .collect();
-        pending.sort_by_key(|chunk| (distance(center, *chunk), *chunk));
-        self.pending = pending;
+        let mut sent = self.sent.iter().peekable();
+        self.pending.clear();
+        self.pending.extend(circle(center, radius).filter(|chunk| {
+            while sent.peek().is_some_and(|known| *known < chunk) {
+                sent.next();
+            }
+            sent.next_if_eq(&chunk).is_none()
+        }));
+        self.pending
+            .sort_unstable_by_key(|chunk| (distance(center, *chunk), *chunk));
     }
 }
 

@@ -74,9 +74,12 @@ impl SubChunk {
         if sub_chunk.words.len() != word_count(width)? {
             return None;
         }
-        for slot in 0..BLOCKS_PER_SUB_CHUNK {
-            let index = sub_chunk.index(slot);
-            sub_chunk.palette.get_mut(index)?.uses += 1;
+        if width == 0 {
+            sub_chunk.palette.first_mut()?.uses = BLOCKS_PER_SUB_CHUNK;
+        } else {
+            for index in unpack(width, &sub_chunk.words) {
+                sub_chunk.palette.get_mut(index as usize)?.uses += 1;
+            }
         }
         if sub_chunk.palette.len() > BLOCKS_PER_SUB_CHUNK {
             sub_chunk.forget_unused();
@@ -191,14 +194,19 @@ impl SubChunk {
             .into_iter()
             .find(|width| self.palette.len() <= 1 << width)
             .unwrap_or(16);
-        let indices: Vec<usize> = (0..BLOCKS_PER_SUB_CHUNK)
-            .map(|slot| self.index(slot))
-            .collect();
-        self.width = width;
-        self.words = vec![0; word_count(width).unwrap_or(0)];
-        for (slot, index) in indices.into_iter().enumerate() {
-            self.set_index(slot, index);
+        let mut words = vec![0; word_count(width).unwrap_or(0)];
+        if self.width != 0 {
+            let mut indices = unpack(self.width, &self.words);
+            for word in &mut words {
+                for shift in (0..per_word(width)).map(|slot| slot as u32 * width) {
+                    if let Some(index) = indices.next() {
+                        *word |= index << shift;
+                    }
+                }
+            }
         }
+        self.width = width;
+        self.words = words;
     }
 
     pub(crate) fn index(&self, slot: usize) -> usize {
@@ -237,4 +245,13 @@ pub(crate) fn word_count(width: u32) -> Option<usize> {
 
 fn per_word(width: u32) -> usize {
     32 / width as usize
+}
+
+fn unpack(width: u32, words: &[u32]) -> impl Iterator<Item = u32> {
+    let count = per_word(width);
+    let mask = (1 << width) - 1;
+    words
+        .iter()
+        .flat_map(move |&word| (0..count).map(move |slot| (word >> (slot as u32 * width)) & mask))
+        .take(BLOCKS_PER_SUB_CHUNK)
 }

@@ -2188,14 +2188,21 @@ impl Level {
             member.shown = Some(current);
             member.name_tag.has_changed = false;
         }
-        for (id, changes) in updates {
-            for (&viewer, member) in &self.members {
-                if member.visible.contains(&id) {
-                    views
-                        .entry(viewer)
-                        .or_default()
-                        .extend(changes.iter().cloned());
-                }
+        if updates.is_empty() {
+            return;
+        }
+        for (&viewer, member) in &self.members {
+            if member.visible.is_empty() {
+                continue;
+            }
+            let mut visible_updates = updates
+                .iter()
+                .filter(|(id, _)| member.visible.contains(id))
+                .flat_map(|(_, changes)| changes);
+            if let Some(first) = visible_updates.next() {
+                let view = views.entry(viewer).or_default();
+                view.push(first.clone());
+                view.extend(visible_updates.cloned());
             }
         }
     }
@@ -2214,24 +2221,38 @@ impl Level {
             }
         }
         for (chunk, changes) in std::mem::take(&mut self.changes) {
-            for (&viewer, member) in &self.members {
-                if !member.has_chunk(chunk) {
-                    continue;
-                }
-                let view = views.entry(viewer).or_default();
-                match &changes {
-                    ChunkChanges::Many(only) if *only == Some(viewer) => {}
-                    ChunkChanges::Many(_) => {
-                        view.extend(self.world.packet(chunk).map(GamePacket::LevelChunk));
+            let viewers = self
+                .members
+                .iter()
+                .filter(|(_, member)| member.has_chunk(chunk));
+            match changes {
+                ChunkChanges::Many(only) => {
+                    for (&viewer, _) in viewers.filter(|(viewer, _)| only != Some(**viewer)) {
+                        views
+                            .entry(viewer)
+                            .or_default()
+                            .extend(self.world.packet(chunk).map(GamePacket::LevelChunk));
                     }
-                    ChunkChanges::Few(positions) => {
-                        let unseen = positions.iter();
-                        let unseen = unseen.filter(|(_, author)| **author != Some(viewer));
-                        view.extend(
-                            unseen
-                                .flat_map(|(position, _)| block_updates(&self.world, *position))
-                                .filter(|packet| !is_veiled(packet, &veiled, member)),
-                        );
+                }
+                ChunkChanges::Few(positions) => {
+                    let mut packets = None;
+                    for (&viewer, member) in viewers {
+                        let packets = packets.get_or_insert_with(|| {
+                            positions
+                                .iter()
+                                .flat_map(|(position, author)| {
+                                    block_updates(&self.world, *position)
+                                        .map(|packet| (*author, packet))
+                                })
+                                .collect::<Vec<_>>()
+                        });
+                        let updates = packets
+                            .iter()
+                            .filter(|(author, packet)| {
+                                *author != Some(viewer) && !is_veiled(packet, &veiled, member)
+                            })
+                            .map(|(_, packet)| packet.clone());
+                        views.entry(viewer).or_default().extend(updates);
                     }
                 }
             }
