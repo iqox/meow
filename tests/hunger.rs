@@ -7,8 +7,8 @@ use xo_player::{
     PlayerControl, PlayerId, Puppet,
 };
 use xo_protocol::{
-    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, INPUT_START_JUMPING,
-    INPUT_START_SPRINTING, ItemStack, Skin,
+    BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, GamePacket,
+    INPUT_START_JUMPING, INPUT_START_SPRINTING, ItemStack, Skin,
 };
 use xo_testing::{GROUND, SPAWN, TestServer};
 
@@ -310,6 +310,13 @@ fn an_ore_teaches_only_when_it_breaks_apart() {
     assert_eq!(learned(&server, ana), Experience::default());
     server.select(ana, 0);
     dig(&mut server, ana, "diamond_ore");
+    assert_eq!(learned(&server, ana), Experience::default());
+    server.tick();
+    assert!(server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb"
+            && (actor.position[0] - 2.5).abs() < 0.1)
+    }));
+    server.ticks(60);
     let gained = learned(&server, ana);
     let points = gained.progress * 7.0;
     assert!(
@@ -319,7 +326,7 @@ fn an_ore_teaches_only_when_it_breaks_apart() {
 }
 
 #[test]
-fn a_dead_player_loses_the_levels_and_the_killer_gets_a_part() {
+fn a_dead_player_leaves_experience_for_someone_to_collect() {
     let (mut server, ana) = survival(hunger::module());
     let leo = server.join("Leo");
     server.ticks(80);
@@ -339,9 +346,12 @@ fn a_dead_player_loses_the_levels_and_the_killer_gets_a_part() {
     server.ticks(2);
     assert_eq!(health(&server, leo), 0.0);
     assert_eq!(learned(&server, leo), Experience::default());
-    assert_eq!(learned(&server, ana), Experience::default().plus(21));
+    assert_eq!(learned(&server, ana), Experience::default());
+    assert!(server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb")
+    }));
     server.leave(leo);
-    server.ticks(2);
+    server.ticks(20);
     assert_eq!(learned(&server, ana), Experience::default().plus(21));
 }
 

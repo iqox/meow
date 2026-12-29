@@ -198,6 +198,7 @@ impl Level {
         let Some(session) = self.player(id) else {
             return;
         };
+        let position = session.position();
         let culprit = cause.attacker().or_else(|| session.vitals().culprit(now));
         let mut death = Death {
             cause,
@@ -232,7 +233,7 @@ impl Level {
         self.bury(id, &mut death, out);
         self.check_home(id, out);
         self.facts
-            .push_back(News::Of(id, Fact::Died(Box::new(death))));
+            .push_back(News::Of(id, Fact::Died(Box::new(death), position)));
         if respawns_at_once {
             self.revive(id, out);
         } else {

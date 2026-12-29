@@ -54,6 +54,10 @@ pub fn module() -> Rewards {
 impl Module for Rewards {
     type Player = ();
 
+    fn ticked(&mut self, level: &mut Control<'_, Self>) {
+        collect_orbs(level);
+    }
+
     fn started(&mut self, level: &mut Control<'_, Self>) {
         for (name, low, high) in ORES {
             if let Some(block) = level.block(name) {
@@ -74,16 +78,17 @@ impl Module for Rewards {
     fn collected(
         &mut self,
         level: &mut Control<'_, Self>,
-        id: PlayerId,
-        _position: [i32; 3],
+        _id: PlayerId,
+        position: [i32; 3],
         stack: &ItemStack,
     ) {
         let each = self.smelted.get(&stack.network_id).copied();
         let points = whole_points(each.unwrap_or(0.0) * f64::from(stack.count), level.roll());
-        reward(level, id, points);
+        let [x, y, z] = centre(position);
+        level.drop_experience([x, y + 0.65, z], points);
     }
 
-    fn broke(&mut self, level: &mut Control<'_, Self>, id: PlayerId, broken: &BlockBreak) {
+    fn broke(&mut self, level: &mut Control<'_, Self>, _id: PlayerId, broken: &BlockBreak) {
         let mut drops = broken.drops.iter();
         let is_whole = drops.any(|drop| self.whole.contains(&drop.network_id));
         if is_whole || broken.drops.is_empty() {
@@ -91,7 +96,7 @@ impl Module for Rewards {
         }
         if let Some(ore) = self.ores.get(&broken.block) {
             let points = points_between(ore.low, ore.high, level.roll());
-            reward(level, id, points);
+            level.drop_experience(centre(broken.position), points);
         }
     }
 
@@ -104,14 +109,26 @@ impl Module for Rewards {
         };
         let lost = player.session().map(PlaySession::experience);
         player.set_experience(Experience::default());
-        if let Some(killer) = death.killer {
+        if death.killer.is_some()
+            && let Some([x, y, z]) = level.death_position()
+        {
             let lost = u32::from(lost.unwrap_or_default().level);
-            reward(
-                level,
-                killer,
+            level.drop_experience(
+                [x, y + 0.5, z],
                 (lost * POINTS_PER_LEVEL).min(MOST_FOR_A_PLAYER),
             );
         }
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn centre(position: [i32; 3]) -> [f32; 3] {
+    position.map(|axis| axis as f32 + 0.5)
+}
+
+pub(crate) fn collect_orbs<M: Module>(level: &mut Control<'_, M>) {
+    for (id, points) in level.take_collected_experience() {
+        reward(level, id, points);
     }
 }
 
@@ -143,7 +160,8 @@ fn mend<M: Module>(level: &mut Control<'_, M>, id: PlayerId, points: u32) -> u32
     let chosen = points_between(0, last, level.roll()) as usize;
     let (place, item) = worn.swap_remove(chosen);
     let damage = item.damage();
-    let repaired = damage.min(i32::try_from(points * DAMAGE_PER_POINT).unwrap_or(i32::MAX));
+    let repaired =
+        damage.min(i32::try_from(points.saturating_mul(DAMAGE_PER_POINT)).unwrap_or(i32::MAX));
     if let Some(mut player) = level.player(id) {
         let item = Some(item.with_damage(damage - repaired));
         match place {

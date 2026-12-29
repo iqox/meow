@@ -44,6 +44,7 @@ mod module;
 mod modules;
 mod note;
 mod options;
+mod orb;
 mod pace;
 mod painting;
 mod particle;

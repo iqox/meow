@@ -1028,6 +1028,9 @@ fn experience_bottle_awards_nearest_survival_player_within_range() {
             .iter()
             .any(|(kind, _)| kind == "minecraft:xp_bottle")
     );
+    assert!(packets.iter().any(
+        |packet| matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb")
+    ));
     let blue = i32::from_be_bytes([u8::MAX, 0x38, 0x5d, 0xc6]);
     assert!(packets.iter().any(|packet| {
         matches!(

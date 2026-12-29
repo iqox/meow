@@ -90,6 +90,7 @@ pub struct Control<'a, M: Module> {
     pub(crate) forms: &'a mut BTreeMap<(PlayerId, u32), FormHandler<M>>,
     pub(crate) chests: &'a mut BTreeMap<PlayerId, ChestHandler<M>>,
     pub(crate) requests: &'a mut BTreeMap<u64, DataHandler<M>>,
+    pub(crate) death_position: Option<[f32; 3]>,
 }
 
 impl<M: Module> Deref for Control<'_, M> {
@@ -101,6 +102,24 @@ impl<M: Module> Deref for Control<'_, M> {
 }
 
 impl<M: Module> Control<'_, M> {
+    #[doc(hidden)]
+    pub fn drop_experience(&mut self, position: [f32; 3], points: u32) {
+        if points != 0 && is_inside(position) {
+            self.level.orbs.drop(position, points);
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn take_collected_experience(&mut self) -> BTreeMap<PlayerId, u32> {
+        std::mem::take(&mut self.level.orbs.collected)
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn death_position(&self) -> Option<[f32; 3]> {
+        self.death_position
+    }
+
     #[must_use]
     pub fn players(&self) -> Vec<PlayerId> {
         self.level.playing().collect()

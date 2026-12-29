@@ -1071,7 +1071,7 @@ impl Terrain<'_> {
         step
     }
 
-    fn way_out(&self, body: Body) -> Option<[f64; 3]> {
+    pub(crate) fn way_out(&self, body: Body) -> Option<[f64; 3]> {
         let mut nearest: Option<(f64, [f64; 3])> = None;
         for obstacle in self.bodies(body) {
             if !(0..3).all(|axis| body.overlaps(&obstacle, axis)) {

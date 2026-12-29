@@ -746,9 +746,14 @@ fn what_is_taken_from_the_result_teaches_once() -> TestResult {
     assert_eq!(points(&server, id), 0.0);
     assert!(take(&mut server, id, RESULT, 1));
     server.tick();
+    assert_eq!(points(&server, id), 0.0);
+    assert!(server.packets(id).iter().any(|packet| {
+        matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb")
+    }));
+    server.ticks(45);
     assert!((points(&server, id) - 1.0).abs() < 0.01);
     assert!(take(&mut server, id, RESULT, 2));
-    server.tick();
+    server.ticks(45);
     assert!((points(&server, id) - 3.0).abs() < 0.01);
     assert!(!take(&mut server, id, RESULT, 1));
     server.ticks(300);

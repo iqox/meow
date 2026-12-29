@@ -7,7 +7,7 @@ use xo_player::{
 };
 use xo_protocol::{Enchantment, GameMode, ItemStack};
 
-use crate::experience::{points_between, reward};
+use crate::experience::{collect_orbs, points_between};
 use crate::potions::{PotionAction, apply_action, apply_lingering, potion_spec};
 
 const VANILLA_PEARL_DAMAGE: f32 = 5.0;
@@ -37,7 +37,6 @@ const PUNCH_PUSH: f32 = 0.5;
 const BALL_PIECES: u8 = 6;
 const RISE: f32 = 0.4;
 const SPLASH_RADIUS: f32 = 4.0;
-const XP_BOTTLE_RADIUS: f32 = 8.0;
 const XP_MIN: u8 = 3;
 const XP_MAX: u8 = 11;
 const WIND_CHARGE_DAMAGE: f32 = 1.0;
@@ -251,6 +250,9 @@ impl Module for Projectiles {
     }
 
     fn ticked(&mut self, level: &mut Control<'_, Self>) {
+        if self.gives_experience {
+            collect_orbs(level);
+        }
         let life = u64::from(PROJECTILE_LIFE_TICKS);
         if !self.shots.is_empty() && level.now().is_multiple_of(life) {
             let now = level.now();
@@ -543,29 +545,9 @@ impl Projectiles {
         if !self.gives_experience {
             return;
         }
-        let nearest = level
-            .players()
-            .into_iter()
-            .filter_map(|id| {
-                let shared: &Level = level;
-                let session = shared.player(id)?;
-                if !session.is_alive()
-                    || !matches!(
-                        session.game_mode(),
-                        GameMode::Survival | GameMode::Adventure
-                    )
-                {
-                    return None;
-                }
-                let distance = distance_to_player(impact.position, session);
-                (distance <= XP_BOTTLE_RADIUS).then_some((id, distance))
-            })
-            .min_by(|(_, left), (_, right)| left.total_cmp(right));
-        let Some((target, _)) = nearest else {
-            return;
-        };
         let points = points_between(XP_MIN, XP_MAX, level.roll());
-        reward(level, target, points);
+        let [x, y, z] = impact.position;
+        level.drop_experience([x, y + 0.15, z], points);
     }
 
     fn spawn_cloud(&mut self, level: &mut Control<'_, Self>, impact: &Impact, metadata: u32) {

@@ -412,6 +412,7 @@ impl<M: Module> Installation<M> {
             forms: &mut self.forms,
             chests: &mut self.chests,
             requests: &mut self.requests,
+            death_position: None,
         };
         work(&mut self.module, control)
     }
@@ -517,7 +518,10 @@ impl<M: Module> Installation<M> {
             Fact::Used(position) => module.used(control, id, *position),
             Fact::WroteSign(position) => module.wrote_sign(control, id, *position),
             Fact::Hurt(damage) => module.hurt(control, id, damage),
-            Fact::Died(death) => module.died(control, id, death),
+            Fact::Died(death, position) => {
+                control.death_position = Some(*position);
+                module.died(control, id, death);
+            }
             Fact::Respawned => module.respawned(control, id),
             Fact::CameraReturned => module.camera_returned(control, id),
             Fact::Answered(..) | Fact::MenuClicked(..) | Fact::MenuClosed(_) => {}

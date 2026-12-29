@@ -1,0 +1,148 @@
+use xo_gameplay::experience;
+use xo_player::{Control, Experience, Module, PlayerId};
+use xo_protocol::{AddActor, GameMode, GamePacket};
+use xo_testing::TestServer;
+
+const DROP: [f32; 3] = [4.5, 67.0, 4.5];
+
+struct Drops(Vec<[f32; 3]>);
+
+impl Module for Drops {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        for position in std::mem::take(&mut self.0) {
+            level.drop_experience(position, 1);
+        }
+    }
+}
+
+fn orbs(packets: &[GamePacket]) -> impl Iterator<Item = &AddActor> {
+    packets.iter().filter_map(|packet| match packet {
+        GamePacket::AddActor(actor) if actor.kind == "minecraft:xp_orb" => Some(actor.as_ref()),
+        _ => None,
+    })
+}
+
+fn orb_bytes(packets: &[GamePacket], id: u64) -> usize {
+    let mut encoded = Default::default();
+    for packet in packets {
+        let is_orb = match packet {
+            GamePacket::AddActor(actor) => actor.runtime_id == id,
+            GamePacket::MoveActorAbsolute(actor) => actor.runtime_id == id,
+            GamePacket::RemoveActor(actor) => u64::try_from(actor.unique_id) == Ok(id),
+            _ => false,
+        };
+        if is_orb {
+            packet.encode(&mut encoded).unwrap();
+        }
+    }
+    encoded.len()
+}
+
+fn xp(server: &TestServer, player: PlayerId) -> Experience {
+    server.player(player).unwrap().experience()
+}
+
+#[test]
+fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    assert_eq!(server.level_mut().install(experience::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    let leo = server.join("Leo");
+    for id in [ana, leo] {
+        server.walk_to(id, [0.5, 64.0, -7.5]);
+    }
+    server.ticks(20);
+    for id in [ana, leo] {
+        server.packets(id);
+    }
+
+    assert_eq!(server.level_mut().install(Drops(vec![DROP; 24])), Ok(()));
+    server.start();
+    server.ticks(30);
+    let falling = server.packets(ana);
+    let seen: Vec<_> = orbs(&falling).collect();
+    assert_eq!(seen.len(), 1);
+    let orb = seen[0].runtime_id;
+    assert!(falling.iter().any(|packet| {
+        matches!(packet, GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == orb
+            && (actor.position[1] - 64.125).abs() < 0.01)
+    }));
+    let falling_other = server.packets(leo);
+    assert_eq!(orb_bytes(&falling, orb), orb_bytes(&falling_other, orb));
+    assert_eq!(xp(&server, ana), Experience::default());
+    server.ticks(20);
+    assert_eq!(orb_bytes(&server.packets(ana), orb), 0);
+    assert_eq!(orb_bytes(&server.packets(leo), orb), 0);
+
+    server.walk_to(ana, [1.5, 64.0, 4.5]);
+    server.ticks(50);
+    let flying = server.packets(ana);
+    assert!(flying.iter().any(|packet| {
+        matches!(packet, GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == orb
+            && actor.position[0] < 4.0)
+    }));
+    assert!(flying.iter().any(|packet| {
+        matches!(packet, GamePacket::RemoveActor(actor) if u64::try_from(actor.unique_id) == Ok(orb))
+    }));
+    assert_eq!(xp(&server, ana), Experience::default().plus(24));
+    assert_eq!(xp(&server, leo), Experience::default());
+    let flying_other = server.packets(leo);
+    let fall_bytes = orb_bytes(&falling, orb);
+    let fly_bytes = orb_bytes(&flying, orb);
+    assert_eq!(fly_bytes, orb_bytes(&flying_other, orb));
+    println!("per viewer: {fall_bytes} bytes falling, {fly_bytes} flying and removed");
+    assert!(fall_bytes + fly_bytes <= 300);
+}
+
+#[test]
+fn a_full_chunk_folds_extra_experience_into_an_existing_orb() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    assert_eq!(server.level_mut().install(experience::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.walk_to(ana, [0.5, 64.0, -7.5]);
+    server.ticks(20);
+    server.packets(ana);
+
+    let mut positions = Vec::new();
+    for x in [2.5, 5.5, 8.5, 11.5] {
+        for z in [2.5, 5.5, 8.5, 11.5] {
+            positions.push([x, 64.5, z]);
+        }
+    }
+    positions.push([13.5, 64.5, 13.5]);
+    assert_eq!(server.level_mut().install(Drops(positions)), Ok(()));
+    server.start();
+    server.tick();
+    assert_eq!(orbs(&server.packets(ana)).count(), 16);
+    for x in [2.5, 5.5, 8.5, 11.5] {
+        for z in [2.5, 5.5, 8.5, 11.5] {
+            server.walk_to(ana, [x, 64.0, z]);
+            server.ticks(12);
+        }
+    }
+    assert_eq!(xp(&server, ana), Experience::default().plus(17));
+}
+
+#[test]
+fn nearby_experience_joins_across_chunk_edges() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    assert_eq!(server.level_mut().install(experience::module()), Ok(()));
+    server.start();
+    let ana = server.join("Ana");
+    server.walk_to(ana, [0.5, 64.0, -7.5]);
+    server.ticks(20);
+    server.packets(ana);
+
+    let positions = vec![[-0.25, 64.5, 0.25], [0.25, 64.5, -0.25]];
+    assert_eq!(server.level_mut().install(Drops(positions)), Ok(()));
+    server.start();
+    server.tick();
+    assert_eq!(orbs(&server.packets(ana)).count(), 1);
+    server.walk_to(ana, [0.0, 64.0, 0.0]);
+    server.ticks(20);
+    assert_eq!(xp(&server, ana), Experience::default().plus(2));
+}

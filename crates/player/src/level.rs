@@ -39,6 +39,7 @@ use crate::map_picture::{MapPictures, SeenMaps};
 use crate::mining::without_damage;
 use crate::module::{Author, Decision, InstalledModules, Module};
 use crate::options::ModuleOptions;
+use crate::orb::Orbs;
 use crate::painting::Paintings;
 use crate::projectile::{FireworkBurst, Projectiles, Target};
 use crate::puppet::Strings;
@@ -369,6 +370,7 @@ pub struct Level {
     dropped: DroppedItems,
     projectiles: Projectiles,
     falling: FallingBlocks,
+    orbs: Orbs,
     displays: Displays,
     paintings: Paintings,
     upgrades: Arc<BlockUpgrades>,
@@ -536,6 +538,7 @@ impl Level {
             dropped,
             projectiles,
             falling: FallingBlocks::default(),
+            orbs: Orbs::default(),
             displays: Displays::new(),
             paintings,
             upgrades: Arc::default(),
@@ -1606,6 +1609,9 @@ impl Level {
             self.collect_facts();
             self.report(out);
             self.tell_blocks(out);
+        }
+        let gone_orbs = self.tick_orbs();
+        if !self.modules.is_empty() {
             self.with_modules(out, |modules, level, out| modules.ticked(level, out));
         }
         self.tend_beds(out);
@@ -1661,6 +1667,9 @@ impl Level {
         self.show_players(&mut relocated, &mut views);
         let refused = self.tick_items(&relocated, &mut views);
         let bursts = self.tick_projectiles(&mut views);
+        if !self.orbs.active.is_empty() || !gone_orbs.is_empty() {
+            show_moving(&mut self.members, &gone_orbs, &self.orbs.active, &mut views);
+        }
         self.tick_falling(&mut views);
         self.show_displays(&relocated, &mut views);
         if self.paintings.has_changed() || !relocated.is_empty() {
@@ -1925,6 +1934,38 @@ impl Level {
         show_moving(&mut self.members, &gone, self.projectiles.all(), views);
         self.projectiles.clear_moved();
         events
+    }
+
+    fn tick_orbs(&mut self) -> Vec<u64> {
+        self.orbs.collected.clear();
+        if self.orbs.active.is_empty() {
+            return Vec::new();
+        }
+        let targets: Vec<_> = self
+            .members
+            .iter()
+            .filter_map(|(&id, member)| {
+                let session = member.session()?;
+                if Self::is_puppet(id)
+                    || !matches!(
+                        session.game_mode(),
+                        GameMode::Survival | GameMode::Adventure
+                    )
+                {
+                    return None;
+                }
+                Some(Target {
+                    id,
+                    body: session.target()?,
+                })
+            })
+            .collect();
+        let terrain = SolidTerrain {
+            world: &self.world,
+            blocks: &self.catalog.blocks,
+            collision: &self.catalog.collision,
+        };
+        self.orbs.tick(terrain, &targets)
     }
 
     fn pass_time(&mut self, views: &mut BTreeMap<PlayerId, Vec<GamePacket>>) {

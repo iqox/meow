@@ -52,7 +52,7 @@ pub(crate) enum Fact {
     MenuClicked(u32, usize),
     MenuClosed(u32),
     Hurt(Damage),
-    Died(Box<Death>),
+    Died(Box<Death>, [f32; 3]),
     Respawned,
     CameraReturned,
 }
