@@ -186,7 +186,8 @@ impl CustomContent {
         show_in_creative(creative, BLOCKS_TAB, blocks)?;
         show_in_creative(creative, ITEMS_TAB, items)?;
         catalog.items = catalog.items.iter().cloned().chain(entries).collect();
-        catalog.custom_blocks = described.into();
+        let announced = catalog.custom_blocks.iter().cloned();
+        catalog.custom_blocks = announced.chain(described).collect();
         Ok(())
     }
 }

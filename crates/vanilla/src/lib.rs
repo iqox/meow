@@ -10,10 +10,10 @@ use thiserror::Error;
 use xo_binary::Reader;
 use xo_nbt::{NbtEncoding, NbtError, NbtTag};
 use xo_protocol::{
-    Armour, ArmourTable, BiomeDefinition, BlockPalette, BlockState, CollisionBox, CollisionShapes,
-    CreativeContent, CreativeGroup, CreativeItem, DEFAULT_MAX_STACK_SIZE, EquipmentSlot,
-    EquipmentSlots, ItemEntry, ItemRenames, ItemStack, ItemStackSizes, ItemUpgrades, SpawnCatalog,
-    VoxelCells, VoxelShape, VoxelShapes, block_hash, fnv,
+    Armour, ArmourTable, BiomeDefinition, BlockEntry, BlockPalette, BlockState, CollisionBox,
+    CollisionShapes, CreativeContent, CreativeGroup, CreativeItem, DEFAULT_MAX_STACK_SIZE,
+    EquipmentSlot, EquipmentSlots, ItemEntry, ItemRenames, ItemStack, ItemStackSizes, ItemUpgrades,
+    SpawnCatalog, VoxelCells, VoxelShape, VoxelShapes, block_hash, fnv,
 };
 
 use mining::number;
@@ -23,6 +23,7 @@ pub const VANILLA_ITEMS_NBT: &[u8] = include_bytes!("../data/vanilla_items.nbt")
 pub const CREATIVE_ITEMS_NBT: &[u8] = include_bytes!("../data/creative_items.nbt");
 pub const VOXEL_SHAPES_NBT: &[u8] = include_bytes!("../data/voxel_shapes.nbt");
 pub const BLOCK_STATES_NBT: &[u8] = include_bytes!("../data/block_states.nbt");
+pub const DESCRIBED_BLOCKS_NBT: &[u8] = include_bytes!("../data/data_driven_blocks.nbt");
 pub const COLLISION_SHAPES_NBT: &[u8] = include_bytes!("../data/collision_shapes.nbt");
 pub const BLOCK_UPGRADES_NBT: &[u8] = include_bytes!("../data/block_upgrades.nbt");
 pub const BIOME_DEFINITIONS_NBT: &[u8] = include_bytes!("../data/biome_definitions.nbt");
@@ -92,6 +93,7 @@ pub fn load() -> Result<SpawnCatalog, VanillaError> {
         collision: Arc::new(collision),
         item_upgrades: Arc::new(item_upgrades),
         mining: Arc::new(mining),
+        custom_blocks: described_blocks(DESCRIBED_BLOCKS_NBT)?.into(),
         ..SpawnCatalog::default()
     })
 }
@@ -451,6 +453,18 @@ pub fn creative_content(
     })
 }
 
+pub fn described_blocks(source: &[u8]) -> Result<Vec<BlockEntry>, VanillaError> {
+    list(&decode_as(NbtEncoding::LittleEndian, source)?, "blocks")?
+        .iter()
+        .map(|block| {
+            Ok(BlockEntry {
+                name: string(block, "name")?.to_owned(),
+                data: NbtTag::Compound(compound(block, "components")?.clone()),
+            })
+        })
+        .collect()
+}
+
 pub fn voxel_shapes(source: &[u8]) -> Result<VoxelShapes, VanillaError> {
     let root = decode_root(source)?;
     let shapes = list(&root, "shapes")?
@@ -550,8 +564,12 @@ fn placed_by(item: &str) -> &str {
 }
 
 fn decode_root(source: &[u8]) -> Result<NbtTag, VanillaError> {
+    decode_as(NbtEncoding::NetworkLittleEndian, source)
+}
+
+fn decode_as(encoding: NbtEncoding, source: &[u8]) -> Result<NbtTag, VanillaError> {
     let mut reader = Reader::new(source);
-    let (_, root) = xo_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian)?;
+    let (_, root) = xo_nbt::decode(&mut reader, encoding)?;
     if reader.remaining() > 0 {
         return Err(VanillaError::OutOfRange("trailing bytes"));
     }

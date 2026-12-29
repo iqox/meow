@@ -8,6 +8,7 @@ Copied from Dragonfly (`https://github.com/df-mc/dragonfly`) at commit `c57ad881
 | `vanilla_items.nbt` | `server/world/vanilla_items.nbt` | `266ebcc21dc1a211e60ebff442edd76d194fa9ac51a4fce3ad937959d01905d0` |
 | `creative_items.nbt` | `server/item/creative/creative_items.nbt` | `3b237f08287e8c0a15cc3ba6e3ae929f118463ab16bbe404594942ae96196e5b` |
 | `voxel_shapes.nbt` | `server/world/voxel_shapes.nbt` | `481f8e36f0eed573e929333fc8a209ae5235493cab9fdee1d9dca6ceb51d0afb` |
+| `data_driven_blocks.nbt` | `server/world/data_driven_blocks.nbt` | `7957ee3e6ce37885bf0f51cdd33fc598daac070c9352b16a7bb165e82114be94` |
 | `block_states.nbt` | `server/world/block_states.nbt` | `51dd86845922794a3973aeed9b84a88be596b048255757dd9f880112aac9c9d6` |
 
 `max_stack_sizes.txt` (SHA-256 `597edd3c7012848c934b3a9987ce542e117970ef28d5bead95ff68b0fa180db8`) lists facts, not code. Its values were taken from the `maxStackSize` field of `src/MiNET/MiNET.BdsExtract/Data/items-runtime.json` in MiNET (`https://github.com/NiclasOlofsson/MiNET`, commit `096d724a667a58ffe974b8397ce9ca109b630e16`), which was read from the Bedrock Dedicated Server `1.26.60.30`. That field holds the base value of each item, so the entries the game overrides at runtime were corrected: `minecraft:bucket` holds 16, every filled bucket holds 1, `minecraft:cake` holds 1, and `minecraft:armor_stand` holds 16. `minecraft:music_disc_flurry`, added in `1.26.70`, holds 1 like every other music disc.

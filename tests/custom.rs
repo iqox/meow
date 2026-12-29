@@ -240,13 +240,11 @@ fn blocks_of_modules_are_added_to_the_whole_catalog() {
         .collect();
     assert_eq!(placed, [dark]);
 
-    let names: Vec<&str> = catalog
-        .custom_blocks
-        .iter()
-        .map(|block| block.name.as_str())
-        .collect();
+    let (announced, added) = catalog.custom_blocks.split_at(game.custom_blocks.len());
+    assert_eq!(announced, &*game.custom_blocks);
+    let names: Vec<&str> = added.iter().map(|block| block.name.as_str()).collect();
     assert_eq!(names, ["ruby:block", LAMP]);
-    let lamp = &catalog.custom_blocks[1].data;
+    let lamp = &added[1].data;
     let number = field(lamp, &["vanilla_block_data", "block_id"]);
     assert_eq!(number.as_i32(), Some(10_001));
     let NbtTag::List(properties) = field(lamp, &["properties"]) else {
@@ -262,7 +260,6 @@ fn blocks_of_modules_are_added_to_the_whole_catalog() {
     assert_eq!(condition, Some("query.block_state('ruby:lit')"));
     let light = ["components", "minecraft:light_emission", "emission"];
     assert_eq!(field(&permutations[0], &light), &NbtTag::Byte(15));
-    assert!(game.custom_blocks.is_empty());
 }
 
 #[test]

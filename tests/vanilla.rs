@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bytes::BytesMut;
@@ -568,4 +568,31 @@ fn items_of_older_games_get_their_current_name() {
             (name, metadata)
         );
     }
+}
+
+#[test]
+fn blocks_the_client_does_not_know_are_described_to_it() {
+    let catalog = xo_vanilla::load().unwrap();
+    let known: BTreeSet<&str> = catalog
+        .items
+        .iter()
+        .map(|item| item.name.as_str())
+        .collect();
+    let described = &catalog.custom_blocks;
+    assert_eq!(described.len(), 125);
+    assert!(
+        described
+            .iter()
+            .all(|block| known.contains(block.name.as_str()))
+    );
+
+    let stairs = described
+        .iter()
+        .find(|block| block.name == "minecraft:pink_concrete_stairs")
+        .unwrap();
+    let shape = stairs.data.get("vanilla_block_data").unwrap();
+    assert_eq!(shape.get("block_id").and_then(NbtTag::as_i32), Some(1_462));
+    let archetype = shape.get("block_archetype").unwrap();
+    let base = archetype.get("base_block").and_then(NbtTag::as_str);
+    assert_eq!(base, Some("minecraft:pink_concrete"));
 }
