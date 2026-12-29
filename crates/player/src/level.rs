@@ -528,8 +528,11 @@ impl Level {
         let mut dropped = DroppedItems::new(catalog.clone());
         let mut projectiles = Projectiles::new();
         let mut paintings = Paintings::default();
+        let mut orbs = Orbs::default();
         for chunk in world.positions() {
-            dropped.load(&world, chunk, |tag| projectiles.restore_tnt(tag, chunk));
+            dropped.load(&world, chunk, |tag| {
+                projectiles.restore_tnt(tag, chunk) || orbs.restore(tag, chunk, false)
+            });
             paintings.load(&world, chunk);
         }
         Self {
@@ -538,7 +541,7 @@ impl Level {
             dropped,
             projectiles,
             falling: FallingBlocks::default(),
-            orbs: Orbs::default(),
+            orbs,
             displays: Displays::new(),
             paintings,
             upgrades: Arc::default(),
@@ -856,7 +859,7 @@ impl Level {
         self.members = members;
         self.finish_falls();
         self.fires.store(&mut self.world, self.ticks);
-        self.dropped.save_projectiles(self.projectiles.saved_tnt());
+        self.store_moving();
         self.dropped.store_unsaved(&mut self.world);
         self.store_pending();
         let columns = self.world.unsaved_columns();
@@ -886,6 +889,12 @@ impl Level {
             let pending = pending.remove(&column).unwrap_or_default();
             let _ = self.world.set_pending(column, pending);
         }
+    }
+
+    fn store_moving(&mut self) {
+        let mut moving = self.projectiles.saved_tnt();
+        self.orbs.saved(&mut moving);
+        self.dropped.save_moving(moving);
     }
 
     pub fn finish_save(&mut self, columns: &[SavedColumn], players: &[SavedPlayer]) {
@@ -960,8 +969,9 @@ impl Level {
         }
         self.failed_columns.remove(&position);
         self.world.load(position, column);
+        let kept = self.orbs.has_orbs(position);
         self.dropped.load(&self.world, position, |tag| {
-            self.projectiles.restore_tnt(tag, position)
+            self.projectiles.restore_tnt(tag, position) || self.orbs.restore(tag, position, kept)
         });
         self.paintings.load(&self.world, position);
         self.schedule.wake(position, self.ticks);
@@ -2148,7 +2158,7 @@ impl Level {
                 self.stir(station, position);
             }
         }
-        self.dropped.save_projectiles(self.projectiles.saved_tnt());
+        self.store_moving();
         self.dropped.store_unsaved(&mut self.world);
         self.dropped
             .store_chunks(&mut self.world, |chunk| !used.contains(&chunk));

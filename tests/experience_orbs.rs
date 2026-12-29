@@ -111,6 +111,54 @@ fn a_merged_orb_tells_viewers_how_much_experience_it_contains() {
 }
 
 #[test]
+fn saved_experience_orbs_keep_their_value_and_remaining_life() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    let observer = server.join("Ana");
+    server.walk_to(observer, [0.5, 64.0, -7.5]);
+    drop_orbs(&mut server, vec![DROP; 24]);
+    server.ticks(5_950);
+    server.level_mut().request_save();
+    let saved = server.level_mut().take_unsaved().unwrap();
+    let original = server.level().world();
+    let mut world = xo_world::World::new(
+        original.air(),
+        original.seed(),
+        original.generator().clone(),
+    );
+    let blocks = &xo_testing::catalog().unwrap().blocks;
+    for snapshot in saved.columns {
+        let stored = snapshot.column.to_disk(snapshot.position, blocks).unwrap();
+        let records = stored
+            .iter()
+            .filter_map(|record| Some((record.key.as_slice(), record.value.as_deref()?)));
+        let column = xo_world::Column::from_disk(
+            snapshot.position,
+            world.air(),
+            blocks,
+            &xo_world::BlockUpgrades::default(),
+            records,
+        )
+        .unwrap()
+        .unwrap();
+        world.load(snapshot.position, column);
+    }
+    assert_eq!(world.entities([0, 0]).len(), 1);
+    let mut restarted = TestServer::with_world(GameMode::Survival, world).unwrap();
+    let observer = restarted.join("Ana");
+    restarted.tick();
+    let packets = restarted.packets(observer);
+    let orb = orbs(&packets).next().unwrap();
+    assert_eq!(
+        orb.metadata.0.get(&15),
+        Some(&xo_protocol::MetadataValue::Int(24))
+    );
+    restarted.ticks(55);
+    assert!(restarted.packets(observer).iter().any(|packet| matches!(
+        packet, GamePacket::RemoveActor(actor) if u64::try_from(actor.unique_id) == Ok(orb.runtime_id)
+    )));
+}
+
+#[test]
 fn merged_experience_falls_waits_and_flies_with_few_bytes_per_viewer() {
     let mut server = TestServer::new(GameMode::Survival).unwrap();
     assert_eq!(server.level_mut().install(experience::module()), Ok(()));

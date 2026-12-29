@@ -89,7 +89,7 @@ pub struct DroppedItems {
     items: BTreeMap<u64, DroppedItem>,
     chunks: BTreeMap<[i32; 2], BTreeSet<u64>>,
     other_entities: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
-    saved_projectiles: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
+    saved_moving: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
     changes: Vec<ItemChange>,
     unsaved: BTreeSet<[i32; 2]>,
     stirred: BTreeMap<[i32; 3], Vec<[i32; 3]>>,
@@ -355,7 +355,7 @@ impl DroppedItems {
             items: BTreeMap::new(),
             chunks: BTreeMap::new(),
             other_entities: BTreeMap::new(),
-            saved_projectiles: BTreeMap::new(),
+            saved_moving: BTreeMap::new(),
             changes: Vec::new(),
             unsaved: BTreeSet::new(),
             stirred: BTreeMap::new(),
@@ -768,7 +768,7 @@ impl DroppedItems {
         &mut self,
         world: &World,
         chunk: [i32; 2],
-        mut restore_projectile: impl FnMut(&NbtTag) -> bool,
+        mut restore_moving: impl FnMut(&NbtTag) -> bool,
     ) {
         if !world.is_editable(chunk) {
             return;
@@ -779,8 +779,8 @@ impl DroppedItems {
                 Some(item) => {
                     self.place(item);
                 }
-                None if restore_projectile(entity) => self
-                    .saved_projectiles
+                None if restore_moving(entity) => self
+                    .saved_moving
                     .entry(chunk)
                     .or_default()
                     .push(Arc::clone(entity)),
@@ -792,10 +792,10 @@ impl DroppedItems {
         }
     }
 
-    pub(crate) fn save_projectiles(&mut self, chunks: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>) {
-        self.unsaved.extend(self.saved_projectiles.keys().copied());
+    pub(crate) fn save_moving(&mut self, chunks: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>) {
+        self.unsaved.extend(self.saved_moving.keys().copied());
         self.unsaved.extend(chunks.keys().copied());
-        self.saved_projectiles = chunks;
+        self.saved_moving = chunks;
     }
 
     pub(crate) fn keep_entity(&mut self, world: &mut World, chunk: [i32; 2], entity: Arc<NbtTag>) {
@@ -831,7 +831,7 @@ impl DroppedItems {
         let items = ids
             .filter_map(|id| self.items.get(id)?.to_entity(&self.catalog).ok())
             .map(Arc::new);
-        let projectiles = self.saved_projectiles.get(&chunk).into_iter().flatten();
+        let projectiles = self.saved_moving.get(&chunk).into_iter().flatten();
         let entities = others.chain(projectiles).cloned().chain(items).collect();
         let _ = world.set_entities(chunk, entities);
     }
@@ -845,8 +845,7 @@ impl DroppedItems {
         }
         self.other_entities
             .retain(|chunk, _| world.is_loaded(*chunk));
-        self.saved_projectiles
-            .retain(|chunk, _| world.is_loaded(*chunk));
+        self.saved_moving.retain(|chunk, _| world.is_loaded(*chunk));
     }
 
     pub(crate) fn wake(&mut self, position: [i32; 3]) {

@@ -1,13 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use xo_nbt::NbtTag;
 use xo_protocol::{
     ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ActorMetadata, AddActor, GamePacket,
     METADATA_EXPERIENCE_VALUE, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute, SetActorData,
 };
 use xo_world::MIN_Y;
 
-use crate::dropped_item::{Body, Terrain, to_wire};
-use crate::level::{Moving, PlayerId, chunk_of};
+use crate::dropped_item::{Body, IDENTIFIER, MOTION, POSITION, Terrain, read_vector, to_wire};
+use crate::level::{Moving, PlayerId, chunk_of, is_inside};
 use crate::projectile::Target;
 
 const FIRST_ORB: u64 = 1 << 46;
@@ -20,6 +22,9 @@ const MERGE_DISTANCE: f64 = 0.75;
 const HALF_SIZE: f64 = 0.125;
 const GRAVITY: f64 = 0.04;
 const WATER_RISE: f64 = 0.02;
+const KIND: &str = "minecraft:xp_orb";
+const POINTS: &str = "experience value";
+const REMAINING: &str = "xo:remaining";
 
 type Chunk = [i32; 2];
 
@@ -66,6 +71,18 @@ impl Orbs {
         if at_limit {
             return;
         }
+        self.insert(chunk, position, [0.0; 3], points, LIFE, 0);
+    }
+
+    fn insert(
+        &mut self,
+        chunk: Chunk,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        points: u32,
+        remaining: u16,
+        age: u64,
+    ) {
         self.last += 1;
         let id = FIRST_ORB + self.last;
         self.active.insert(
@@ -74,16 +91,69 @@ impl Orbs {
                 points,
                 shown_points: points,
                 points_changed: false,
-                age: 0,
-                remaining: LIFE,
+                age,
+                remaining,
                 position,
-                velocity: [0.0; 3],
+                velocity,
                 sent: to_wire(position),
                 moved: false,
                 on_ground: false,
             },
         );
         self.chunks.entry(chunk).or_default().insert(id);
+    }
+
+    pub(crate) fn saved(&self, chunks: &mut BTreeMap<Chunk, Vec<Arc<NbtTag>>>) {
+        for (&chunk, ids) in &self.chunks {
+            let tags = ids
+                .iter()
+                .filter_map(|id| self.active.get(id))
+                .map(Orb::tag);
+            chunks.entry(chunk).or_default().extend(tags.map(Arc::new));
+        }
+    }
+
+    pub(crate) fn has_orbs(&self, chunk: Chunk) -> bool {
+        self.chunks.contains_key(&chunk)
+    }
+
+    pub(crate) fn restore(&mut self, tag: &NbtTag, chunk: Chunk, kept: bool) -> bool {
+        if tag.get(IDENTIFIER).and_then(NbtTag::as_str) != Some(KIND) {
+            return false;
+        }
+        if kept {
+            return true;
+        }
+        let restored = || {
+            let position = read_vector(tag.get(POSITION)?)?;
+            if !is_inside(to_wire(position)) || chunk_of(to_wire(position)) != chunk {
+                return None;
+            }
+            let velocity = read_vector(tag.get(MOTION)?)?;
+            let points = u32::try_from(tag.get(POINTS)?.as_i64()?).ok()?;
+            let remaining = u16::try_from(tag.get(REMAINING)?.as_i16()?).ok()?;
+            (points > 0 && (1..=LIFE).contains(&remaining)).then_some((
+                position,
+                velocity.map(|axis| axis.clamp(-0.6, 0.6)),
+                points,
+                remaining,
+            ))
+        };
+        let Some((position, velocity, points, remaining)) = restored() else {
+            return false;
+        };
+        if self.active.len() >= MAX_ORBS || is_full(self.chunks.get(&chunk)) {
+            return false;
+        }
+        self.insert(
+            chunk,
+            position,
+            velocity,
+            points,
+            remaining,
+            u64::from(LIFE - remaining),
+        );
+        true
     }
 
     fn nearby(&self, position: [f64; 3], except: Option<u64>) -> Option<u64> {
@@ -147,11 +217,14 @@ impl Orbs {
             };
             let before = orb.position;
             let chunk = chunk_of(orb.position());
+            orb.moved = false;
+            if !terrain.world.is_loaded(chunk) {
+                continue;
+            }
             orb.age += 1;
             orb.remaining -= 1;
-            orb.moved = false;
             let mut collector = None;
-            if orb.remaining != 0 && terrain.world.is_loaded(chunk) {
+            if orb.remaining != 0 {
                 collector = orb.advance(&terrain, targets);
             }
             if let Some(player) = collector {
@@ -199,10 +272,23 @@ impl Orbs {
             orb.points_changed = orb.points != orb.shown_points;
             orb.shown_points = orb.points;
         }
-        gone    }
+        gone
+    }
 }
 
 impl Orb {
+    fn tag(&self) -> NbtTag {
+        let vector = |value| NbtTag::List(to_wire(value).map(NbtTag::Float).to_vec());
+        let remaining = i16::try_from(self.remaining).unwrap_or(i16::MAX);
+        NbtTag::Compound(BTreeMap::from([
+            (IDENTIFIER.to_owned(), NbtTag::String(KIND.to_owned())),
+            (POSITION.to_owned(), vector(self.position)),
+            (MOTION.to_owned(), vector(self.velocity)),
+            (POINTS.to_owned(), NbtTag::Long(i64::from(self.points))),
+            (REMAINING.to_owned(), NbtTag::Short(remaining)),
+        ]))
+    }
+
     fn value(&self) -> (u32, MetadataValue) {
         let points = i32::try_from(self.points).unwrap_or(i32::MAX);
         (METADATA_EXPERIENCE_VALUE, MetadataValue::Int(points))
@@ -293,7 +379,7 @@ impl Moving for Orb {
         metadata.set_flag(ACTOR_FLAG_HAS_COLLISION);
         GamePacket::AddActor(Box::new(AddActor {
             runtime_id: id,
-            kind: "minecraft:xp_orb".to_owned(),
+            kind: KIND.to_owned(),
             position: self.position(),
             velocity: to_wire(self.velocity),
             rotation: [0.0; 3],
@@ -315,6 +401,7 @@ impl Moving for Orb {
             })
         })
     }
+
     fn news(&self, id: u64) -> Option<GamePacket> {
         self.points_changed.then(|| {
             GamePacket::SetActorData(SetActorData {
