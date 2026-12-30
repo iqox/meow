@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod actors;
 mod backup;
 mod convert;
 mod database_file;
@@ -64,6 +65,8 @@ pub enum StorageError {
     Time,
     #[error("the stored name of the generator is damaged")]
     Land,
+    #[error("a stored actor index is damaged")]
+    ActorIndex,
     #[error("the backup was interrupted")]
     Interrupted,
 }
@@ -97,6 +100,7 @@ pub struct Storage {
     blocks: Arc<BlockPalette>,
     upgrades: Arc<BlockUpgrades>,
     shared: Weak<Snapshot>,
+    actors: actors::ActorIds,
 }
 
 impl Storage {
@@ -149,6 +153,7 @@ impl Storage {
             blocks,
             upgrades: Arc::new(upgrades),
             shared: Weak::new(),
+            actors: actors::ActorIds::default(),
         })
     }
 
@@ -203,7 +208,9 @@ impl Storage {
         let records = records
             .iter()
             .map(|(key, value)| (key.as_slice(), value.as_slice()));
-        snapshot::column(position, self.air, &self.blocks, &self.upgrades, records)
+        let loaded = snapshot::column(position, self.air, &self.blocks, &self.upgrades, records)?;
+        let database = self.database_mut()?;
+        snapshot::with_actors(loaded, position, |key| database.get(key))
     }
 
     pub fn level(&mut self) -> Result<Option<LevelData>, StorageError> {
@@ -246,10 +253,29 @@ impl Storage {
     ) -> Result<SaveReport, StorageError> {
         let mut report = SaveReport::default();
         let mut records = Vec::new();
+        let mut actor_columns = Vec::new();
         for unsaved in columns {
-            match unsaved.column.to_disk(unsaved.position, &self.blocks) {
+            let legacy = unsaved
+                .column
+                .entities()
+                .iter()
+                .any(|tag| actors::is_actor(tag))
+                .then(|| {
+                    let mut column = unsaved.column.clone();
+                    let entities = column
+                        .entities()
+                        .iter()
+                        .filter(|tag| !actors::is_actor(tag))
+                        .cloned()
+                        .collect();
+                    column.set_entities(entities);
+                    column
+                });
+            let column = legacy.as_ref().unwrap_or(&unsaved.column);
+            match column.to_disk(unsaved.position, &self.blocks) {
                 Ok(column) => {
                     records.extend(column);
+                    actor_columns.push(unsaved);
                     report.saved.push(unsaved.saved());
                 }
                 Err(err) => report.refused.push((unsaved.position, err)),
@@ -267,12 +293,19 @@ impl Storage {
         for record in records {
             batch.push((record.key, record.value.map(|bytes| bytes.to_vec())));
         }
+        let view = self.database_mut()?.view();
+        let mut actor_save = self.actors.save(view);
+        for column in actor_columns {
+            actor_save.column(column.position, column.column.entities(), &mut batch)?;
+        }
+        let (assigned, deleted) = actor_save.finish(&mut batch);
         for player in players {
             let key = [PLAYER_PREFIX, player.key.as_slice()].concat();
             batch.push((key, Some(player.value.clone())));
         }
         if !batch.is_empty() {
             self.write_batch(&batch)?;
+            self.actors.apply(assigned, &deleted);
         }
         if let Some(kept) = next_level {
             write_level_files(&self.folder, &kept.bytes, None, !self.needs_level_write)?;
