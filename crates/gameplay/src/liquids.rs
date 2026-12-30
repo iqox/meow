@@ -619,6 +619,12 @@ impl Liquids {
         let Some(block) = world.block(position) else {
             return false;
         };
+        if level.terrain().name_of(block).is_some_and(|name| {
+            let name = name.strip_prefix("minecraft:").unwrap_or(name);
+            name == "wooden_door" || name.ends_with("_door") || name.ends_with("trapdoor")
+        }) {
+            return false;
+        }
         let Some(axis) = side.iter().position(|offset| *offset != 0) else {
             return false;
         };

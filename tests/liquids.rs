@@ -439,6 +439,62 @@ fn a_waterlogged_bottom_slab_does_not_drip_through_its_closed_face() {
 }
 
 #[test]
+fn water_falls_through_a_closed_bottom_trapdoor() {
+    let mut rig = Rig::new(GameMode::Creative);
+    let trapdoor = [0, GROUND + 2, 0];
+    let below = [0, GROUND + 1, 0];
+    let stone = rig.block_named("stone");
+    rig.set_blocks(
+        [[1, 0], [-1, 0], [0, 1], [0, -1]]
+            .map(|[x, z]| ([x, below[1], z], stone))
+            .to_vec(),
+    );
+    let level = rig.server.level();
+    let closed = level
+        .with_block_property(rig.block_named("trapdoor"), "open_bit", 0)
+        .and_then(|block| level.with_block_property(block, "upside_down_bit", 0))
+        .unwrap();
+    rig.set_blocks(vec![(trapdoor, closed)]);
+    let water = rig.block_named("water");
+    assert_eq!(
+        rig.run(move |level| level.set_second_layer(trapdoor, water)),
+        Ok(())
+    );
+    rig.server.ticks(9);
+
+    assert_eq!(rig.server.level().world().block(trapdoor), Some(closed));
+    assert_eq!(rig.second_depth_at(trapdoor), Some(0));
+    assert_eq!(rig.depth_at(below), Some(8));
+}
+
+#[test]
+fn water_spreads_on_both_sides_of_a_closed_door() {
+    let mut rig = Rig::new(GameMode::Creative);
+    let door = [0, GROUND + 1, 0];
+    let top = [0, GROUND + 2, 0];
+    let level = rig.server.level();
+    let closed = level
+        .with_block_property(rig.block_named("wooden_door"), "open_bit", 0)
+        .and_then(|block| level.with_block_property(block, "upper_block_bit", 0))
+        .unwrap();
+    let upper = level
+        .with_block_property(closed, "upper_block_bit", 1)
+        .unwrap();
+    rig.set_blocks(vec![(door, closed), (top, upper)]);
+    let water = rig.block_named("water");
+    rig.run(move |level| {
+        level.set_second_layer(door, water).unwrap();
+        level.set_second_layer(top, water).unwrap();
+    });
+    rig.server.ticks(6);
+
+    assert_eq!(rig.server.level().world().block(door), Some(closed));
+    for [x, z] in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
+        assert_eq!(rig.depth_at([x, door[1], z]), Some(1));
+    }
+}
+
+#[test]
 fn protected_zones_block_liquid_spread() {
     let protected = Zone::between([2, GROUND, -3], [6, GROUND + 5, 3]);
     let zones = Zones::default().with(protected, ZoneRules::protected());
