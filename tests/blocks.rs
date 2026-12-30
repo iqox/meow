@@ -569,6 +569,30 @@ fn sand_floats_until_a_module_gives_it_weight() {
 }
 
 #[test]
+fn sand_and_gravel_start_falling_on_time() {
+    let watcher = Watcher::default();
+    let mut server = server_of(gravity::module(), &watcher);
+    let loose = above_ground(8);
+    let support = above_ground(7);
+    for (name, full_name) in [("sand", "minecraft:sand"), ("gravel", "minecraft:gravel")] {
+        put(&watcher, &mut server, &[(loose, name)]);
+        server.tick();
+        assert_eq!(server.block_at(loose), Some(full_name));
+        server.tick();
+        assert_eq!(server.block_at(loose), Some("minecraft:air"), "{name}");
+        server.ticks(20);
+
+        put(&watcher, &mut server, &[(support, "stone"), (loose, name)]);
+        server.ticks(4);
+        assert_eq!(server.block_at(loose), Some(full_name));
+        put(&watcher, &mut server, &[(support, "air")]);
+        server.tick();
+        assert_eq!(server.block_at(loose), Some("minecraft:air"), "{name}");
+        server.ticks(20);
+    }
+}
+
+#[test]
 fn a_pillar_of_sand_comes_down_whole() {
     let watcher = Watcher::default();
     let mut server = server_of(gravity::module(), &watcher);

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use xo_player::{Control, Level, Module};
 use xo_world::BlockSet;
 
@@ -5,7 +7,7 @@ const FALLING: [&str; 3] = ["minecraft:sand", "minecraft:red_sand", "minecraft:g
 const POWDER: &str = "_concrete_powder";
 const CONCRETE: &str = "_concrete";
 const WATER: [&str; 2] = ["minecraft:water", "minecraft:flowing_water"];
-const DELAY: u32 = 2;
+const POWDER_DELAY: u32 = 2;
 const BESIDE: [[i32; 3]; 6] = [
     [0, -1, 0],
     [0, 1, 0],
@@ -18,6 +20,7 @@ const BESIDE: [[i32; 3]; 6] = [
 #[derive(Default)]
 pub struct Gravity {
     falling: BlockSet,
+    powder: BlockSet,
 }
 
 #[must_use]
@@ -29,16 +32,37 @@ impl Module for Gravity {
     type Player = ();
 
     fn started(&mut self, level: &mut Control<'_, Self>) {
-        self.falling = level.blocks_named(|name| FALLING.contains(&name) || name.ends_with(POWDER));
+        self.falling = level.blocks_named(|name| FALLING.contains(&name));
+        self.powder = level.blocks_named(|name| name.ends_with(POWDER));
     }
 
     fn settled(&mut self, level: &mut Control<'_, Self>, changed: &[[i32; 3]]) {
+        let mut changed_positions = None;
         for position in changed {
+            let world = level.world();
+            let above = beside(*position, [0, 1, 0]);
+            if world
+                .block(*position)
+                .is_some_and(|block| self.falling.contains(block))
+            {
+                level.schedule(*position, 1);
+            }
+            if level
+                .world()
+                .block(above)
+                .is_some_and(|block| self.falling.contains(block))
+                && level.terrain().is_replaceable(*position)
+                && !changed_positions
+                    .get_or_insert_with(|| changed.iter().copied().collect::<BTreeSet<_>>())
+                    .contains(&above)
+            {
+                level.drop_block(above);
+            }
             let around = BESIDE.map(|side| beside(*position, side));
             for place in around.into_iter().chain([*position]) {
                 let block = level.world().block(place);
-                if block.is_some_and(|block| self.falling.contains(block)) {
-                    level.schedule(place, DELAY);
+                if block.is_some_and(|block| self.powder.contains(block)) {
+                    level.schedule(place, POWDER_DELAY);
                 }
             }
         }
@@ -46,7 +70,7 @@ impl Module for Gravity {
 
     fn due(&mut self, level: &mut Control<'_, Self>, position: [i32; 3]) {
         let block = level.world().block(position);
-        if !block.is_some_and(|block| self.falling.contains(block)) {
+        if !block.is_some_and(|block| self.falling.contains(block) || self.powder.contains(block)) {
             return;
         }
         let terrain = level.terrain();
