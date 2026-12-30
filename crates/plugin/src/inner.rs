@@ -101,12 +101,20 @@ where
 }
 
 pub fn event(work: impl FnOnce(Event) -> Answer) {
+    on_event(|event| work(event).into());
+}
+
+pub fn message_event(work: impl FnOnce(Event) -> Option<String>) {
+    on_event(|event| work(event).map_or(Verdict::Allow, Verdict::Say));
+}
+
+fn on_event(work: impl FnOnce(Event) -> Verdict) {
     match happening() {
         Happening::Event(event) => {
             if let Event::Leave { player, .. } = &event {
                 menu::forget(*player);
             }
-            decide(work(event).into());
+            decide(work(event));
         }
         Happening::Due(due) => timer::run(due),
         Happening::Menu {

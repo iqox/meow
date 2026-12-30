@@ -1,6 +1,7 @@
 use std::any::type_name;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use xo_command::{Call, Command};
@@ -57,6 +58,14 @@ pub struct PlayerView<'a, P> {
     pub data: &'a mut P,
 }
 
+#[derive(Clone, Copy)]
+pub enum MessageFormat<'a> {
+    Join(PlayerId),
+    Leave(&'a str),
+    Chat(PlayerId, &'a str),
+    Death(PlayerId, &'a Death),
+}
+
 pub trait Module: Send + Sized + 'static {
     type Player: Default + Send + 'static;
 
@@ -74,6 +83,14 @@ pub trait Module: Send + Sized + 'static {
         _line: &mut ChatLine,
     ) -> Decision {
         Decision::Allow
+    }
+
+    fn format_message(
+        &mut self,
+        _level: &Level,
+        _message: MessageFormat<'_>,
+    ) -> ControlFlow<Option<String>> {
+        ControlFlow::Continue(())
     }
 
     fn may_run(&mut self, _player: &mut PlayerView<'_, Self::Player>, _line: &str) -> Decision {
@@ -360,6 +377,11 @@ trait Installed: Send {
     fn asked(&self, request: u64) -> bool;
     fn answer(&mut self, level: &mut Level, out: &mut Events, request: u64, answer: DataAnswer);
     fn admit(&mut self, profile: &PlayerProfile) -> Decision;
+    fn format_message(
+        &mut self,
+        level: &Level,
+        message: MessageFormat<'_>,
+    ) -> ControlFlow<Option<String>>;
     fn decide(&mut self, author: Author<'_>, world: &World, attempt: &mut Attempt<'_>) -> Decision;
     fn craft(
         &mut self,
@@ -553,6 +575,14 @@ impl<M: Module> Installed for Installation<M> {
         self.module.may_join(profile)
     }
 
+    fn format_message(
+        &mut self,
+        level: &Level,
+        message: MessageFormat<'_>,
+    ) -> ControlFlow<Option<String>> {
+        self.module.format_message(level, message)
+    }
+
     fn decide(&mut self, author: Author<'_>, world: &World, attempt: &mut Attempt<'_>) -> Decision {
         let player = &mut author.view(self.players.entry(author.id).or_default());
         let palette = author.palette;
@@ -719,6 +749,22 @@ impl InstalledModules {
 
     pub(crate) fn admit(&mut self, profile: &PlayerProfile) -> Decision {
         self.first_refusal(|installed| installed.admit(profile))
+    }
+
+    pub(crate) fn format_message(
+        &mut self,
+        level: &Level,
+        message: MessageFormat<'_>,
+    ) -> Option<String> {
+        for entry in &mut self.entries {
+            let answer = entry.call(ControlFlow::Continue(()), |installed| {
+                installed.format_message(level, message)
+            });
+            if let ControlFlow::Break(text) = answer {
+                return text;
+            }
+        }
+        None
     }
 
     pub(crate) fn decide(

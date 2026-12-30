@@ -10,7 +10,7 @@ use crate::attempt::Attempt;
 use crate::combat::{Cause, Damage, Death, Harm, WITHER};
 use crate::effect::Effect;
 use crate::fact::{Fact, News};
-use crate::module::{Author, Decision};
+use crate::module::{Author, Decision, MessageFormat};
 
 pub const VOID_DEPTH: f32 = 16.0;
 
@@ -229,6 +229,9 @@ impl Level {
         }
         self.wake(id, out);
         let respawns_at_once = death.respawns_at_once;
+        if let Some(message) = self.format_message(MessageFormat::Death(id, &death)) {
+            death.message = Some(message);
+        }
         self.announce_death(id, &death, out);
         self.bury(id, &mut death, out);
         self.check_home(id, out);

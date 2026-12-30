@@ -2389,7 +2389,7 @@ impl Level {
         spawned
     }
 
-    fn announce(&self, id: PlayerId, says_hello: bool, out: &mut Vec<(PlayerId, LevelEvent)>) {
+    fn announce(&mut self, id: PlayerId, says_hello: bool, out: &mut Vec<(PlayerId, LevelEvent)>) {
         let Some(newcomer) = self.members.get(&id) else {
             return;
         };
@@ -2408,7 +2408,7 @@ impl Level {
         }
         push_packets(id, known, out);
         if says_hello && !Self::is_puppet(id) {
-            self.tell_joined(&newcomer.profile.name, out);
+            self.tell_joined(id, out);
         }
     }
 

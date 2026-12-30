@@ -550,6 +550,41 @@ impl RunningPlugin {
         if let Some(other) = other {
             crowd.insert(other.id, Seen::of(other, &self.item_names));
         }
+        let verdict = self.inspect(event, what, terrain, &crowd);
+        self.crowd = crowd;
+        verdict
+    }
+
+    pub(crate) fn inspect_message(
+        &mut self,
+        level: &Level,
+        event: &str,
+        what: Event,
+        players: [Option<PlayerId>; 2],
+    ) -> Verdict {
+        let crowd = players
+            .into_iter()
+            .flatten()
+            .filter_map(|id| {
+                let profile = level.profile(id)?;
+                let session = level.player(id)?;
+                let held = session
+                    .inventory()
+                    .held()
+                    .and_then(|stack| item_data(stack, level.item_name(stack)));
+                Some((id, Seen::of_session(id, profile, session, held)))
+            })
+            .collect();
+        self.inspect(event, what, None, &crowd)
+    }
+
+    fn inspect(
+        &mut self,
+        event: &str,
+        what: Event,
+        terrain: Option<&Terrain<'_>>,
+        crowd: &BTreeMap<PlayerId, Seen>,
+    ) -> Verdict {
         let mut later = std::mem::take(&mut self.later);
         let world = std::mem::take(&mut self.world);
         let code = Arc::clone(&self.code);
@@ -560,7 +595,7 @@ impl RunningPlugin {
             time: self.time,
             cause: self.ledger.cause,
             terrain,
-            crowd: &crowd,
+            crowd,
             later: &mut later,
             code: &code,
         };
@@ -568,7 +603,6 @@ impl RunningPlugin {
         let failures = self.failures;
         let verdict = self.call(&export, &Happening::Event(what), &mut judging);
         self.world = world;
-        self.crowd = crowd;
         if self.failures == failures {
             self.later = later;
         }

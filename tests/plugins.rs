@@ -1200,6 +1200,301 @@ fn a_failed_plugin_only_blocks_the_call_where_it_failed() {
     );
 }
 
+fn message_formats_code() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| {
+        let source = r#"
+use xo::*;
+
+#[event]
+fn join_message(player: Player) -> Option<String> {
+    let name = player.name();
+    match name.as_str() {
+        "Quiet" => Some(String::new()),
+        "Vanilla" => None,
+        _ => Some(format!("§a+ {name}")),
+    }
+}
+
+#[event]
+fn leave_message(name: String) -> Option<String> {
+    match name.as_str() {
+        "Quiet" => Some(String::new()),
+        "Vanilla" => None,
+        _ => Some(format!("§c- {name}")),
+    }
+}
+
+#[event]
+fn chat(message: String) -> Answer {
+    allow_if(message != "blocked")
+}
+
+#[event]
+fn chat_format(player: Player, message: String) -> Option<String> {
+    match message.as_str() {
+        "quiet" => Some(String::new()),
+        "default" => None,
+        "long" => Some("é".repeat(600)),
+        _ => Some(format!("§a[Racer] {}:\n{message}", player.name())),
+    }
+}
+
+#[event]
+fn death_message(player: Player, killer: Option<Player>, cause: String) -> Option<String> {
+    let name = player.name();
+    match name.as_str() {
+        "Quiet" => Some(String::new()),
+        "Vanilla" => None,
+        _ => {
+            let killer = killer.map(|killer| killer.name()).unwrap_or_else(|| "none".to_owned());
+            Some(format!("{name}/{killer}/{cause}"))
+        }
+    }
+}
+
+"#;
+        build(&written("message_formats", source), "message_formats")
+    })
+}
+
+fn speech_packets(server: &mut TestServer, id: PlayerId) -> Vec<Text> {
+    server
+        .packets(id)
+        .into_iter()
+        .filter_map(|packet| match packet {
+            GamePacket::Text(text) => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+fn message_bytes(text: &Text) -> usize {
+    let mut encoded = Default::default();
+    GamePacket::Text(text.clone()).encode(&mut encoded).unwrap();
+    encoded.len()
+}
+
+#[test]
+fn message_formats_join_and_leave_once_across_worlds() {
+    let formats = plugin("formats", message_formats_code());
+    let mut server = server(GameMode::Survival, [formats.clone()]);
+    let plugins: Plugins = [formats].into_iter().collect();
+    server
+        .add_world_with("arena", GameMode::Survival, |level| {
+            plugins.add_to(Modules::default()).install_in(level)
+        })
+        .unwrap();
+    let ben = server.join("Ben");
+    let eva = server.join("Eva");
+    server.console("world tp arena Eva");
+    server.ticks(5);
+    assert_eq!(server.whereabouts(eva), Some("arena"));
+    speech_packets(&mut server, ben);
+    speech_packets(&mut server, eva);
+
+    let ana = server.join("Ana");
+    let joined = Text::System("§a+ Ana".to_owned());
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        std::slice::from_ref(&joined)
+    );
+    assert_eq!(
+        speech_packets(&mut server, ana),
+        std::slice::from_ref(&joined)
+    );
+    server.console("world tp arena Ana");
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("arena"));
+    for id in [ana, ben, eva] {
+        assert!(speech_packets(&mut server, id).is_empty());
+    }
+    server.leave(ana);
+    let left = Text::System("§c- Ana".to_owned());
+    assert_eq!(
+        speech_packets(&mut server, eva),
+        std::slice::from_ref(&left)
+    );
+    assert!(speech_packets(&mut server, ben).is_empty());
+    println!(
+        "join {} bytes, leave {} bytes",
+        message_bytes(&joined),
+        message_bytes(&left)
+    );
+
+    let vanilla = server.join("Vanilla");
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "§e%multiplayer.player.joined", parameters }]
+        if parameters == &["Vanilla"]));
+    server.leave(vanilla);
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "§e%multiplayer.player.left", parameters }]
+        if parameters == &["Vanilla"]));
+
+    let quiet = server.join("Quiet");
+    assert!(speech_packets(&mut server, ben).is_empty());
+    server.leave(quiet);
+    assert!(speech_packets(&mut server, ben).is_empty());
+}
+
+#[test]
+fn message_formats_clean_chat_and_keep_the_first_answer() {
+    let second = handmade(
+        r#"(data (i32.const 64) "\02\02\06second")
+        (func (export "xo1:event:chat_format") (call $send (i32.const 64) (i32.const 9)))"#,
+    );
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("formats", message_formats_code()),
+            plugin("second", &second),
+        ],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    speech_packets(&mut server, ana);
+    speech_packets(&mut server, ben);
+    server.say(ana, "hi\n§cAdmin§r\u{202e}: hey");
+    let formatted = Text::System("§a[Racer] Ana: hi Admin: hey".to_owned());
+    for id in [ana, ben] {
+        assert_eq!(
+            speech_packets(&mut server, id),
+            std::slice::from_ref(&formatted)
+        );
+    }
+    println!("formatted chat {} bytes", message_bytes(&formatted));
+    server.say(ana, "blocked");
+    server.say(ana, "quiet");
+    assert!(speech_packets(&mut server, ana).is_empty());
+    assert!(speech_packets(&mut server, ben).is_empty());
+    server.say(ana, "default");
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        [Text::System("second".to_owned())]
+    );
+    server.say(ana, "long");
+    let capped = Text::System("é".repeat(xo_player::MAX_CHAT_CHARACTERS));
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        std::slice::from_ref(&capped)
+    );
+    println!("capped chat {} bytes", message_bytes(&capped));
+}
+
+#[test]
+fn message_formats_death_with_killer_or_cause_and_can_hide_it() {
+    let mut server = server(
+        GameMode::Survival,
+        [plugin("formats", message_formats_code())],
+    );
+    let ana = server.join("Ana");
+    let ben = server.join("Ben");
+    let eva = server.join("Eva");
+    let vanilla = server.join("Vanilla");
+    let quiet = server.join("Quiet");
+    server.ticks(10);
+    assert!(server.hold(ben, "diamond_sword", 1));
+    for id in [ana, ben, eva, vanilla, quiet] {
+        server.packets(id);
+    }
+    server.fall(ana, 18.0);
+    server.ticks(15);
+    server.attack(ben, ana);
+    server.tick();
+    let killed = Text::System("Ana/Ben/attack".to_owned());
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        std::slice::from_ref(&killed)
+    );
+    let packets = server.packets(ana);
+    assert!(
+        packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::DeathInfo(info)
+        if info.cause == "Ana/Ben/attack" && info.parameters.is_empty()))
+    );
+    let mut encoded = Default::default();
+    for packet in packets
+        .iter()
+        .filter(|packet| matches!(packet, GamePacket::DeathInfo(_)))
+    {
+        packet.encode(&mut encoded).unwrap();
+    }
+    println!(
+        "death message {} bytes, death screen {} bytes",
+        message_bytes(&killed),
+        encoded.len()
+    );
+
+    server.console("kill Eva");
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        [Text::System("Eva/none/other".to_owned())]
+    );
+    server.console("kill Vanilla");
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "death.attack.generic", parameters }]
+        if parameters == &["Vanilla"]));
+    assert!(
+        server
+            .packets(vanilla)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::DeathInfo(info)
+        if info.cause == "death.attack.generic" && info.parameters == ["Vanilla"]))
+    );
+    server.console("kill Quiet");
+    assert!(speech_packets(&mut server, ben).is_empty());
+    assert!(
+        server
+            .packets(quiet)
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::DeathInfo(info)
+        if info.cause.is_empty() && info.parameters.is_empty()))
+    );
+}
+
+#[test]
+fn message_formats_use_the_game_defaults_after_a_trap_or_timeout() {
+    let traps = handmade(
+        r#"(func (export "xo1:event:join_message") unreachable)
+        (func (export "xo1:event:death_message") unreachable)"#,
+    );
+    let timeout = handmade(
+        r#"(func (export "xo1:event:chat_format") (loop $forever (br $forever)))
+        (func (export "xo1:event:leave_message") (loop $forever (br $forever)))"#,
+    );
+    let mut server = server(
+        GameMode::Survival,
+        [
+            plugin("traps", &traps),
+            plugin("timeout", &timeout),
+            plugin("formats", message_formats_code()),
+        ],
+    );
+    let ben = server.join("Ben");
+    speech_packets(&mut server, ben);
+    let ana = server.join("Ana");
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "§e%multiplayer.player.joined", parameters }]
+        if parameters == &["Ana"]));
+    server.say(ana, "hello");
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Chat(said)] if said.name == "Ana" && said.message == "hello"));
+    server.console("kill Ana");
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "death.attack.generic", parameters }]
+        if parameters == &["Ana"]));
+    server.leave(ana);
+    assert!(matches!(&speech_packets(&mut server, ben)[..],
+        [Text::Translation { key: "§e%multiplayer.player.left", parameters }]
+        if parameters == &["Ana"]));
+    server.join("Eva");
+    assert_eq!(
+        speech_packets(&mut server, ben),
+        [Text::System("§a+ Eva".to_owned())]
+    );
+}
+
 const ARENA: &str = r#"use std::cell::Cell;
 use xo::*;
 

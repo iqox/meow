@@ -21,7 +21,7 @@ const MAX_PACK_SECTION_OVERHEAD: usize = 1_024;
 pub const MAX_PLUGIN_FILE_BYTES: usize =
     MAX_PLUGIN_BYTES + MAX_PACK_BYTES + MAX_PACK_SECTION_OVERHEAD;
 const PREPARE_EVENT: &str = "prepare";
-const EVENTS: [&str; 37] = [
+const EVENTS: [&str; 41] = [
     "start",
     "join",
     "leave",
@@ -59,6 +59,10 @@ const EVENTS: [&str; 37] = [
     "scene_ended",
     "wrote_sign",
     "touched",
+    "join_message",
+    "leave_message",
+    "chat_format",
+    "death_message",
 ];
 
 pub const MAX_COMMANDS: usize = 256;

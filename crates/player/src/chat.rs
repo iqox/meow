@@ -8,10 +8,24 @@ const FORMATTING_MARK: char = '§';
 
 #[must_use]
 pub fn clean_message(message: &str) -> String {
+    clean(message, false)
+}
+
+pub(crate) fn clean_format(message: &str) -> String {
+    clean(message, true)
+}
+
+fn clean(message: &str, keeps_formatting: bool) -> String {
     let mut cleaned = String::with_capacity(message.len());
-    let mut letters = message.chars();
+    let mut letters = message.chars().peekable();
     while let Some(letter) = letters.next() {
         match letter {
+            FORMATTING_MARK if keeps_formatting => {
+                if let Some(code) = letters.next_if(char::is_ascii_alphanumeric) {
+                    cleaned.push(letter);
+                    cleaned.push(code);
+                }
+            }
             FORMATTING_MARK => {
                 letters.next();
             }
@@ -20,5 +34,9 @@ pub fn clean_message(message: &str) -> String {
             _ => cleaned.push(letter),
         }
     }
-    cleaned.trim().to_owned()
+    let mut line = cleaned.trim();
+    if keeps_formatting && let Some((end, _)) = line.char_indices().nth(MAX_CHAT_CHARACTERS) {
+        line = line[..end].trim_end_matches(FORMATTING_MARK).trim_end();
+    }
+    line.to_owned()
 }

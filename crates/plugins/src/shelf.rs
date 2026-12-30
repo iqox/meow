@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use xo_command::{Call, Command};
 use xo_contract::DataAnswer;
 use xo_player::{
     BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
-    Death, Decision, Impact, ItemStack, Module, Modules, Note, PlayerId, PlayerProfile, PlayerView,
-    Reply, Setup, SetupError, StackRequest, Terrain, Touch, Zone,
+    Death, Decision, Impact, ItemStack, Level, MessageFormat, Module, Modules, Note, PlayerId,
+    PlayerProfile, PlayerView, Reply, Setup, SetupError, StackRequest, Terrain, Touch, Zone,
 };
 
 use crate::blocks;
@@ -434,6 +435,17 @@ impl Module for Shelf {
 
     fn may_say(&mut self, player: &mut PlayerView<'_, ()>, line: &mut ChatLine) -> Decision {
         first_refusal(&mut self.plugins, |plugin| plugin.may_say(player, line))
+    }
+
+    fn format_message(
+        &mut self,
+        level: &Level,
+        message: MessageFormat<'_>,
+    ) -> ControlFlow<Option<String>> {
+        for plugin in &mut self.plugins {
+            plugin.format_message(level, message)?;
+        }
+        ControlFlow::Continue(())
     }
 
     fn may_break(

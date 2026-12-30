@@ -1,7 +1,10 @@
+use std::ops::ControlFlow;
+
 use xo_contract::{BlockAt, Event, MAX_BLOCK_POSITIONS, Verdict};
 use xo_player::{
     BlockBreak, BlockPlacement, Cause, ChatLine, Control, Craftwork, Damage, Death, Decision,
-    Impact, ItemStack, Level, Owner, PlayerId, PlayerProfile, PlayerView, Struck, Terrain, Touch,
+    Impact, ItemStack, Level, MessageFormat, Owner, PlayerId, PlayerProfile, PlayerView, Struck,
+    Terrain, Touch,
 };
 
 use crate::blocks;
@@ -361,6 +364,51 @@ impl RunningPlugin {
             message: line.message.clone(),
         };
         decision(self.judge(player, None, None, "chat", event))
+    }
+
+    pub(crate) fn format_message(
+        &mut self,
+        level: &Level,
+        message: MessageFormat<'_>,
+    ) -> ControlFlow<Option<String>> {
+        let name = match message {
+            MessageFormat::Join(_) => "join_message",
+            MessageFormat::Leave(_) => "leave_message",
+            MessageFormat::Chat(..) => "chat_format",
+            MessageFormat::Death(..) => "death_message",
+        };
+        if !self.hears(name) {
+            return ControlFlow::Continue(());
+        }
+        let (event, players) = match message {
+            MessageFormat::Join(player) => (Event::JoinMessage { player }, [Some(player), None]),
+            MessageFormat::Leave(name) => (
+                Event::LeaveMessage {
+                    name: name.to_owned(),
+                },
+                [None, None],
+            ),
+            MessageFormat::Chat(player, message) => (
+                Event::ChatFormat {
+                    player,
+                    message: message.to_owned(),
+                },
+                [Some(player), None],
+            ),
+            MessageFormat::Death(player, death) => (
+                Event::DeathMessage {
+                    player,
+                    killer: death.killer,
+                    cause: cause_name(death.cause).to_owned(),
+                },
+                [Some(player), death.killer],
+            ),
+        };
+        match self.inspect_message(level, name, event, players) {
+            Verdict::Say(text) => ControlFlow::Break(Some(text)),
+            Verdict::Allow => ControlFlow::Continue(()),
+            _ => ControlFlow::Break(None),
+        }
     }
 
     pub(crate) fn may_break(

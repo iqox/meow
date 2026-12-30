@@ -3,9 +3,9 @@ use xo_protocol::{AuthoredText, GamePacket, Text};
 
 use super::{Level, LevelEvent, PlayerId};
 use crate::attempt::{Attempt, ChatLine};
-use crate::chat::{MAX_CHAT_CHARACTERS, clean_message};
+use crate::chat::{MAX_CHAT_CHARACTERS, clean_format, clean_message};
 use crate::fact::{Fact, News};
-use crate::module::Decision;
+use crate::module::{Decision, MessageFormat};
 use crate::reply::Reply;
 
 const MILLIS_PER_TICK: u64 = 50;
@@ -80,7 +80,8 @@ impl Level {
             name: said.name.clone(),
             message: said.message.clone(),
         };
-        self.broadcast(&Text::Chat(said), out);
+        let formatted = self.format_message(MessageFormat::Chat(id, &said.message));
+        self.announce_message(formatted, |_| Some(Text::Chat(said)), out);
         self.facts.push_back(News::Of(id, Fact::Said(line)));
     }
 
@@ -96,12 +97,46 @@ impl Level {
         }
     }
 
-    pub(super) fn tell_joined(&self, name: &str, out: &mut Vec<(PlayerId, LevelEvent)>) {
-        self.broadcast(&about(JOINED, name), out);
+    pub(super) fn format_message(&mut self, message: MessageFormat<'_>) -> Option<String> {
+        if self.modules.is_empty() {
+            return None;
+        }
+        let mut modules = std::mem::take(&mut self.modules);
+        let text = modules.format_message(self, message);
+        self.modules = modules;
+        self.note_failures();
+        text.map(|text| clean_format(&text))
     }
 
-    pub(super) fn tell_left(&self, name: &str, out: &mut Vec<(PlayerId, LevelEvent)>) {
-        self.broadcast(&about(LEFT, name), out);
+    fn announce_message(
+        &self,
+        formatted: Option<String>,
+        original: impl FnOnce(&Self) -> Option<Text>,
+        out: &mut Vec<(PlayerId, LevelEvent)>,
+    ) {
+        match formatted {
+            Some(text) if text.is_empty() => {}
+            Some(text) => self.broadcast(&Text::System(text), out),
+            None => {
+                if let Some(text) = original(self) {
+                    self.broadcast(&text, out);
+                }
+            }
+        }
+    }
+
+    pub(super) fn tell_joined(&mut self, id: PlayerId, out: &mut Vec<(PlayerId, LevelEvent)>) {
+        let formatted = self.format_message(MessageFormat::Join(id));
+        self.announce_message(
+            formatted,
+            |level| level.name_of(id).map(|name| about(JOINED, name)),
+            out,
+        );
+    }
+
+    pub(super) fn tell_left(&mut self, name: &str, out: &mut Vec<(PlayerId, LevelEvent)>) {
+        let formatted = self.format_message(MessageFormat::Leave(name));
+        self.announce_message(formatted, |_| Some(about(LEFT, name)), out);
     }
 }
 

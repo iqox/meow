@@ -163,6 +163,10 @@ A [state parameter](#remembering-things) can have a name you choose.
 | `scene_ended` | `player: Player` | no |
 | `wrote_sign` | `player: Player`, `block: Block` | no |
 | `touched` | `player: Player`, `display: Shown`, `is_hit: bool` | no |
+| `join_message` | `player: Player` | text |
+| `leave_message` | `name: String` | text |
+| `chat_format` | `player: Player`, `message: String` | text |
+| `death_message` | `player: Player`, `killer: Option<Player>`, `cause: String` | text |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
@@ -192,6 +196,46 @@ tick. In events that can answer, `player.take_item` takes nothing and returns
 and `open_copy`, `Recording::start`, `recording.stop`, `replay.play`,
 `playback.tick`, `Bot::spawn`, `Display::show`, `player.aims_at` and
 `Building::copy` give `None`, while `is_copy()` still answers normally.
+
+### Changing the game's messages
+
+Return a `String` to show your own message, or an empty string to hide it.
+With `Option<String>`, return `Some(text)` to choose the message and
+`None` to let the next plugin answer. The first text wins, even if it is
+empty. If no plugin supplies text, or a formatter fails or runs out of time,
+xo sends the usual message in each player's game language.
+
+`join_message` runs when the player connects, and `player.name()` already
+works there. Moving between worlds skips the arrival and departure messages.
+`chat_format` runs after `chat` allows the message. The player's words
+arrive with colour codes removed and line breaks turned into spaces. Your
+own format can use colours and is limited to 512 characters on one line.
+`death_message` changes the announcement and the text on the death screen.
+
+```rust
+use xo::*;
+
+#[event]
+fn join_message(player: Player) -> String {
+    format!("§a+ {}", player.name())
+}
+
+#[event]
+fn leave_message(name: String) -> String {
+    format!("§c- {name}")
+}
+
+#[event]
+fn chat_format(player: Player, message: String) -> String {
+    format!("[Racer] {}: {message}", player.name())
+}
+
+#[event]
+fn death_message(player: Player, killer: Option<Player>, cause: String) -> Option<String> {
+    let killer = killer?;
+    Some(format!("{} beat {} ({cause})", killer.name(), player.name()))
+}
+```
 
 ### After an action
 

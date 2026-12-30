@@ -749,6 +749,21 @@ pub enum Event {
         display: u64,
         is_hit: bool,
     },
+    JoinMessage {
+        player: PlayerNumber,
+    },
+    LeaveMessage {
+        name: String,
+    },
+    ChatFormat {
+        player: PlayerNumber,
+        message: String,
+    },
+    DeathMessage {
+        player: PlayerNumber,
+        killer: Option<PlayerNumber>,
+        cause: String,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

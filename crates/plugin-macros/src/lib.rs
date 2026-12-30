@@ -14,7 +14,7 @@ use syn::{
 
 type EventShape = (&'static str, &'static str, &'static [&'static str]);
 
-const EVENTS: [EventShape; 37] = [
+const EVENTS: [EventShape; 41] = [
     ("start", "Start", &[]),
     ("join", "Join", &["player"]),
     ("leave", "Leave", &["player", "name"]),
@@ -67,6 +67,14 @@ const EVENTS: [EventShape; 37] = [
     ("scene_ended", "SceneEnded", &["player"]),
     ("wrote_sign", "WroteSign", &["player", "block"]),
     ("touched", "Touched", &["player", "display", "is_hit"]),
+    ("join_message", "JoinMessage", &["player"]),
+    ("leave_message", "LeaveMessage", &["name"]),
+    ("chat_format", "ChatFormat", &["player", "message"]),
+    (
+        "death_message",
+        "DeathMessage",
+        &["player", "killer", "cause"],
+    ),
 ];
 const FARTHEST_GUESS: usize = 3;
 
@@ -175,7 +183,7 @@ fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
                 format!("the event `{event}` has no `{parameter}`. {help}"),
             ));
         }
-        if parameter == "cause" {
+        if parameter == "cause" && *event != "death_message" {
             given.push(quote!(::xo::inner::cause()));
             continue;
         }
@@ -188,13 +196,21 @@ fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
     );
     let variant = format_ident!("{variant}");
     let export = format!("xo1:event:{event}");
+    let (receive, fallback) = if event.ends_with("_message") || *event == "chat_format" {
+        (
+            quote!(::xo::inner::message_event),
+            quote!(::core::option::Option::None),
+        )
+    } else {
+        (quote!(::xo::inner::event), quote!(::xo::allow()))
+    };
     Ok(quote! {
         const _: () = {
             #[unsafe(export_name = #export)]
             pub extern "C" fn call() {
-                ::xo::inner::event(|event| match event {
+                #receive(|event| match event {
                     ::xo::inner::Event::#variant { #(#wanted,)* .. } => #work,
-                    _ => ::xo::allow(),
+                    _ => #fallback,
                 });
             }
         };

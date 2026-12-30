@@ -147,7 +147,7 @@ pub use memory_ledger::{KeptValue, MemoryLedger};
 pub use mining::{
     MAX_BLOCKS_PER_INPUT, MAX_LATE_INPUTS, MiningConditions, TICKS_BETWEEN_HITS, progress_per_tick,
 };
-pub use module::{Decision, Module, PlayerView};
+pub use module::{Decision, MessageFormat, Module, PlayerView};
 pub use modules::Modules;
 pub use note::Note;
 pub use options::{MAX_OPTIONS_NAME_BYTES, ModuleOptions, OptionPlans};
