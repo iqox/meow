@@ -208,7 +208,8 @@ impl Server for Judging<'_> {
             Question::LookDirection(id) => {
                 seen(id).map(|seen| Told::Direction(seen.look_direction))
             }
-            Question::SpawnBot(_)
+            Question::SpawnMob(..)
+            | Question::SpawnBot(_)
             | Question::ShowDisplay(_)
             | Question::ShowRichDisplay(_)
             | Question::AimsAt(..)

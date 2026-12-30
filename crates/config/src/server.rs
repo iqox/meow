@@ -78,6 +78,7 @@ pub struct GameplayConfig {
     pub frames: bool,
     pub paintings: bool,
     pub fire: bool,
+    pub mobs: bool,
 }
 
 impl Default for GameplayConfig {
@@ -101,6 +102,7 @@ impl Default for GameplayConfig {
             frames: true,
             paintings: true,
             fire: true,
+            mobs: true,
         }
     }
 }

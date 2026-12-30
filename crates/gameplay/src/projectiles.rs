@@ -311,7 +311,7 @@ impl Module for Projectiles {
     }
 
     fn projectile_hit(&mut self, level: &mut Control<'_, Self>, impact: &Impact) {
-        if matches!(impact.struck, Struck::Player(_))
+        if matches!(impact.struck, Struck::Player(_) | Struck::Mob(_))
             && let Some(Shot {
                 kind: ShotKind::Arrow(arrow),
                 ..
@@ -901,7 +901,7 @@ impl Projectiles {
             Struck::Block { face: 3, .. } => [x, y, z + 0.35],
             Struck::Block { face: 4, .. } => [x - 0.35, y, z],
             Struck::Block { face: 5, .. } => [x + 0.35, y, z],
-            Struck::Block { .. } | Struck::Player(_) => [x, y, z],
+            Struck::Block { .. } | Struck::Player(_) | Struck::Mob(_) => [x, y, z],
         };
         let Some(id) = impact.thrower else {
             return;
@@ -923,6 +923,16 @@ impl Projectiles {
 
     fn land_trident(&mut self, level: &mut Control<'_, Self>, impact: &Impact, token: u64) {
         match impact.struck {
+            Struck::Mob(id) => {
+                level.strike_mob(
+                    id,
+                    TRIDENT_DAMAGE,
+                    away(impact.velocity, BASE_ARROW_PUSH),
+                    0,
+                    impact.thrower,
+                );
+                level.play_sound(&Sound::new("item.trident.hit"), impact.position);
+            }
             Struck::Player(victim) => {
                 if let Some(mut player) = level.player(victim)
                     && player.session().is_some_and(is_targetable)
@@ -1050,10 +1060,10 @@ fn is_targetable(session: &PlaySession) -> bool {
 }
 
 fn strike_arrow(level: &mut Control<'_, Projectiles>, impact: &Impact, arrow: ArrowShot) {
-    let Struck::Player(victim) = impact.struck else {
+    if matches!(impact.struck, Struck::Block { .. }) {
         level.play_sound(&Sound::new("random.bowhit"), impact.position);
         return;
-    };
+    }
     let [x, y, z] = impact.velocity;
     let speed = x.hypot(y).hypot(z);
     let mut base = (speed * ARROW_DAMAGE_PER_SPEED).ceil();
@@ -1064,6 +1074,24 @@ fn strike_arrow(level: &mut Control<'_, Projectiles>, impact: &Impact, arrow: Ar
         base = (base * (1.0 + POWER_DAMAGE_BASE * (f32::from(arrow.power) + 1.0))).ceil();
     }
     let push_speed = BASE_ARROW_PUSH + f32::from(arrow.punch) * PUNCH_PUSH;
+    if let Struck::Mob(id) = impact.struck {
+        let fire = if arrow.flame {
+            u16::try_from(FLAME_TICKS).unwrap_or(u16::MAX)
+        } else {
+            0
+        };
+        level.strike_mob(
+            id,
+            base,
+            away(impact.velocity, push_speed),
+            fire,
+            impact.thrower,
+        );
+        return;
+    }
+    let Struck::Player(victim) = impact.struck else {
+        return;
+    };
     let cause = Cause::Projectile(impact.thrower);
     let Some(mut player) = level.player(victim) else {
         return;
@@ -1109,7 +1137,7 @@ fn burst(level: &mut Control<'_, Projectiles>, impact: &Impact, particle: &Parti
 fn drop_at_impact(level: &mut Control<'_, Projectiles>, impact: &Impact, item: ItemStack) {
     let place = match impact.struck {
         Struck::Block { position, face } => adjacent_block(position, face).unwrap_or(position),
-        Struck::Player(_) => block_of(impact.position),
+        Struck::Player(_) | Struck::Mob(_) => block_of(impact.position),
     };
     level.drop_item(place, item);
 }
@@ -1158,7 +1186,7 @@ fn face_point(block: [i32; 3], face: u8) -> Option<[f32; 3]> {
 fn burst_wind_charge(level: &mut Control<'_, Projectiles>, impact: &Impact) {
     let burst = match impact.struck {
         Struck::Block { face, .. } => offset_by_face(impact.position, face, WIND_BURST_OFFSET),
-        Struck::Player(_) => impact.position,
+        Struck::Player(_) | Struck::Mob(_) => impact.position,
     };
     level.show_effect(&Particle::wind_burst(), burst);
     level.play_sound(&Sound::new(WIND_BURST_SOUND), burst);
@@ -1238,6 +1266,7 @@ fn splash(level: &mut Control<'_, Projectiles>, impact: &Impact, metadata: u32) 
     level.play_sound(&Sound::new("random.glass"), impact.position);
     let direct = match impact.struck {
         Struck::Player(id) => Some(id),
+        Struck::Mob(_) => None,
         Struck::Block { .. } => None,
     };
     for id in level.players() {

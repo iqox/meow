@@ -27,6 +27,7 @@ impl Level {
             return;
         };
         let sees = member.visible.contains(&target);
+        let sees_mob = member.visible_mobs.contains(&target);
         let MemberState::Playing(session) = &mut member.state else {
             return;
         };
@@ -42,6 +43,10 @@ impl Level {
         if self.reaches_display(id, target) || self.reaches_painting(id, target) {
             let touched = Fact::Touched(target, Touch::Hit);
             return self.facts.push_back(News::Of(id, touched));
+        }
+        if sees_mob {
+            self.attack_mob(id, target, out);
+            return;
         }
         let Some(combat) = self.combat.filter(|_| sees) else {
             return;
@@ -133,7 +138,7 @@ impl Level {
         }
     }
 
-    fn wear_weapon(&mut self, id: PlayerId, out: &mut Events) {
+    pub(super) fn wear_weapon(&mut self, id: PlayerId, out: &mut Events) {
         self.wear(id, out, |session, roll, packets| {
             session.wear_weapon(roll, packets)
         });

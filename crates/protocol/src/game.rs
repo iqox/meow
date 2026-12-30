@@ -29,7 +29,8 @@ use crate::command::{
     write_available_commands, write_command_output,
 };
 use crate::effect::{
-    BlockEvent, WorldEvent, WorldSound, write_block_event, write_world_event, write_world_sound,
+    BlockEvent, WorldEvent, WorldSound, write_actor_sound, write_block_event, write_world_event,
+    write_world_sound,
 };
 use crate::error::ProtocolError;
 use crate::handshake::{ID_PLAY_STATUS, PlayStatus};
@@ -375,6 +376,12 @@ pub enum GamePacket {
     MobArmourEquipment(Box<MobArmourEquipment>),
     WorldEvent(WorldEvent),
     WorldSound(WorldSound),
+    ActorSound {
+        sound: WorldSound,
+        kind: String,
+        baby: bool,
+        id: i64,
+    },
     BlockEvent(BlockEvent),
     OpenSign(OpenSign),
     InventorySlot(Box<InventorySlot>),
@@ -475,7 +482,7 @@ impl GamePacket {
             Self::HeldItemUpdate(_) => ID_MOB_EQUIPMENT,
             Self::MobArmourEquipment(_) => ID_MOB_ARMOUR_EQUIPMENT,
             Self::WorldEvent(_) => ID_WORLD_EVENT,
-            Self::WorldSound(_) => ID_WORLD_SOUND,
+            Self::WorldSound(_) | Self::ActorSound { .. } => ID_WORLD_SOUND,
             Self::BlockEvent(_) => ID_BLOCK_EVENT,
             Self::OpenSign(_) => ID_OPEN_SIGN,
             Self::InventorySlot(_) => ID_INVENTORY_SLOT,
@@ -580,6 +587,12 @@ impl GamePacket {
             }
             Self::WorldEvent(event) => write_world_event(&mut writer, event),
             Self::WorldSound(sound) => write_world_sound(&mut writer, sound)?,
+            Self::ActorSound {
+                sound,
+                kind,
+                baby,
+                id,
+            } => write_actor_sound(&mut writer, sound, kind, *baby, *id)?,
             Self::OpenSign(sign) => write_open_sign(&mut writer, sign),
             Self::BlockEvent(event) => write_block_event(&mut writer, event),
             Self::InventorySlot(slot) => write_inventory_slot(&mut writer, slot)?,

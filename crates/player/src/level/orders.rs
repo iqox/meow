@@ -416,6 +416,26 @@ impl Level {
                 };
                 self.give(caller, &target, &item, amount)
             }
+            ("summon", Some(Argument::Word(kind)), position, _) => {
+                let origin = match caller {
+                    Caller::Console => self.spawn(),
+                    Caller::Player(id) => self.position(id).unwrap_or_else(|| self.spawn()),
+                };
+                let position = match position {
+                    Some(Argument::Position(coordinates)) => absolute(&coordinates, origin),
+                    _ => Some(origin),
+                };
+                if position.and_then(|at| self.spawn_mob(&kind, at)).is_none() {
+                    return Err(Reply::failure(
+                        Phrase {
+                            key: None,
+                            english: "Could not summon {}",
+                        },
+                        [kind],
+                    ));
+                }
+                Ok(vec![Reply::done("Summoned creature")])
+            }
             ("tp", Some(Argument::Player(target)), Some(destination), _) => {
                 self.teleport(caller, &target, &destination, out)
             }

@@ -75,6 +75,8 @@ Parts of the game that come with the server. Each switch is on by default. `fals
 | `paintings` | Paintings hang on walls and break when hit |
 | `fire` | Flint and steel and fire charges light fire, campfires, candles, and TNT, which explodes. Fire goes out by itself and does not spread |
 
+| `mobs` | Allows spawn eggs, `/summon`, and plugins to create creatures. Creatures only come from those sources or a saved world. Set `false` to disable new creatures from all three sources. |
+
 Levels come from `experience`. Without it, only creative players can use the enchanting table and the anvil, unless a plugin gives levels.
 
 ## [view]

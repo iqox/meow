@@ -102,6 +102,27 @@ impl<M: Module> Deref for Control<'_, M> {
 }
 
 impl<M: Module> Control<'_, M> {
+    pub fn spawn_mob(&mut self, kind: &str, position: [f32; 3]) -> Option<u64> {
+        self.level.spawn_mob(kind, position)
+    }
+
+    #[doc(hidden)]
+    pub fn strike_mob(
+        &mut self,
+        id: u64,
+        damage: f32,
+        push: [f32; 3],
+        fire: u16,
+        shooter: Option<PlayerId>,
+    ) {
+        if let Some(mob) = self.level.mobs.all.get(&id) {
+            let push = push.map(|axis| axis * (1.0 - mob.resistance()));
+            self.level
+                .mobs
+                .strike(id, damage, push, fire, shooter.map(|_| 0), self.level.ticks);
+        }
+    }
+
     #[doc(hidden)]
     pub fn drop_experience(&mut self, position: [f32; 3], points: u32) {
         if points != 0 && is_inside(position) {
@@ -1717,6 +1738,14 @@ impl Level {
             collision: &self.catalog.collision,
         };
         let reached = players_reached(terrain, &self.bodies(), center, power);
+        let mobs: Vec<_> = self.mobs.targets().collect();
+        for hit in players_reached(terrain, &mobs, center, power) {
+            if let Some(mob) = self.mobs.all.get(&hit.id) {
+                let push = hit.push.map(|axis| axis * (1.0 - mob.resistance()));
+                self.mobs
+                    .strike(hit.id, hit.damage, push, 0, None, self.ticks);
+            }
+        }
         self.projectiles.push_tnt(terrain, center, power);
         let seed = self.ticks ^ FIRST_SEED;
         let blocks = blocks_reached(

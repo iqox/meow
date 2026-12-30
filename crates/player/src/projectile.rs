@@ -233,6 +233,7 @@ impl Projectile {
 pub enum Struck {
     Player(PlayerId),
     Block { position: [i32; 3], face: u8 },
+    Mob(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -265,6 +266,7 @@ pub struct Aim {
 pub(crate) struct Target {
     pub(crate) id: PlayerId,
     pub(crate) body: Body,
+    pub(crate) is_mob: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -761,12 +763,12 @@ impl Flying {
             let mut remaining = step;
             let flight = loop {
                 let hit = self.advance(remaining, terrain, targets, is_seen);
-                if let Flight::Struck(Struck::Player(id)) = hit
+                if let Flight::Struck(struck @ (Struck::Player(id) | Struck::Mob(id))) = hit
                     && !self.projectile.parks
                     && self.pierced.len() < usize::from(self.projectile.piercing)
                 {
                     self.pierced.push(id);
-                    on_pierce(self, Struck::Player(id));
+                    on_pierce(self, struck);
                     remaining = std::array::from_fn(|axis| end[axis] - self.position[axis]);
                 } else {
                     break hit;
@@ -832,11 +834,23 @@ impl Flying {
             .iter()
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
             .filter(|target| {
+                !target.is_mob
+                    || matches!(
+                        self.projectile.kind.as_str(),
+                        "minecraft:arrow" | "minecraft:thrown_trident"
+                    )
+            })
+            .filter(|target| {
                 Some(target.id) != thrower && !self.pierced.contains(&target.id) && is_seen(target)
             })
             .filter_map(|target| {
                 let (part, _) = entry(target.body.grown(PLAYER_MARGIN), start, step)?;
-                Some((part, Struck::Player(target.id)))
+                let struck = if target.is_mob {
+                    Struck::Mob(target.id)
+                } else {
+                    Struck::Player(target.id)
+                };
+                Some((part, struck))
             });
         let first = players
             .chain(first_solid(terrain, start, step))

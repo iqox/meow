@@ -2947,7 +2947,8 @@ impl PlaySession {
                     || self.use_sign(world, around, use_item, out)
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
-                    || self.use_block(world, around, use_item, out);
+                    || self.use_block(world, around, use_item, out)
+                    || self.use_spawn_egg(world, around, use_item);
                 if let Some(Fact::Clicked(click)) = click.and_then(|at| self.facts.get_mut(at)) {
                     click.is_answered = is_answered;
                 }
@@ -2965,6 +2966,44 @@ impl PlaySession {
             }
             _ => {}
         }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn use_spawn_egg(
+        &mut self,
+        world: &World,
+        around: &mut dyn Surroundings,
+        click: &UseItem,
+    ) -> bool {
+        let Some(held) = self.inventory.held() else {
+            return false;
+        };
+        let Some(name) = self.held_name().filter(|name| name.ends_with("_spawn_egg")) else {
+            return false;
+        };
+        if !matches!(self.game_mode(), GameMode::Creative | GameMode::Survival)
+            || !self.is_alive()
+            || !self.within_reach(click.position)
+            || click.trigger == TRIGGER_SIMULATION_TICK
+            || world
+                .block(click.position)
+                .is_none_or(|block| block == world.air())
+        {
+            return true;
+        }
+        let Some([x, y, z]) = neighbour(click.position, click.face) else {
+            return true;
+        };
+        if around.spawn_egg(world, name, [x as f32 + 0.5, y as f32, z as f32 + 0.5]) == Some(true)
+            && self.game_mode() == GameMode::Survival
+        {
+            let mut left = held.clone();
+            left.count -= 1;
+            self.inventory
+                .replace_held((left.count != 0).then_some(left));
+            self.inventory_outdated = true;
+        }
+        true
     }
 
     fn refuses_click(

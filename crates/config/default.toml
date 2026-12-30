@@ -92,6 +92,8 @@ frames = true
 paintings = true
 # Flint and steel and fire charges light fire, campfires, candles, and TNT, which explodes.
 fire = true
+# Eggs, summon commands, and plugins can create creatures. They never appear on their own.
+mobs = true
 
 [view]
 # Greatest distance, in chunks, that a player can see, from 4 to 12.

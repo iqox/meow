@@ -1289,3 +1289,21 @@ fn floating_maze(player: Player) {
     player.add_effect(Effect::Darkness, 1, 120, false);
 }
 ```
+
+## Add a creature to a game
+
+A farm tour can give each group a cow to find. Put the creature at a marked spot in a loaded chunk. `spawn_mob` returns `false` if the owner disabled creature creation, the name is unknown, the chunk is unavailable, or the world reached its limit. Creatures stand, move when pushed, and can take damage. They never appear on their own.
+
+```rust
+use xo::*;
+
+#[command("Add a cow to the farm tour")]
+fn farm_cow(player: Player) {
+    if let Some(place) = player.position() {
+        let spot = Position { x: place.x + 2.0, ..place };
+        if !spawn_mob("cow", spot) {
+            player.message("A cow could not be placed here.");
+        }
+    }
+}
+```

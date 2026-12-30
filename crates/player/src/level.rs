@@ -37,6 +37,7 @@ use crate::interaction::{pressed_ticks, released_button};
 use crate::inventory::ARMOUR_SLOTS;
 use crate::map_picture::{MapPictures, SeenMaps};
 use crate::mining::without_damage;
+use crate::mob::Mobs;
 use crate::module::{Author, Decision, InstalledModules, Module};
 use crate::options::ModuleOptions;
 use crate::orb::Orbs;
@@ -75,6 +76,7 @@ mod gate;
 mod hang;
 mod harm;
 mod maps;
+mod mobs;
 mod operator;
 mod orders;
 mod paste;
@@ -286,6 +288,7 @@ struct Member {
     visible: BTreeSet<PlayerId>,
     hidden: BTreeSet<PlayerId>,
     visible_things: BTreeSet<u64>,
+    visible_mobs: BTreeSet<u64>,
     shown: Option<Appearance>,
     touched: bool,
     reappears: bool,
@@ -372,6 +375,7 @@ pub struct Level {
     projectiles: Projectiles,
     falling: FallingBlocks,
     orbs: Orbs,
+    mobs: Mobs,
     displays: Displays,
     paintings: Paintings,
     upgrades: Arc<BlockUpgrades>,
@@ -461,6 +465,7 @@ struct Scene<'a> {
     modules: &'a mut InstalledModules,
     recipes: &'a RecipeBook,
     stations: &'a OpenStations,
+    mobs: &'a mut Mobs,
     has_frames: bool,
     refusal: Option<String>,
 }
@@ -482,6 +487,10 @@ impl<'a> Scene<'a> {
 }
 
 impl Surroundings for Scene<'_> {
+    fn spawn_egg(&mut self, world: &World, name: &str, position: [f32; 3]) -> Option<bool> {
+        self.mobs.egg(world, name, position)
+    }
+
     fn is_occupied(&self, block: [i32; 3], boxes: &[CollisionBox]) -> bool {
         let mut others = self.others.values().filter_map(Member::session);
         others.any(|other| other.occupies(block, boxes))
@@ -530,9 +539,12 @@ impl Level {
         let mut projectiles = Projectiles::new();
         let mut paintings = Paintings::default();
         let mut orbs = Orbs::default();
+        let mut mobs = Mobs::default();
         for chunk in world.positions() {
             dropped.load(&world, chunk, |tag| {
-                projectiles.restore_tnt(tag, chunk) || orbs.restore(tag, chunk, false)
+                projectiles.restore_tnt(tag, chunk)
+                    || orbs.restore(tag, chunk, false)
+                    || mobs.restore(tag, chunk)
             });
             paintings.load(&world, chunk);
         }
@@ -543,6 +555,7 @@ impl Level {
             projectiles,
             falling: FallingBlocks::default(),
             orbs,
+            mobs,
             displays: Displays::new(),
             paintings,
             upgrades: Arc::default(),
@@ -896,6 +909,7 @@ impl Level {
         let mut moving = self.projectiles.saved_tnt();
         self.orbs.saved(&mut moving);
         self.dropped.save_moving(moving);
+        self.dropped.save_mobs(self.mobs.saved());
     }
 
     pub fn finish_save(&mut self, columns: &[SavedColumn], players: &[SavedPlayer]) {
@@ -972,7 +986,9 @@ impl Level {
         self.world.load(position, column);
         let kept = self.orbs.has_orbs(position);
         self.dropped.load(&self.world, position, |tag| {
-            self.projectiles.restore_tnt(tag, position) || self.orbs.restore(tag, position, kept)
+            self.projectiles.restore_tnt(tag, position)
+                || self.orbs.restore(tag, position, kept)
+                || self.mobs.restore(tag, position)
         });
         self.paintings.load(&self.world, position);
         self.schedule.wake(position, self.ticks);
@@ -1056,6 +1072,7 @@ impl Level {
             visible: BTreeSet::new(),
             hidden: BTreeSet::new(),
             visible_things: BTreeSet::new(),
+            visible_mobs: BTreeSet::new(),
             shown: None,
             touched: false,
             reappears: false,
@@ -1484,6 +1501,7 @@ impl Level {
                     modules: &mut self.modules,
                     recipes: &self.recipes,
                     stations: &self.stations,
+                    mobs: &mut self.mobs,
                     has_frames: self.has_frames,
                     refusal: None,
                 };
@@ -1679,6 +1697,7 @@ impl Level {
         self.show_heat(&mut views);
         self.tick_cameras(&mut views, out);
         self.show_players(&mut relocated, &mut views);
+        self.tick_mobs(&relocated, &mut views);
         let refused = self.tick_items(&relocated, &mut views);
         let bursts = self.tick_projectiles(&mut views);
         if !self.orbs.active.is_empty() || !gone_orbs.is_empty() {
@@ -1906,7 +1925,11 @@ impl Level {
         let members = self.members.iter();
         let targets = members.filter_map(|(id, member)| {
             let body = member.session()?.target()?;
-            Some(Target { id: *id, body })
+            Some(Target {
+                id: *id,
+                body,
+                is_mob: false,
+            })
         });
         targets.collect()
     }
@@ -1923,7 +1946,8 @@ impl Level {
             let session = members.get(&player)?.session()?;
             (session.is_alive() && session.pose().gliding).then(|| session.position())
         });
-        let targets = self.bodies();
+        let mut targets = self.bodies();
+        targets.extend(self.mobs.targets());
         let terrain = SolidTerrain {
             world: &self.world,
             blocks: &self.catalog.blocks,
@@ -1982,6 +2006,7 @@ impl Level {
                 Some(Target {
                     id,
                     body: session.target()?,
+                    is_mob: false,
                 })
             })
             .collect();
@@ -2059,6 +2084,7 @@ impl Level {
 
     fn record_change(&mut self, position: [i32; 3], author: Option<PlayerId>) {
         self.dropped.wake(position);
+        self.mobs.wake(position);
         self.paintings.stir(position);
         self.settling.add(position);
         self.replays.note_block(position);
@@ -2163,6 +2189,7 @@ impl Level {
             .store_chunks(&mut self.world, |chunk| !used.contains(&chunk));
         self.world.unload_unused(&used);
         self.dropped.forget_unloaded(&self.world);
+        self.mobs.forget_unloaded(&self.world);
         self.paintings.forget_unloaded(&self.world);
         self.failed_columns
             .retain(|position| used.contains(position));

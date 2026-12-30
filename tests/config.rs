@@ -36,6 +36,7 @@ fn the_default_file_holds_the_default_values() {
     assert_eq!(config.max_copies, 128);
     assert_eq!(config.world_folder, Path::new("worlds/main"));
     assert_eq!(config.game_mode, GameMode::Creative);
+    assert!(config.gameplay.mobs);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));
     assert_eq!(config.logs_kept, 14);
@@ -50,7 +51,7 @@ fn the_default_file_names_every_option() {
     let options = DEFAULT_FILE
         .lines()
         .filter(|line| !line.starts_with('#') && line.contains(" = "));
-    assert_eq!(options.count(), 38);
+    assert_eq!(options.count(), 39);
 }
 
 #[test]
@@ -78,6 +79,7 @@ fn every_option_can_be_changed() {
         combat = false
         difficulty = "hard"
         plants = false
+        mobs = false
         [view]
         max_chunk_radius = 12
         [backups]
@@ -116,6 +118,7 @@ fn every_option_can_be_changed() {
             combat: false,
             difficulty: Difficulty::Hard,
             plants: false,
+            mobs: false,
             ..GameplayConfig::default()
         },
         max_chunk_radius: 12,

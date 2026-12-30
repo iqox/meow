@@ -276,7 +276,8 @@ fn only_operators_may_use_and_see_their_commands() {
     server.spawn(LUIS, "Luis Dos", LoadedPlayer::New);
     let (ana, luis) = (server.take(ANA), server.take(LUIS));
     assert_eq!(listed(&luis), ["list", "ping", "tell"]);
-    assert_eq!(listed(&ana).len(), 30);
+    assert_eq!(listed(&ana).len(), 31);
+    assert!(listed(&ana).contains(&"summon"));
     let operator = |packets| {
         abilities(packets).map(|(values, level)| (values & ABILITY_OPERATOR_COMMANDS != 0, level))
     };
@@ -287,6 +288,7 @@ fn only_operators_may_use_and_see_their_commands() {
         "/stop",
         "/op @s",
         "/give @s stone",
+        "/summon cow",
         "/nope",
     ] {
         let name = line[1..].split(' ').next().unwrap_or_default();
@@ -592,7 +594,7 @@ fn operators_are_named_by_their_account() {
     assert_eq!(changed_operators(&mut server), Some(both));
     assert_eq!(changed_operators(&mut server), None);
     let packets = server.take(LUIS);
-    assert_eq!(listed(&packets).len(), 30);
+    assert_eq!(listed(&packets).len(), 31);
     assert_eq!(abilities(&packets).map(|(_, level)| level), Some(2));
     assert_eq!(
         server.console("op \"Luis Dos\""),
@@ -674,7 +676,7 @@ fn help_shows_only_what_the_caller_may_use() {
     let mut server = Server::playing(GameMode::Survival);
     let lines = server.run(LUIS, "/help");
     assert_eq!(lines.len(), 4);
-    assert_eq!(server.run(ANA, "/?").len(), 31);
+    assert_eq!(server.run(ANA, "/?").len(), 32);
     let lines = server.run(LUIS, "/help tell");
     assert_eq!(lines[1].1, "/tell <player: target> <message: text>");
     assert_eq!(

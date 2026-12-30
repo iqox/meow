@@ -88,19 +88,30 @@ pub(crate) fn write_world_sound(
     writer: &mut Writer<'_>,
     sound: &WorldSound,
 ) -> Result<(), ProtocolError> {
+    let kind = if sound.is_from_player {
+        PLAYER_TYPE
+    } else {
+        NO_ACTOR_TYPE
+    };
+    write_actor_sound(writer, sound, kind, false, NO_ACTOR_ID)
+}
+
+pub(crate) fn write_actor_sound(
+    writer: &mut Writer<'_>,
+    sound: &WorldSound,
+    kind: &str,
+    baby: bool,
+    id: i64,
+) -> Result<(), ProtocolError> {
     writer.write_str(sound.sound)?;
     for axis in sound.position {
         writer.write_f32_le(axis);
     }
     writer.write_var_i32(sound.data);
-    writer.write_str(if sound.is_from_player {
-        PLAYER_TYPE
-    } else {
-        NO_ACTOR_TYPE
-    })?;
+    writer.write_str(kind)?;
+    writer.write_bool(baby);
     writer.write_bool(false);
-    writer.write_bool(false);
-    writer.write_i64_le(NO_ACTOR_ID);
+    writer.write_i64_le(id);
     writer.write_bool(false);
     Ok(())
 }
