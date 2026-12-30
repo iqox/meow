@@ -30,6 +30,7 @@ const MAX_BLASTS_PER_TICK: usize = 8;
 const BURNING_STEP: f64 = 30.0;
 const BURNING_VARIATION: f64 = 10.0;
 const FADING_CHANCE: f64 = 1.0 / 12.0;
+const PLANK_BURN_CHANCE: f64 = 1.0 / 8.0;
 const AROUND: [[i32; 3]; 6] = [
     [0, -1, 0],
     [0, 1, 0],
@@ -153,8 +154,11 @@ impl Module for Fire {
             }
         }
         let is_rained_on = level.weather() != Weather::Clear && sees_sky(level, position);
+        let wood_feeds_fire = !is_rained_on
+            && level.terrain().name_at(position) == Some(FIRE)
+            && burn_planks(level, position);
         let goes_out = !burns_forever(level, position)
-            && (is_rained_on || level.roll() < FADING_CHANCE)
+            && (is_rained_on || (!wood_feeds_fire && level.roll() < FADING_CHANCE))
             && level.may_edit(Zone::between(position, position));
         if goes_out {
             let air = level.world().air();
@@ -192,6 +196,23 @@ fn prime(
     }
     level.play_sound(&Sound::new(FUSE_SOUND), start);
     true
+}
+
+fn burn_planks(level: &mut Control<'_, Fire>, flame: [i32; 3]) -> bool {
+    let mut fed = false;
+    let air = level.world().air();
+    for place in AROUND.map(|side| beside(flame, side)) {
+        let burns = level.terrain().name_at(place).is_some_and(|name| {
+            name.starts_with("minecraft:") && name.ends_with("_planks") && feeds_fire(name)
+        });
+        if burns && level.may_edit(Zone::between(place, place)) {
+            fed = true;
+            if level.roll() < PLANK_BURN_CHANCE {
+                let _ = level.set_block(place, air);
+            }
+        }
+    }
+    fed
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

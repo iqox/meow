@@ -69,8 +69,8 @@ fn primed(packets: Vec<GamePacket>) -> Vec<AddActor> {
 fn flint_and_steel_lights_fire_that_goes_out_without_spreading() {
     let (mut server, ana) = yard(GameMode::Survival, None);
     let [x, y, z] = NEAR;
-    let planks = [x + 1, y + 1, z];
-    fill(&mut server, planks, planks, "oak_planks");
+    let stone = [x + 1, y + 1, z];
+    fill(&mut server, stone, stone, "stone");
     assert!(server.hold(ana, "flint_and_steel", 1));
     click(&mut server, ana, NEAR);
     assert_eq!(server.block_at(above(NEAR)), Some("minecraft:fire"));
@@ -79,8 +79,38 @@ fn flint_and_steel_lights_fire_that_goes_out_without_spreading() {
     assert_eq!(held_damage(&server, ana), Some(1));
     server.ticks(6_000);
     assert_eq!(server.block_at(above(NEAR)), Some("minecraft:air"));
-    assert_eq!(server.block_at(planks), Some("minecraft:oak_planks"));
-    assert_eq!(server.block_at(above(planks)), Some("minecraft:air"));
+    assert_eq!(server.block_at(stone), Some("minecraft:stone"));
+    assert_eq!(server.block_at(above(stone)), Some("minecraft:air"));
+}
+
+#[test]
+fn ordinary_fire_consumes_planks_underneath_and_beside_it() {
+    let protected = [9, GROUND + 1, 2];
+    let zones = Zones::default().with(Zone::between(protected, protected), ZoneRules::protected());
+    let (mut server, _) = yard(GameMode::Creative, Some(zones));
+    let beneath = [2, GROUND + 1, 2];
+    let stone = [5, GROUND + 1, 2];
+    let beside = [6, GROUND + 2, 2];
+    let warped = [8, GROUND + 1, 2];
+    fill(&mut server, beneath, beneath, "oak_planks");
+    fill(&mut server, stone, stone, "stone");
+    fill(&mut server, beside, beside, "oak_planks");
+    fill(&mut server, warped, warped, "warped_planks");
+    fill(&mut server, protected, protected, "oak_planks");
+    for flame in [
+        above(beneath),
+        above(stone),
+        above(warped),
+        above(protected),
+    ] {
+        fill(&mut server, flame, flame, "fire");
+    }
+    server.ticks(3_000);
+
+    assert_eq!(server.block_at(beneath), Some("minecraft:air"));
+    assert_eq!(server.block_at(beside), Some("minecraft:air"));
+    assert_eq!(server.block_at(warped), Some("minecraft:warped_planks"));
+    assert_eq!(server.block_at(protected), Some("minecraft:oak_planks"));
 }
 
 #[test]
