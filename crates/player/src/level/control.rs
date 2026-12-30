@@ -466,7 +466,18 @@ impl<M: Module> Control<'_, M> {
         power: f32,
         breaks: impl FnMut([i32; 3], &str) -> bool,
     ) -> Option<Blast> {
-        let blast = self.level.explode(position, power, breaks)?;
+        self.explode_with_block_origin(position, position, power, breaks)
+    }
+
+    #[doc(hidden)]
+    pub fn explode_with_block_origin(
+        &mut self,
+        position: [f32; 3],
+        block_origin: [f32; 3],
+        power: f32,
+        breaks: impl FnMut([i32; 3], &str) -> bool,
+    ) -> Option<Blast> {
+        let blast = self.level.explode(position, block_origin, power, breaks)?;
         self.play_sound(&Sound::new(EXPLOSION_SOUND), position);
         self.show_particle(EXPLOSION_PARTICLE, position);
         Some(blast)
@@ -1685,11 +1696,13 @@ impl Level {
     fn explode(
         &mut self,
         position: [f32; 3],
+        block_origin: [f32; 3],
         power: f32,
         mut breaks: impl FnMut([i32; 3], &str) -> bool,
     ) -> Option<Blast> {
         if !position
             .iter()
+            .chain(&block_origin)
             .chain([&power])
             .all(|number| number.is_finite())
             || power <= 0.0
@@ -1706,7 +1719,13 @@ impl Level {
         let reached = players_reached(terrain, &self.bodies(), center, power);
         self.projectiles.push_tnt(terrain, center, power);
         let seed = self.ticks ^ FIRST_SEED;
-        let blocks = blocks_reached(terrain, &self.catalog.mining, center, power, seed);
+        let blocks = blocks_reached(
+            terrain,
+            &self.catalog.mining,
+            block_origin.map(f64::from),
+            power,
+            seed,
+        );
         let mut blast = Blast {
             reached,
             ..Blast::default()

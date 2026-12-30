@@ -23,6 +23,7 @@ const SHORTEST_CHAINED_FUSE: u32 = 10;
 const CHAINED_FUSES: f64 = 20.0;
 const HOP: [f32; 3] = [0.0, 0.2, 0.0];
 const HALF_HEIGHT: f32 = 0.49;
+const BLOCK_BLAST_HEIGHT: f32 = 0.0625;
 const POWER: f32 = 4.0;
 const BLAST_REACH: i32 = 8;
 const MAX_BLASTS_PER_TICK: usize = 8;
@@ -165,7 +166,7 @@ impl Module for Fire {
 
     fn ticked(&mut self, level: &mut Control<'_, Self>) {
         for ([x, y, z], lit_by) in level.ready_tnt(MAX_BLASTS_PER_TICK) {
-            blow_up(level, [x, y + HALF_HEIGHT, z], lit_by);
+            blow_up(level, [x, y, z], lit_by);
         }
     }
 }
@@ -194,16 +195,22 @@ fn prime(
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn blow_up(level: &mut Control<'_, Fire>, position: [f32; 3], lit_by: Option<PlayerId>) {
-    let breakable = breakable_around(level, position.map(|axis| axis.floor() as i32));
+fn blow_up(level: &mut Control<'_, Fire>, [x, y, z]: [f32; 3], lit_by: Option<PlayerId>) {
+    let block_origin = [x, y + BLOCK_BLAST_HEIGHT, z];
+    let breakable = breakable_around(level, block_origin.map(|axis| axis.floor() as i32));
     let mut chained = Vec::new();
-    let blast = level.explode(position, POWER, |place, name| {
-        let breaks = breakable.contains(&place);
-        if breaks && name == TNT {
-            chained.push(place);
-        }
-        breaks
-    });
+    let blast = level.explode_with_block_origin(
+        [x, y + HALF_HEIGHT, z],
+        block_origin,
+        POWER,
+        |place, name| {
+            let breaks = breakable.contains(&place);
+            if breaks && name == TNT {
+                chained.push(place);
+            }
+            breaks
+        },
+    );
     let Some(blast) = blast else {
         return;
     };
