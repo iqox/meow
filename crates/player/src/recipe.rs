@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use thiserror::Error;
-use xo_nbt::NbtTag;
+use xo_binary::Reader;
+use xo_nbt::{NbtEncoding, NbtTag};
 use xo_protocol::{
     CraftingData, CraftingRecipe, ItemStack, RecipeIngredient, RecipeShape, SpawnCatalog,
 };
@@ -37,6 +38,18 @@ impl Product {
             data: 0,
             nbt: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_network_nbt(mut self, bytes: &[u8]) -> Option<Self> {
+        let mut reader = Reader::new(bytes);
+        let (_, tag) = xo_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian).ok()?;
+        tag.as_compound()?;
+        if reader.remaining() != 0 {
+            return None;
+        }
+        self.nbt = Some(tag);
+        Some(self)
     }
 }
 

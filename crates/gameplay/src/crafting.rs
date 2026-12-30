@@ -297,12 +297,31 @@ fn read_ingredient(word: &str) -> Option<Option<Ingredient>> {
 }
 
 fn read_product(word: &str) -> Option<Product> {
+    let (word, nbt) = word
+        .split_once('@')
+        .map_or((word, None), |(word, nbt)| (word, Some(nbt)));
     let (item, count) = word.split_once('*')?;
     let (name, data) = item.split_once('=').unwrap_or((item, "0"));
-    Some(Product {
+    let product = Product {
         data: data.parse().ok()?,
         ..Product::new(full_name(name), count.parse().ok()?)
-    })
+    };
+    let Some(nbt) = nbt else {
+        return Some(product);
+    };
+    let (pairs, rest) = nbt.as_bytes().as_chunks::<2>();
+    if !rest.is_empty() {
+        return None;
+    }
+    let bytes = pairs
+        .iter()
+        .map(|[high, low]| {
+            let high = char::from(*high).to_digit(16)?;
+            let low = char::from(*low).to_digit(16)?;
+            u8::try_from(high * 16 + low).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    product.with_network_nbt(&bytes)
 }
 
 fn full_name(name: &str) -> String {

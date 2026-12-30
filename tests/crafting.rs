@@ -121,6 +121,72 @@ fn craft(server: &mut TestServer, id: PlayerId, recipe_id: u32, times: u8) -> bo
 }
 
 #[test]
+fn official_firework_recipes_keep_the_rocket_charge() -> TestResult {
+    let (mut server, id) = at_the_table()?;
+    assert!(server.lay(id, 0, "paper", 1));
+    assert!(server.lay(id, 1, "gunpowder", 1));
+    let recipe = recipe_named(&server, "paper_sulphur_recipeId")?;
+    assert!(craft(&mut server, id, recipe, 1));
+    assert_eq!(total(&server, id, "minecraft:firework_rocket"), 3);
+    let stack = server
+        .player(id)
+        .and_then(|player| player.inventory().slot(20))
+        .ok_or("missing rocket")?;
+    let fireworks = stack.nbt.as_deref().and_then(|tag| tag.get("Fireworks"));
+    assert_eq!(
+        fireworks.and_then(|tag| tag.get("Flight")),
+        Some(&xo_nbt::NbtTag::Byte(1))
+    );
+    assert_eq!(
+        fireworks
+            .and_then(|tag| tag.get("Explosions"))
+            .and_then(xo_nbt::NbtTag::as_list),
+        Some([].as_slice())
+    );
+    let source = server.inventory_slot(id, 20);
+    let destination = server.inventory_slot(id, 21);
+    assert!(server.move_items(
+        id,
+        vec![StackAction::Place {
+            count: 3,
+            source,
+            destination,
+        }],
+    ));
+    assert!(server.lay(id, 0, "gunpowder", 1));
+    assert!(server.lay(id, 1, "red_dye", 1));
+    let recipe = recipe_named(&server, "paper_sulphur_dye_1_recipeId")?;
+    assert!(craft(&mut server, id, recipe, 1));
+    let source = server.inventory_slot(id, 20);
+    let destination = server.grid_slot(id, 2);
+    assert!(server.move_items(
+        id,
+        vec![StackAction::Place {
+            count: 1,
+            source,
+            destination,
+        }],
+    ));
+    assert!(server.lay(id, 0, "paper", 1));
+    assert!(server.lay(id, 1, "gunpowder", 1));
+    let black = recipe_named(&server, "paper_sulphur_charge_0_recipeId")?;
+    assert!(!craft(&mut server, id, black, 1));
+    let red = recipe_named(&server, "paper_sulphur_charge_1_recipeId")?;
+    assert!(craft(&mut server, id, red, 1));
+    let color = server
+        .player(id)
+        .and_then(|player| player.inventory().slot(20))
+        .and_then(|stack| stack.nbt.as_deref())
+        .and_then(|tag| tag.get("Fireworks"))
+        .and_then(|tag| tag.get("Explosions"))
+        .and_then(xo_nbt::NbtTag::as_list)
+        .and_then(|tags| tags.first())
+        .and_then(|tag| tag.get("FireworkColor"));
+    assert_eq!(color, Some(&xo_nbt::NbtTag::ByteArray(vec![1])));
+    Ok(())
+}
+
+#[test]
 fn makes_planks_in_the_inventory_and_a_table_with_them() -> TestResult {
     let mut server = server()?;
     let id = server.join("Ana");
