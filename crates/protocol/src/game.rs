@@ -67,9 +67,10 @@ use crate::pack::{
     write_resource_packs_info, write_stacked_packs,
 };
 use crate::player::{
-    AddPlayer, Animate, HeldItemUpdate, MobArmourEquipment, MoveActorAbsolute, PlayerList,
-    RemoveActor, write_add_player, write_animate, write_held_item_update,
-    write_mob_armour_equipment, write_move_actor_absolute, write_player_list,
+    AddPlayer, Animate, HeldItemUpdate, MobArmourEquipment, MoveActorAbsolute, MoveActorDelta,
+    PlayerList, RemoveActor, write_add_player, write_animate, write_held_item_update,
+    write_mob_armour_equipment, write_move_actor_absolute, write_move_actor_delta,
+    write_player_list,
 };
 use crate::recipe::{CraftingData, write_crafting_data};
 use crate::skin::{Skin, write_skin};
@@ -92,6 +93,7 @@ pub const ID_TAKE_ITEM_ACTOR: u16 = 17;
 pub const ID_ACTOR_EVENT: u16 = 27;
 pub const ID_SET_ACTOR_MOTION: u16 = 40;
 pub const ID_MOVE_ACTOR_ABSOLUTE: u16 = 18;
+pub const ID_MOVE_ACTOR_DELTA: u16 = 111;
 pub const ID_MOVE_PLAYER: u16 = 19;
 pub const ID_MOB_ARMOUR_EQUIPMENT: u16 = 32;
 pub const ID_ANIMATE: u16 = 44;
@@ -364,6 +366,7 @@ pub enum GamePacket {
     PlayerSkin([u8; 16], Arc<Skin>),
     AddPlayer(Box<AddPlayer>),
     MoveActorAbsolute(MoveActorAbsolute),
+    MoveActorDelta(MoveActorDelta),
     RemoveActor(RemoveActor),
     AddActor(Box<AddActor>),
     AddPainting(AddPainting),
@@ -471,6 +474,7 @@ impl GamePacket {
             Self::PlayerSkin(..) => ID_PLAYER_SKIN,
             Self::AddPlayer(_) => ID_ADD_PLAYER,
             Self::MoveActorAbsolute(_) => ID_MOVE_ACTOR_ABSOLUTE,
+            Self::MoveActorDelta(_) => ID_MOVE_ACTOR_DELTA,
             Self::RemoveActor(_) => ID_REMOVE_ACTOR,
             Self::AddActor(_) => ID_ADD_ACTOR,
             Self::AddPainting(_) => ID_ADD_PAINTING,
@@ -573,6 +577,7 @@ impl GamePacket {
             }
             Self::AddPlayer(player) => write_add_player(&mut writer, player)?,
             Self::MoveActorAbsolute(movement) => write_move_actor_absolute(&mut writer, movement),
+            Self::MoveActorDelta(movement) => write_move_actor_delta(&mut writer, movement),
             Self::RemoveActor(remove) => writer.write_var_i64(remove.unique_id),
             Self::AddPainting(painting) => write_add_painting(&mut writer, painting)?,
             Self::AddActor(actor) => write_add_actor(&mut writer, actor)?,

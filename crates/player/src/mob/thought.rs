@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Unbounded};
 
 use super::navigation::{WORLD_SEARCH_BUDGET, route};
-use super::{Mob, Mobs};
+use super::{Mob, MobPose, Mobs};
 use crate::dropped_item::Terrain;
 use crate::level::PlayerId;
 use crate::projectile::first_solid;
@@ -43,7 +43,7 @@ pub(crate) struct NearbyPlayer<'a> {
     pub(crate) feet: [f64; 3],
     pub(crate) wheat: bool,
     pub(crate) target: bool,
-    pub(crate) visible: &'a BTreeSet<u64>,
+    pub(crate) visible: &'a BTreeMap<u64, MobPose>,
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +80,9 @@ impl Behavior {
 
 #[derive(Debug, Default)]
 pub(super) struct Brain {
+    pitch: f32,
+    pitch_goal: f32,
+    gait: [f64; 3],
     body_yaw: f32,
     head_yaw: f32,
     body_goal: f32,
@@ -96,6 +99,7 @@ pub(super) struct Brain {
 
 impl Brain {
     pub(super) fn pushed(&mut self, push: [f64; 3], tick: u64) {
+        self.gait = [0.0; 3];
         self.hit_until = tick + 5;
         self.flee = push;
         self.route.clear();
@@ -114,24 +118,51 @@ impl Brain {
     }
 
     pub(super) fn rotation(&self) -> [f32; 3] {
-        [0.0, self.body_yaw, self.head_yaw]
+        [self.pitch, self.body_yaw, self.head_yaw]
     }
 
     pub(super) fn turning(&self) -> bool {
-        self.body_yaw != self.body_goal || self.head_yaw != self.head_goal
+        self.body_yaw != self.body_goal
+            || self.head_yaw != self.head_goal
+            || self.pitch != self.pitch_goal
+    }
+
+    pub(super) fn pace(&mut self, tick: u64, target: [f64; 3]) -> [f64; 3] {
+        if tick < self.hit_until {
+            return [0.0; 3];
+        }
+        for (pace, goal) in self.gait.iter_mut().zip(target) {
+            let error = goal - *pace;
+            *pace = if error.abs() < 0.005 {
+                goal
+            } else {
+                *pace + error * 0.6
+            };
+        }
+        self.gait
     }
 
     pub(super) fn observe(&mut self, drive: [f64; 3], step: [f64; 3]) {
         if drive != [0.0; 3] && (0..3).map(|axis| drive[axis] * step[axis]).sum::<f64>() < 0.0001 {
+            self.gait = [0.0; 3];
             self.until = 0;
             self.blocked = true;
             self.route.clear();
         }
+        if drive != [0.0; 3]
+            && step[0].hypot(step[2]) > 0.008
+            && let Some(yaw) = yaw(step)
+        {
+            self.body_goal = yaw;
+        }
+        self.pitch += (self.pitch_goal - self.pitch).clamp(-12.0, 12.0);
         self.body_yaw = turn(self.body_yaw, self.body_goal, 10.0);
         self.head_yaw = turn(self.head_yaw, self.head_goal, 18.0);
     }
 
     fn stop(&mut self) {
+        self.gait = [0.0; 3];
+        self.pitch_goal = self.pitch;
         self.step = [0.0; 3];
         self.route.clear();
         self.blocked = false;
@@ -140,12 +171,11 @@ impl Brain {
     }
 
     fn steer(&mut self, step: [f64; 3], look: [f64; 3], tick: u64) {
-        if let Some(yaw) = yaw(step) {
-            self.body_goal = yaw;
-        }
-        if let Some(yaw) = yaw(look).or_else(|| yaw(step)) {
+        let facing = if look == [0.0; 3] { step } else { look };
+        if let Some(yaw) = yaw(facing) {
             self.head_goal = yaw;
         }
+        self.pitch_goal = pitch(facing);
         self.step = step;
         self.until = tick + PERIOD;
     }
@@ -163,6 +193,11 @@ fn turn(old: f32, goal: f32, max: f32) -> f32 {
 #[allow(clippy::cast_possible_truncation)]
 fn yaw([x, _, z]: [f64; 3]) -> Option<f32> {
     (x != 0.0 || z != 0.0).then(|| ((-x).atan2(z).to_degrees() as f32).rem_euclid(360.0))
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn pitch([x, y, z]: [f64; 3]) -> f32 {
+    (-y).atan2(x.hypot(z)).to_degrees() as f32
 }
 
 impl Mobs {
@@ -196,6 +231,10 @@ impl Mobs {
                 &mut search_budget,
             ) {
                 actions.push(act);
+                if matches!(act, Act::Hit(..)) {
+                    mob.swing = true;
+                    self.changed.insert(id);
+                }
             }
             if mob.brain.drive(ticks, mob.position) != [0.0; 3] || mob.brain.turning() {
                 self.awake.insert(id);
@@ -253,11 +292,11 @@ impl Mob {
                     && length_squared(self.brain.flee) > 0.0
                 {
                     horizontal(self.brain.flee, self.species.pace * 1.75)
-                } else if let Some((distance, delta, _)) = (behavior == Behavior::Grazer)
+                } else if let Some((distance, delta, player)) = (behavior == Behavior::Grazer)
                     .then(|| nearest(|player| player.wheat))
                     .flatten()
                 {
-                    look = delta;
+                    look = difference(player.eye, origin);
                     horizontal(
                         delta,
                         if distance > 2.25 {
@@ -283,12 +322,12 @@ impl Mob {
             Behavior::Hunter | Behavior::Archer => {
                 if let Some((distance, delta, target)) = nearest(|player| player.target) {
                     let melee = behavior == Behavior::Hunter;
-                    look = delta;
+                    look = difference(target.eye, origin);
                     let ready =
                         can_attack && tick >= self.brain.attack_at && tick >= self.brain.hit_until;
                     let aim = difference(target.eye, origin);
                     if ready
-                        && target.visible.contains(&id)
+                        && target.visible.contains_key(&id)
                         && distance < if melee { 2.0 } else { 144.0 }
                         && first_solid(terrain, origin, aim).is_none()
                     {
@@ -336,6 +375,23 @@ impl Mob {
             }
             if let Some(point) = self.brain.route.last() {
                 step = horizontal(difference(*point, self.position), step[0].hypot(step[2]));
+            }
+        }
+        if step == [0.0; 3]
+            && look == [0.0; 3]
+            && let Some((_, _, player)) = nearest(|_| true)
+        {
+            let glance = tick.wrapping_add(id.wrapping_mul(73)) % 120;
+            if glance < 30 && length_squared(difference(player.eye, origin)) < 36.0 {
+                look = difference(player.eye, origin);
+            } else if (60..80).contains(&glance) {
+                look = [0.6, 0.05, 1.0];
+                let facing = f64::from(self.brain.body_yaw).to_radians();
+                look = [
+                    look[0] * facing.cos() - look[2] * facing.sin(),
+                    look[1],
+                    look[0] * facing.sin() + look[2] * facing.cos(),
+                ];
             }
         }
         self.brain.steer(step, look, tick);

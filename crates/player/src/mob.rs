@@ -4,9 +4,11 @@ use std::sync::{Arc, OnceLock};
 use xo_nbt::NbtTag;
 use xo_protocol::{
     ACTOR_EVENT_DEATH, ACTOR_EVENT_HURT, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY,
-    ACTOR_FLAG_ON_FIRE, ActorEvent, ActorMetadata, AddActor, GamePacket, METADATA_HEIGHT,
+    ACTOR_FLAG_MOVING, ACTOR_FLAG_ON_FIRE, ACTOR_FLAG_SWIMMING, ANIMATE_SWING_ARM, ActorEvent,
+    ActorMetadata, AddActor, Animate, GamePacket, METADATA_AMBIENT_SOUND_EVENT,
+    METADATA_AMBIENT_SOUND_INTERVAL, METADATA_AMBIENT_SOUND_INTERVAL_RANGE, METADATA_HEIGHT,
     METADATA_VARIANT, METADATA_WIDTH, MOVE_FLAG_ON_GROUND, MetadataValue, MoveActorAbsolute,
-    SetActorData, WorldSound,
+    MoveActorDelta, SetActorData, WorldSound, rotation_byte,
 };
 use xo_world::{MIN_Y, World};
 
@@ -48,6 +50,8 @@ struct Species {
     behavior: Behavior,
     pace: f64,
     pause: u64,
+    ambient: Option<f32>,
+    hops: bool,
     egg: &'static str,
     health: f32,
     width: f64,
@@ -117,6 +121,8 @@ fn species() -> &'static [Species] {
                     behavior: Behavior::read(fields.next()?)?,
                     pace: fields.next()?.parse().ok()?,
                     pause: fields.next()?.parse().ok()?,
+                    ambient: fields.next()?.parse().ok(),
+                    hops: fields.next()? == "hop",
                     egg: fields.next()?,
                     health: fields.next()?.parse().ok()?,
                     width: fields.next()?.parse().ok()?,
@@ -142,6 +148,7 @@ pub(crate) struct Mobs {
     awake: BTreeSet<u64>,
     dirty: BTreeSet<Chunk>,
     pub(crate) changed: BTreeSet<u64>,
+    pub(crate) deferred_motion: BTreeSet<u64>,
     pub(crate) view_changed: bool,
     pub(crate) rewards: Vec<Rewards>,
     pub(crate) cadence: Cadence,
@@ -157,10 +164,67 @@ impl Default for Mobs {
             awake: BTreeSet::new(),
             dirty: BTreeSet::new(),
             changed: BTreeSet::new(),
+            deferred_motion: BTreeSet::new(),
             view_changed: false,
             rewards: Vec::new(),
             cadence: Cadence::default(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MobPose {
+    position: [f32; 3],
+    rotation: [f32; 3],
+    ground: bool,
+}
+
+impl MobPose {
+    pub(crate) fn far_from(self, [x, y, z]: [f32; 3]) -> bool {
+        let [px, py, pz] = self.position;
+        (px - x).powi(2) + (py - y).powi(2) + (pz - z).powi(2) > 121.0
+    }
+
+    fn absolute(self, id: u64) -> MoveActorAbsolute {
+        MoveActorAbsolute {
+            runtime_id: id,
+            flags: if self.ground { MOVE_FLAG_ON_GROUND } else { 0 },
+            position: self.position,
+            rotation: self.rotation,
+        }
+    }
+
+    pub(crate) fn update(self, id: u64, previous: Self, ticks: u64) -> Option<GamePacket> {
+        if self == previous {
+            return None;
+        }
+        let position_fields =
+            std::array::from_fn(|axis| self.position[axis] != previous.position[axis]);
+        let rotation_fields = std::array::from_fn(|axis| {
+            rotation_byte(self.rotation[axis]) != rotation_byte(previous.rotation[axis])
+        });
+        let size = 4 * position_fields
+            .into_iter()
+            .filter(|present| *present)
+            .count()
+            + rotation_fields
+                .into_iter()
+                .filter(|present| *present)
+                .count();
+        if size == 0 && self.ground == previous.ground {
+            return None;
+        }
+        let actor = self.absolute(id);
+        Some(if size <= 5 || ticks > 1 {
+            GamePacket::MoveActorDelta(MoveActorDelta {
+                actor,
+                position_fields,
+                rotation_fields,
+                ticks,
+            })
+        } else {
+            GamePacket::MoveActorAbsolute(actor)
+        })
     }
 }
 
@@ -172,6 +236,11 @@ pub(crate) struct Mob {
     position: [f64; 3],
     velocity: [f64; 3],
     ground: bool,
+    jumping: bool,
+    next_hop: u64,
+    walking: bool,
+    swimming: bool,
+    swing: bool,
     fall: f32,
     air: u16,
     fire: u16,
@@ -447,6 +516,7 @@ impl Mobs {
             };
             let previous = mob.position;
             let rotation = mob.brain.rotation();
+            let ground = mob.ground;
             let old = chunk_of(mob.position());
             self.dirty.insert(old);
             if mob.death != 0 && tick >= mob.death {
@@ -463,16 +533,10 @@ impl Mobs {
                 self.rewards.push(mob.rewards(tick));
             }
             let new = chunk_of(mob.position());
-            mob.moved = (previous != mob.position || rotation != mob.brain.rotation()).then(|| {
-                let position = mob.position();
-                if self.cadence.enabled && mob.species.behavior != Behavior::Still {
-                    position.map(|axis| {
-                        (axis * POSITION_STEPS_PER_BLOCK).round() / POSITION_STEPS_PER_BLOCK
-                    })
-                } else {
-                    position
-                }
-            });
+            mob.moved = (previous != mob.position
+                || rotation != mob.brain.rotation()
+                || self.cadence.enabled && ground != mob.ground)
+                .then(|| mob.wire_position(self.cadence.enabled));
             if mob.moved.is_some() || mob.event.is_some() || mob.flags_changed {
                 self.changed.insert(id);
             }
@@ -490,6 +554,7 @@ impl Mobs {
             if let Some(mob) = self.all.get_mut(&id) {
                 mob.moved = None;
                 mob.event = None;
+                mob.swing = false;
                 mob.flags_changed = false;
             }
         }
@@ -506,6 +571,11 @@ impl Mob {
             position,
             velocity: [0.0; 3],
             ground: false,
+            jumping: false,
+            next_hop: 0,
+            walking: false,
+            swimming: false,
+            swing: false,
             fall: 0.0,
             air: species.air,
             fire: 0,
@@ -727,7 +797,11 @@ impl Mob {
         } else {
             -3.0
         };
-        self.velocity[1] = if in_liquid {
+        let paddling = thinks && wet && !floats && self.species.behavior != Behavior::Swimmer;
+        let sinks = paddling && self.species.rules & WATER != 0;
+        self.velocity[1] = if sinks {
+            (self.velocity[1] - 0.02).clamp(-0.10, 0.10)
+        } else if in_liquid {
             (self.velocity[1] + 0.02).clamp(-0.4, 0.12)
         } else if floats {
             self.velocity[1] * 0.8
@@ -735,12 +809,40 @@ impl Mob {
             (self.velocity[1] - 0.08).max(terminal)
         };
         let drive = if thinks {
-            self.brain.drive(tick, self.position)
+            let target = self.brain.drive(tick, self.position);
+            self.brain.pace(
+                tick,
+                if self.species.hops && self.ground && tick < self.next_hop {
+                    [0.0; 3]
+                } else {
+                    target
+                },
+            )
         } else {
             [0.0; 3]
         };
-        let desired = std::array::from_fn(|axis| self.velocity[axis] + drive[axis]);
-        let mut step = self.driven_step(*terrain, body, drive, desired);
+        let drive = if paddling {
+            drive.map(|axis| axis * 0.25)
+        } else {
+            drive
+        };
+        let mut desired = std::array::from_fn(|axis| self.velocity[axis] + drive[axis]);
+        let mut step = if self.jumping || paddling {
+            terrain.clip(body, desired)
+        } else {
+            self.driven_step(*terrain, body, drive, desired)
+        };
+        let hop = self.species.hops
+            && !in_liquid
+            && tick >= self.next_hop
+            && step[0].hypot(step[2]) > 0.01;
+        if thinks && self.ground && (hop || step[1] > 0.6) {
+            self.jumping = true;
+            self.next_hop = tick + 22;
+            self.velocity[1] = if hop { 0.45 } else { 0.42 };
+            desired[1] = self.velocity[1];
+            step = terrain.clip(body, desired);
+        }
         let horizontal = [x + step[0], y, z + step[2]];
         if !terrain.world.is_editable(chunk_of(to_wire(horizontal)))
             || !is_inside(to_wire(horizontal))
@@ -749,6 +851,12 @@ impl Mob {
             step[2] = 0.0;
         }
         self.ground = desired[1] < 0.0 && step[1] > desired[1];
+        self.jumping &= !self.ground && !in_liquid;
+        let walking = thinks && step[0].hypot(step[2]) > 0.01;
+        let swimming = thinks && self.species.behavior == Behavior::Swimmer && underwater;
+        self.flags_changed |= self.walking != walking || self.swimming != swimming;
+        self.walking = walking;
+        self.swimming = swimming;
         let drag = if in_liquid {
             0.8
         } else if self.ground {
@@ -757,7 +865,8 @@ impl Mob {
             0.91
         };
         if thinks {
-            self.brain.observe(drive, step);
+            self.brain
+                .observe(if self.jumping { [0.0; 3] } else { drive }, step);
         }
         for (axis, step) in step.into_iter().enumerate() {
             self.position[axis] += step;
@@ -793,6 +902,12 @@ impl Mob {
         let mut metadata = ActorMetadata::default();
         metadata.set_flag(ACTOR_FLAG_HAS_COLLISION);
         metadata.set_flag(NO_AI);
+        if self.walking {
+            metadata.set_flag(ACTOR_FLAG_MOVING);
+        }
+        if self.swimming {
+            metadata.set_flag(ACTOR_FLAG_SWIMMING);
+        }
         if self.species.rules & FLOATS == 0 {
             metadata.set_flag(ACTOR_FLAG_HAS_GRAVITY);
         }
@@ -808,12 +923,37 @@ impl Mob {
         metadata
     }
 
+    fn wire_position(&self, compact: bool) -> [f32; 3] {
+        if compact && self.species.behavior != Behavior::Still {
+            self.position()
+                .map(|axis| (axis * POSITION_STEPS_PER_BLOCK).round() / POSITION_STEPS_PER_BLOCK)
+        } else {
+            self.position()
+        }
+    }
+
+    pub(crate) fn pose(&self, compact: bool) -> MobPose {
+        MobPose {
+            position: if compact {
+                self.moved.unwrap_or_else(|| self.wire_position(true))
+            } else {
+                self.position()
+            },
+            rotation: self.brain.rotation(),
+            ground: self.ground,
+        }
+    }
+
     pub(crate) fn events(&self, id: u64, was_visible: bool) -> impl Iterator<Item = GamePacket> {
         was_visible
-            .then(|| self.movement(id))
+            .then(|| self.news(id))
             .flatten()
             .into_iter()
-            .chain(was_visible.then(|| self.news(id)).flatten())
+            .chain(self.swing.then_some(GamePacket::Animate(Animate {
+                action: ANIMATE_SWING_ARM,
+                runtime_id: id,
+                data: 0,
+            })))
             .chain(self.event.map(|event| {
                 GamePacket::ActorEvent(ActorEvent {
                     runtime_id: id,
@@ -847,6 +987,20 @@ impl Moving for Mob {
     #[allow(clippy::cast_possible_truncation)]
     fn appearance(&self, id: u64) -> GamePacket {
         let mut metadata = self.flags();
+        if let Some(interval) = self.species.ambient {
+            metadata.0.insert(
+                METADATA_AMBIENT_SOUND_INTERVAL,
+                MetadataValue::Float(interval),
+            );
+            metadata.0.insert(
+                METADATA_AMBIENT_SOUND_INTERVAL_RANGE,
+                MetadataValue::Float(16.0),
+            );
+            metadata.0.insert(
+                METADATA_AMBIENT_SOUND_EVENT,
+                MetadataValue::String("ambient".to_owned()),
+            );
+        }
         let scale = self.scale();
         metadata.0.insert(
             METADATA_WIDTH,

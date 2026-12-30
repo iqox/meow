@@ -176,7 +176,7 @@ impl Level {
         let seen = visible
             .iter()
             .chain(visible_things.iter())
-            .chain(visible_mobs.iter());
+            .chain(visible_mobs.keys());
         packets.extend(seen.map(|id| GamePacket::RemoveActor(remove_actor(*id))));
         packets.push(GamePacket::PlayerList(PlayerList::Remove(listed)));
         session.settle_radius(&mut packets);

@@ -114,7 +114,7 @@ fn grounded(
     }
     let reach = to[1] - from[1] + f64::from(DROP_LIMIT);
     #[allow(clippy::cast_possible_truncation)]
-    let floor = terrain.floor_below(to_wire(to), 0.10, reach as f32)?;
+    let floor = terrain.floor_below(to_wire(to), 0.010_001, reach as f32)?;
     if (f64::from(floor[1]) - to[1]).abs() > 0.000_01 && !safe(terrain, floor.map(f64::from)) {
         return None;
     }

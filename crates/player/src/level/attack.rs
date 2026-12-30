@@ -27,7 +27,7 @@ impl Level {
             return;
         };
         let sees = member.visible.contains(&target);
-        let sees_mob = member.visible_mobs.contains(&target);
+        let sees_mob = member.visible_mobs.contains_key(&target);
         let MemberState::Playing(session) = &mut member.state else {
             return;
         };

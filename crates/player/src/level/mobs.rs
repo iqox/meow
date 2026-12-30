@@ -110,45 +110,89 @@ impl Level {
                 }
             }
         }
+        let compact = self.mobs.cadence.enabled;
+        let motion_turn = self.ticks.is_multiple_of(2);
+        if motion_turn || !compact {
+            self.mobs.changed.append(&mut self.mobs.deferred_motion);
+        }
         if self.mobs.all.is_empty() && !self.mobs.view_changed {
             return;
         }
         if !self.mobs.view_changed && self.mobs.changed.is_empty() && relocated.is_empty() {
             return;
         }
+        let mut updates: Vec<_> = self
+            .mobs
+            .changed
+            .iter()
+            .filter_map(|&id| {
+                self.mobs
+                    .all
+                    .get(&id)
+                    .map(|mob| (id, mob, mob.pose(compact), false))
+            })
+            .collect();
         for (&id, member) in &mut self.members {
             let Some(session) = member.session() else {
                 continue;
             };
-            let mut packets = Vec::new();
+            let viewer = session.position();
             let wanted = (self.mobs.view_changed || relocated.contains(&id)).then(|| {
-                let wanted: BTreeSet<_> = session
+                session
                     .chunks()
                     .sent()
                     .flat_map(|chunk| self.mobs.at(chunk))
                     .take(MAX_SEEN)
-                    .collect();
-                for &old in member.visible_mobs.difference(&wanted) {
+                    .collect::<BTreeSet<_>>()
+            });
+            let mut packets = Vec::new();
+            let mut added = BTreeSet::new();
+            if let Some(wanted) = wanted {
+                member.visible_mobs.retain(|&old, _| {
+                    if wanted.contains(&old) {
+                        return true;
+                    }
                     packets.push(GamePacket::RemoveActor(RemoveActor {
-                        unique_id: i64::try_from(old).unwrap_or_default(),
+                        unique_id: old.cast_signed(),
                     }));
-                }
-                for &new in wanted.difference(&member.visible_mobs) {
-                    if let Some(mob) = self.mobs.all.get(&new) {
+                    false
+                });
+                for new in wanted {
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        member.visible_mobs.entry(new)
+                        && let Some(mob) = self.mobs.all.get(&new)
+                    {
                         packets.push(mob.appearance(new));
+                        entry.insert(mob.pose(false));
+                        added.insert(new);
                     }
                 }
-                wanted
-            });
-            let visible = wanted.as_ref().unwrap_or(&member.visible_mobs);
-            for actor in self.mobs.changed.intersection(visible) {
-                if let Some(mob) = self.mobs.all.get(actor) {
-                    let was_visible = wanted.is_none() || member.visible_mobs.contains(actor);
-                    packets.extend(mob.events(*actor, was_visible));
-                }
             }
-            if let Some(wanted) = wanted {
-                member.visible_mobs = wanted;
+            let mut updates = updates.iter_mut().peekable();
+            for (&actor, previous) in &mut member.visible_mobs {
+                while updates.next_if(|(id, ..)| *id < actor).is_some() {}
+                let Some((_, mob, pose, deferred)) = updates.next_if(|(id, ..)| *id == actor)
+                else {
+                    continue;
+                };
+                let was_visible = !added.contains(&actor);
+                if was_visible {
+                    if compact {
+                        let far = pose.far_from(viewer);
+                        if far && !motion_turn {
+                            *deferred |= *pose != *previous;
+                        } else if let Some(movement) =
+                            pose.update(actor, *previous, 1 + u64::from(far))
+                        {
+                            packets.push(movement);
+                            *previous = *pose;
+                        }
+                    } else if let Some(movement) = mob.movement(actor) {
+                        packets.push(movement);
+                        *previous = *pose;
+                    }
+                }
+                packets.extend(mob.events(actor, was_visible));
             }
             if !packets.is_empty() {
                 views
@@ -157,6 +201,11 @@ impl Level {
                     .or_insert(packets);
             }
         }
+        self.mobs.deferred_motion.extend(
+            updates
+                .into_iter()
+                .filter_map(|(id, _, _, deferred)| deferred.then_some(id)),
+        );
         self.mobs.clear_updates();
     }
 }

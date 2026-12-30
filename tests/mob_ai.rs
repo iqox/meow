@@ -39,13 +39,20 @@ fn arena(mode: GameMode, spread: bool) -> TestServer {
     server
 }
 
+fn movement(packet: &GamePacket) -> Option<&xo_protocol::MoveActorAbsolute> {
+    match packet {
+        GamePacket::MoveActorAbsolute(actor) => Some(actor),
+        GamePacket::MoveActorDelta(delta) => Some(&delta.actor),
+        _ => None,
+    }
+}
+
 fn moves(packets: &[GamePacket], id: u64) -> Vec<[f32; 3]> {
     packets
         .iter()
-        .filter_map(|packet| match packet {
-            GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == id => Some(actor.position),
-            _ => None,
-        })
+        .filter_map(movement)
+        .filter(|actor| actor.runtime_id == id)
+        .map(|actor| actor.position)
         .collect()
 }
 
@@ -243,6 +250,12 @@ fn a_hunter_steps_up_one_block() {
     server.ticks(45);
     let positions = moves(&server.packets(viewer), zombie);
     assert!(positions.iter().any(|p| p[1] >= 65.0), "{positions:?}");
+    assert!(
+        positions
+            .iter()
+            .any(|p| (64.0..64.5).contains(&p[1]) && p[1] > 64.0),
+        "{positions:?}"
+    );
     assert!(positions.last().unwrap()[0] < 2.0, "{positions:?}");
 }
 
@@ -313,12 +326,9 @@ fn a_sheep_turns_its_head_and_body_gradually_to_follow_wheat() {
     let packets = server.packets(viewer);
     let angles: Vec<_> = packets
         .iter()
-        .filter_map(|packet| match packet {
-            GamePacket::MoveActorAbsolute(actor) if actor.runtime_id == sheep => {
-                Some(actor.rotation)
-            }
-            _ => None,
-        })
+        .filter_map(movement)
+        .filter(|actor| actor.runtime_id == sheep)
+        .map(|actor| actor.rotation)
         .collect();
     assert!(angles.len() >= 10);
     assert!(
@@ -383,4 +393,184 @@ fn a_fish_swims_in_water_and_a_fish_spawned_in_air_falls() {
     );
     assert!(swimming.iter().all(|p| (64.0..69.0).contains(&p[1])));
     assert!(moves(&packets, falling).last().unwrap()[1] <= 64.1);
+}
+
+#[test]
+fn a_cow_looks_up_at_a_player_without_moving_its_feet() {
+    let mut server = arena(GameMode::Creative, false);
+    let viewer = server.join("Ana");
+    assert!(server.hold(viewer, "wheat", 1));
+    server.ticks(40);
+    let cow = server
+        .level_mut()
+        .spawn_mob("cow", [1.75, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(28);
+    let packets = server.packets(viewer);
+    assert!(moves(&packets, cow).iter().all(|p| *p == [1.75, 64.0, 0.5]));
+    assert!(
+        packets
+            .iter()
+            .filter_map(movement)
+            .any(|actor| actor.runtime_id == cow
+                && actor.rotation[0] != 0.0
+                && actor.rotation[1] == 0.0
+                && actor.rotation[2] > 0.0)
+    );
+}
+
+#[test]
+fn a_zombie_swings_when_it_lands_a_melee_attack() {
+    let mut server = arena(GameMode::Survival, false);
+    let viewer = server.join("Ana");
+    let zombie = server
+        .level_mut()
+        .spawn_mob("zombie", [1.7, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(35);
+    assert!(server.player(viewer).unwrap().health() < 20.0);
+    assert!(server.packets(viewer).iter().any(|packet| matches!(
+        packet, GamePacket::Animate(animation)
+            if animation.runtime_id == zombie && animation.action == xo_protocol::ANIMATE_SWING_ARM
+    )));
+}
+
+#[test]
+#[ignore = "movement capture"]
+fn record_creature_movement() {
+    const KINDS: [&str; 10] = [
+        "cow",
+        "pig",
+        "zombie",
+        "skeleton",
+        "spider",
+        "chicken",
+        "bat",
+        "cod",
+        "slime",
+        "villager_v2",
+    ];
+    for scene in ["idle", "turn", "chase", "step", "fall", "hit", "swim"] {
+        let mode = if matches!(scene, "chase" | "step") {
+            GameMode::Survival
+        } else {
+            GameMode::Creative
+        };
+        let mut server = arena(mode, false);
+        let viewer = server.join("Ana");
+        server.ticks(40);
+        if scene == "step" {
+            server.console("fill -4 64 -4 4 64 4 stone");
+        }
+        if scene == "swim" {
+            server.console("fill -12 64 1 12 68 11 water");
+        }
+        server.level_mut().enable_mob_ai(true);
+        let mobs: Vec<_> = (-9_i16..=9)
+            .step_by(2)
+            .zip(KINDS)
+            .map(|(x, kind)| {
+                let y = match (scene, kind) {
+                    ("fall", _) => 70.0,
+                    ("swim", _) => 66.0,
+                    (_, "bat") => 67.0,
+                    _ => 64.0,
+                };
+                server
+                    .level_mut()
+                    .spawn_mob(kind, [f32::from(x), y, 5.5])
+                    .unwrap()
+            })
+            .collect();
+        server.packets(viewer);
+        for tick in 0..100 {
+            if scene == "turn" && tick == 20 {
+                server.console("tp Ana 9.5 64 4.5");
+            }
+            if scene == "hit" && (10..20).contains(&tick) {
+                let x = (tick - 10) * 2 - 9;
+                server.console(&format!("tp Ana {x} 64 4"));
+                server.attack(viewer, mobs[usize::try_from(tick - 10).unwrap()]);
+            }
+            server.tick();
+            println!("frame {scene} {tick}");
+            for packet in server.packets(viewer) {
+                let id = match &packet {
+                    GamePacket::AddActor(actor) => actor.runtime_id,
+                    GamePacket::MoveActorAbsolute(actor) => actor.runtime_id,
+                    GamePacket::MoveActorDelta(delta) => delta.actor.runtime_id,
+                    GamePacket::SetActorMotion(actor) => actor.runtime_id,
+                    GamePacket::SetActorData(actor) => actor.runtime_id,
+                    GamePacket::ActorEvent(actor) => actor.runtime_id,
+                    GamePacket::Animate(actor) => actor.runtime_id,
+                    GamePacket::ActorSound { id, .. } => id.cast_unsigned(),
+                    _ => continue,
+                };
+                if let Some(i) = mobs.iter().position(|&mob| mob == id) {
+                    println!("wire {} {packet:?}", KINDS[i]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_distant_mob_sends_interpolated_updates_half_as_often() {
+    let mut server = arena(GameMode::Creative, false);
+    let near = server.join("Ana");
+    let far = server.join("Bob");
+    server.console("tp Bob 18.5 64 0.5");
+    server.ticks(40);
+    let bat = server
+        .level_mut()
+        .spawn_mob("bat", [2.5, 66.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(7);
+    server.packets(near);
+    server.packets(far);
+    server.ticks(18);
+    let close = server.packets(near);
+    let distant = server.packets(far);
+    let near_count = moves(&close, bat).len();
+    let far_count = moves(&distant, bat).len();
+    assert!(near_count >= 16, "{near_count}");
+    assert!((8..=9).contains(&far_count), "{far_count}");
+    assert!(
+        distant
+            .iter()
+            .filter_map(movement)
+            .filter(|actor| actor.runtime_id == bat)
+            .all(|actor| {
+                distant.iter().any(|packet| {
+                    matches!(packet, GamePacket::MoveActorDelta(delta)
+            if delta.actor == *actor && delta.ticks == 2)
+                })
+            })
+    );
+}
+
+#[test]
+fn actor_delta_only_encodes_the_coordinates_and_angles_that_changed() {
+    let movement = xo_protocol::MoveActorDelta {
+        actor: xo_protocol::MoveActorAbsolute {
+            runtime_id: 7,
+            flags: xo_protocol::MOVE_FLAG_ON_GROUND,
+            position: [1.5, 64.0, 8.0],
+            rotation: [45.0, 90.0, 180.0],
+        },
+        position_fields: [true, false, false],
+        rotation_fields: [false, false, true],
+        ticks: 2,
+    };
+    let mut bytes = bytes::BytesMut::new();
+    GamePacket::MoveActorDelta(movement)
+        .encode(&mut bytes)
+        .unwrap();
+    assert_eq!(
+        &bytes[..],
+        &[111, 7, 1, 0, 0, 192, 63, 0, 0, 0, 0, 1, 128, 1, 0, 0, 0, 2]
+    );
 }

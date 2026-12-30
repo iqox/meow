@@ -138,6 +138,16 @@ fn the_creature_table_covers_the_eggs_and_names_real_items() {
             "{name}: {pace}"
         );
         assert!(fields.next().unwrap().parse::<u64>().is_ok(), "{name}");
+        let ambient = fields.next().unwrap();
+        assert!(
+            ambient == "-"
+                || ambient
+                    .parse::<f32>()
+                    .is_ok_and(|seconds| { seconds.is_finite() && seconds > 0.0 }),
+            "{name}: {ambient}"
+        );
+        let movement = fields.next().unwrap();
+        assert!(matches!(movement, "-" | "hop"), "{name}: {movement}");
         let egg = fields.next().unwrap();
         if egg != "-" {
             known.insert(egg);

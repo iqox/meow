@@ -37,7 +37,7 @@ use crate::interaction::{pressed_ticks, released_button};
 use crate::inventory::ARMOUR_SLOTS;
 use crate::map_picture::{MapPictures, SeenMaps};
 use crate::mining::without_damage;
-use crate::mob::Mobs;
+use crate::mob::{MobPose, Mobs};
 use crate::module::{Author, Decision, InstalledModules, Module};
 use crate::options::ModuleOptions;
 use crate::orb::Orbs;
@@ -288,7 +288,7 @@ struct Member {
     visible: BTreeSet<PlayerId>,
     hidden: BTreeSet<PlayerId>,
     visible_things: BTreeSet<u64>,
-    visible_mobs: BTreeSet<u64>,
+    visible_mobs: BTreeMap<u64, MobPose>,
     shown: Option<Appearance>,
     touched: bool,
     reappears: bool,
@@ -1072,7 +1072,7 @@ impl Level {
             visible: BTreeSet::new(),
             hidden: BTreeSet::new(),
             visible_things: BTreeSet::new(),
-            visible_mobs: BTreeSet::new(),
+            visible_mobs: BTreeMap::new(),
             shown: None,
             touched: false,
             reappears: false,
@@ -2544,6 +2544,9 @@ pub fn keep_last_movements(packets: &mut Vec<GamePacket>) {
         .rev()
         .map(|packet| match packet {
             GamePacket::MoveActorAbsolute(movement) => seen.insert((movement.runtime_id, false)),
+            GamePacket::MoveActorDelta(movement) => {
+                !seen.contains(&(movement.actor.runtime_id, false))
+            }
             GamePacket::SetActorMotion(motion) => seen.insert((motion.runtime_id, true)),
             _ => true,
         })
