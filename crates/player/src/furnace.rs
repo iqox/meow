@@ -16,6 +16,7 @@ const COOKED: &str = "CookTime";
 const COOKED_KEY: i32 = 0;
 const BURN_LEFT_KEY: i32 = 1;
 const BURN_TOTAL_KEY: i32 = 2;
+const COOLING_RATE: u16 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Furnace {
@@ -30,17 +31,10 @@ pub struct Furnace {
 }
 
 impl Furnace {
-    pub(crate) fn cooling_rate(&self) -> u16 {
-        match self.station {
-            Station::Furnace => 2,
-            _ => 4,
-        }
-    }
-
     #[doc(hidden)]
     #[must_use]
     pub fn cooling_ticks(&self) -> u16 {
-        self.cooked.div_ceil(self.cooling_rate())
+        self.cooked.div_ceil(COOLING_RATE)
     }
 }
 
@@ -86,7 +80,7 @@ impl Heat {
             self.cooked.saturating_add(burnt)
         } else if self.burn_left == 0 {
             self.cooked
-                .saturating_sub(ticks.saturating_mul(fire.cooling_rate))
+                .saturating_sub(ticks.saturating_mul(COOLING_RATE))
         } else {
             self.cooked
         };
@@ -123,7 +117,6 @@ impl Heat {
 struct Burning {
     since: u64,
     is_cooking: bool,
-    cooling_rate: u16,
 }
 
 #[derive(Debug, Default)]
@@ -133,17 +126,10 @@ pub(crate) struct Fires {
 }
 
 impl Fires {
-    pub(crate) fn light(
-        &mut self,
-        position: [i32; 3],
-        now: u64,
-        is_cooking: bool,
-        cooling_rate: u16,
-    ) {
+    pub(crate) fn light(&mut self, position: [i32; 3], now: u64, is_cooking: bool) {
         let burning = Burning {
             since: now,
             is_cooking,
-            cooling_rate,
         };
         self.burning.insert(position, burning);
     }

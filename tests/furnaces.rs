@@ -169,6 +169,25 @@ fn a_furnace_cools_gradually_when_it_runs_out_of_fuel() -> TestResult {
 }
 
 #[test]
+fn fast_furnaces_lose_two_ticks_of_progress_per_tick_without_fuel() -> TestResult {
+    for (station, ingredient) in [("blast_furnace", "raw_iron"), ("smoker", "beef")] {
+        let (mut server, id) = at_the(station)?;
+        assert!(put(&mut server, id, INGREDIENT, ingredient, 1));
+        assert!(put(&mut server, id, FUEL, "stick", 1));
+        server.tick();
+        let burn = furnace(&server)?.burn_left;
+        assert!(burn > 0, "{station}");
+        server.ticks(u32::from(burn));
+        assert_eq!(furnace(&server)?.burn_left, 0, "{station}");
+        let cooked = furnace(&server)?.cooked;
+        assert!(cooked > 10, "{station}: {cooked}");
+        server.ticks(5);
+        assert_eq!(furnace(&server)?.cooked, cooked - 10, "{station}");
+    }
+    Ok(())
+}
+
+#[test]
 fn iron_is_smelted_in_ten_seconds_with_the_window_closed() -> TestResult {
     let (mut server, id) = at_the("furnace")?;
     assert!(put(&mut server, id, INGREDIENT, "raw_iron", 3));
