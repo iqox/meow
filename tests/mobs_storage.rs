@@ -131,3 +131,49 @@ fn indexed_vanilla_actors_survive_a_save_and_keep_their_identity_and_extra_field
         .unwrap();
     assert_eq!(sheep.get("Foreign").and_then(NbtTag::as_str), Some("kept"));
 }
+
+#[test]
+fn an_actor_listed_in_two_columns_does_not_stop_the_save() {
+    use xo_player::UNSAVED_MOB_ID;
+    use xo_storage::Storage;
+    use xo_world::{Column, UnsavedColumn};
+
+    let folder = Folder(std::env::temp_dir().join(format!("xo-mob-twice-{}", std::process::id())));
+    fs::create_dir_all(&folder.0).unwrap();
+    let blocks = Arc::new(catalog().unwrap().blocks.clone());
+    let air = blocks.default_state("minecraft:air").unwrap();
+    let stone = blocks.default_state("minecraft:stone").unwrap();
+    let mut storage = Storage::open(
+        &folder.0,
+        air,
+        Arc::clone(&blocks),
+        BlockUpgrades::default(),
+    )
+    .unwrap();
+    let cow = Arc::new(NbtTag::Compound(BTreeMap::from([
+        (
+            "identifier".to_owned(),
+            NbtTag::String("minecraft:cow".to_owned()),
+        ),
+        (UNSAVED_MOB_ID.to_owned(), NbtTag::Long(7)),
+    ])));
+    let columns = [[0, 0], [1, 0]].map(|position| {
+        let mut column = Column::empty(air);
+        column.set([2, 63, 0], stone);
+        column.set_entities(vec![Arc::clone(&cow)]);
+        UnsavedColumn {
+            position,
+            revision: 1,
+            column,
+        }
+    });
+    storage.save(&columns, &[], 0, None).unwrap();
+
+    let entities = |storage: &mut Storage, position| {
+        let column = storage.load(position).unwrap().unwrap();
+        assert_eq!(column.block([2, 63, 0]), stone);
+        column.entities().len()
+    };
+    assert_eq!(entities(&mut storage, [0, 0]), 1);
+    assert_eq!(entities(&mut storage, [1, 0]), 0);
+}

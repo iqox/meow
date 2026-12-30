@@ -171,7 +171,7 @@ impl ActorSave<'_> {
                 _ => continue,
             };
             if !self.current.insert(id) {
-                return Err(StorageError::ActorIndex);
+                continue;
             }
             ids.extend_from_slice(&id.to_le_bytes());
             let key = record(id);
