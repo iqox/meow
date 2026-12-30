@@ -453,14 +453,20 @@ fn a_cube_of_tnt_explodes_without_stopping_the_world() {
     fill(&mut server, [x, y, z], [x + 7, y + 7, z + 7], "tnt");
     assert!(server.hold(ana, "flint_and_steel", 1));
     click(&mut server, ana, [x, y + 1, z]);
-    let mut slowest = std::time::Duration::ZERO;
+    let mut lit = 0;
+    let mut blasts = Vec::new();
     for _ in 0..400 {
-        let start = std::time::Instant::now();
         server.tick();
-        slowest = slowest.max(start.elapsed());
+        let packets = server.packets(ana);
+        let heard = packets.iter().filter(|packet| {
+            matches!(packet, GamePacket::PlaySound(sound) if sound.name == "random.explode")
+        });
+        blasts.push(heard.count());
+        lit += primed(packets).len();
     }
-    assert!(slowest.as_secs() < 1, "{slowest:?}");
-    assert_eq!(primed(server.packets(ana)).len(), 512);
+    assert_eq!(lit, 512);
+    assert_eq!(blasts.iter().max(), Some(&8));
+    assert_eq!(blasts[380..].iter().sum::<usize>(), 0);
     assert_eq!(lying(&server, "minecraft:tnt"), 0);
 }
 
