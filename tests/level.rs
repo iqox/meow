@@ -282,6 +282,7 @@ fn building_level() -> Server {
                     group_index: 0,
                 }],
                 shield_runtime_id: 0,
+                ..CreativeContent::default()
             }),
             ..SpawnCatalog::default()
         },
@@ -747,6 +748,7 @@ fn equipment_level() -> Server {
                 groups: Vec::new(),
                 items: vec![item(1, HELMET), item(2, SHIELD)],
                 shield_runtime_id: SHIELD,
+                ..CreativeContent::default()
             }),
             equipment: Arc::new(EquipmentSlots::new(BTreeMap::from([
                 (HELMET, EquipmentSlot::Head),

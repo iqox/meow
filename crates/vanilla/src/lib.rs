@@ -413,30 +413,41 @@ pub fn creative_content(
         defaults,
     };
 
+    let mut group_block_ids = BTreeMap::new();
     let groups = list(&root, "groups")?
         .iter()
-        .map(|group| {
+        .enumerate()
+        .map(|(index, group)| {
+            let entry = group
+                .get("icon")
+                .ok_or(VanillaError::MissingField("icon"))?;
+            let icon = resolver.stack(entry)?;
+            if let Some(block_id) = creative_block_id(entry, &icon)? {
+                group_block_ids.insert(index, block_id);
+            }
             Ok(CreativeGroup {
                 category: u8::try_from(int(group, "category")?)
                     .map_err(|_| VanillaError::OutOfRange("category"))?,
                 name: string(group, "name")?.to_owned(),
-                icon: resolver.stack(
-                    group
-                        .get("icon")
-                        .ok_or(VanillaError::MissingField("icon"))?,
-                )?,
+                icon,
             })
         })
         .collect::<Result<Vec<_>, VanillaError>>()?;
 
+    let mut item_block_ids = BTreeMap::new();
     let items = list(&root, "items")?
         .iter()
         .enumerate()
         .map(|(index, item)| {
+            let network_id =
+                u32::try_from(index + 1).map_err(|_| VanillaError::OutOfRange("items"))?;
+            let stack = resolver.stack(item)?;
+            if let Some(block_id) = creative_block_id(item, &stack)? {
+                item_block_ids.insert(network_id, block_id);
+            }
             Ok(CreativeItem {
-                network_id: u32::try_from(index + 1)
-                    .map_err(|_| VanillaError::OutOfRange("items"))?,
-                item: resolver.stack(item)?,
+                network_id,
+                item: stack,
                 group_index: match item.get("group_index") {
                     Some(_) => u32::try_from(int(item, "group_index")?)
                         .map_err(|_| VanillaError::OutOfRange("group_index"))?,
@@ -450,6 +461,8 @@ pub fn creative_content(
         groups,
         items,
         shield_runtime_id: runtime_ids.get(SHIELD).copied().map_or(0, i32::from),
+        group_block_ids,
+        item_block_ids,
     })
 }
 
@@ -463,6 +476,14 @@ pub fn described_blocks(source: &[u8]) -> Result<Vec<BlockEntry>, VanillaError> 
             })
         })
         .collect()
+}
+
+fn creative_block_id(entry: &NbtTag, stack: &ItemStack) -> Result<Option<i32>, VanillaError> {
+    if entry.get("block_runtime_id").is_none() {
+        return Ok(None);
+    }
+    let block_id = int(entry, "block_runtime_id")?;
+    Ok((block_id != stack.block_runtime_id).then_some(block_id))
 }
 
 pub fn voxel_shapes(source: &[u8]) -> Result<VoxelShapes, VanillaError> {
@@ -528,9 +549,14 @@ impl StackResolver<'_> {
         let states = properties
             .filter(|states| !states.is_empty())
             .or_else(|| self.defaults.get(block));
-        let block_runtime_id = match states {
-            Some(states) => i32::from_ne_bytes(network_block_hash(block, states)?.to_ne_bytes()),
-            None => 0,
+        let block_runtime_id = match entry.get("block_runtime_id") {
+            Some(NbtTag::Int(id)) if *id != 0 => *id,
+            _ => match states {
+                Some(states) => {
+                    i32::from_ne_bytes(network_block_hash(block, states)?.to_ne_bytes())
+                }
+                None => 0,
+            },
         };
         let metadata = match entry.get("meta") {
             Some(NbtTag::Short(meta)) => u32::from(u16::from_ne_bytes(meta.to_ne_bytes())),
@@ -539,7 +565,11 @@ impl StackResolver<'_> {
         };
         Ok(ItemStack {
             network_id: i32::from(runtime_id),
-            count: 1,
+            count: match entry.get("count") {
+                Some(_) => u16::try_from(int(entry, "count")?)
+                    .map_err(|_| VanillaError::OutOfRange("count"))?,
+                None => 1,
+            },
             metadata,
             block_runtime_id,
             nbt: entry.get("nbt").cloned().map(Arc::new),

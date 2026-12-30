@@ -67,6 +67,8 @@ pub struct CreativeContent {
     pub groups: Vec<CreativeGroup>,
     pub items: Vec<CreativeItem>,
     pub shield_runtime_id: i32,
+    pub group_block_ids: BTreeMap<usize, i32>,
+    pub item_block_ids: BTreeMap<u32, i32>,
 }
 
 impl CreativeContent {
@@ -393,15 +395,25 @@ pub(crate) fn write_creative_content(
     creative: &CreativeContent,
 ) -> Result<(), ProtocolError> {
     write_len(writer, creative.groups.len())?;
-    for group in &creative.groups {
+    for (index, group) in creative.groups.iter().enumerate() {
         writer.write_u8(group.category);
         writer.write_str(&group.name)?;
-        write_item_stack(writer, &group.icon, creative.shield_runtime_id)?;
+        write_item_stack_with_block(
+            writer,
+            &group.icon,
+            creative.shield_runtime_id,
+            creative.group_block_ids.get(&index).copied(),
+        )?;
     }
     write_len(writer, creative.items.len())?;
     for item in &creative.items {
         writer.write_var_u32(item.network_id);
-        write_item_stack(writer, &item.item, creative.shield_runtime_id)?;
+        write_item_stack_with_block(
+            writer,
+            &item.item,
+            creative.shield_runtime_id,
+            creative.item_block_ids.get(&item.network_id).copied(),
+        )?;
         writer.write_var_u32(item.group_index);
     }
     Ok(())
@@ -438,10 +450,19 @@ pub(crate) fn write_item_stack(
     stack: &ItemStack,
     shield_runtime_id: i32,
 ) -> Result<(), ProtocolError> {
+    write_item_stack_with_block(writer, stack, shield_runtime_id, None)
+}
+
+fn write_item_stack_with_block(
+    writer: &mut Writer<'_>,
+    stack: &ItemStack,
+    shield_runtime_id: i32,
+    block_id: Option<i32>,
+) -> Result<(), ProtocolError> {
     writer.write_var_i32(stack.network_id);
     writer.write_u16_le(stack.count);
     writer.write_var_u32(stack.metadata);
-    writer.write_var_i32(stack.block_runtime_id);
+    writer.write_var_i32(block_id.unwrap_or(stack.block_runtime_id));
     write_item_stack_body(writer, stack, shield_runtime_id)
 }
 

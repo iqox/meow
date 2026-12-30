@@ -95,6 +95,7 @@ impl Player {
                     group_index: 0,
                 }],
                 shield_runtime_id: 0,
+                ..CreativeContent::default()
             }),
             ..vanilla()
         };

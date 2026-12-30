@@ -118,6 +118,7 @@ fn creative() -> Arc<CreativeContent> {
             item(4, 9, 0),
         ],
         shield_runtime_id: 358,
+        ..CreativeContent::default()
     })
 }
 
@@ -1302,6 +1303,7 @@ fn equipment_catalog() -> SpawnCatalog {
                 item(5, 105),
             ],
             shield_runtime_id: 103,
+            ..CreativeContent::default()
         }),
         stack_sizes: Arc::new(ItemStackSizes::new(BTreeMap::from([
             (101, 1),

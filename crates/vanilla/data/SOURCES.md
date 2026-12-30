@@ -1,15 +1,16 @@
 # Sources of the Game Data
 
 
-Copied from Dragonfly (`https://github.com/df-mc/dragonfly`) at commit `c57ad881c65cfb68e23b572e58c9f72b4a8db106`, which targets gophertunnel `v1.64.0`. Dragonfly is distributed under the MIT License, included as `LICENSE-dragonfly`.
+The join tables come from packets sent to a test client by Bedrock Dedicated Server 1.26.71 (protocol 2259). The `xo-tools` renewal tool writes the fields xo reads.
 
 | File | Origin | SHA-256 |
 |---|---|---|
-| `vanilla_items.nbt` | `server/world/vanilla_items.nbt` | `266ebcc21dc1a211e60ebff442edd76d194fa9ac51a4fce3ad937959d01905d0` |
-| `creative_items.nbt` | `server/item/creative/creative_items.nbt` | `3b237f08287e8c0a15cc3ba6e3ae929f118463ab16bbe404594942ae96196e5b` |
-| `voxel_shapes.nbt` | `server/world/voxel_shapes.nbt` | `481f8e36f0eed573e929333fc8a209ae5235493cab9fdee1d9dca6ceb51d0afb` |
-| `data_driven_blocks.nbt` | `server/world/data_driven_blocks.nbt` | `7957ee3e6ce37885bf0f51cdd33fc598daac070c9352b16a7bb165e82114be94` |
-| `block_states.nbt` | `server/world/block_states.nbt` | `51dd86845922794a3973aeed9b84a88be596b048255757dd9f880112aac9c9d6` |
+| `vanilla_items.nbt` | ItemRegistry (162) | `5583079bafce2aa44fa1d67f8bae05ced09b20d449e3817749d8df31ea54f780` |
+| `creative_items.nbt` | CreativeContent (145), with block hashes checked against the palette | `6885f0dd84e4d0baa74f5848bcddacb5275b505677ee936ed2e90129908f085d` |
+| `voxel_shapes.nbt` | VoxelShapes (337) | `e6ba51717b98d822d2072afaf085da40ecb7d22663615b27bed50d40ecf8aeeb` |
+| `biome_definitions.nbt` | BiomeDefinitionList (122), sorted by name | `5965c0138a4d353f8f0e5b363b34bd6ecbbb351a4d0adb09f6fb154eed09fbc7` |
+
+`block_states.nbt` (SHA-256 `51dd86845922794a3973aeed9b84a88be596b048255757dd9f880112aac9c9d6`) is from `server/world/block_states.nbt` and `data_driven_blocks.nbt` (SHA-256 `7957ee3e6ce37885bf0f51cdd33fc598daac070c9352b16a7bb165e82114be94`, the same 125 blocks StartGame (11) of the official server describes) from `server/world/data_driven_blocks.nbt`, both in Dragonfly (`https://github.com/df-mc/dragonfly`), commit `c57ad881c65cfb68e23b572e58c9f72b4a8db106`, under the MIT License included in `LICENSE-dragonfly`. The official Script API returns extra legacy fields, omits some network permutations, and picks some different defaults. Network updates are needed to verify a replacement of this table.
 
 `max_stack_sizes.txt` (SHA-256 `597edd3c7012848c934b3a9987ce542e117970ef28d5bead95ff68b0fa180db8`) lists facts, not code. Its values were taken from the `maxStackSize` field of `src/MiNET/MiNET.BdsExtract/Data/items-runtime.json` in MiNET (`https://github.com/NiclasOlofsson/MiNET`, commit `096d724a667a58ffe974b8397ce9ca109b630e16`), which was read from the Bedrock Dedicated Server `1.26.60.30`. That field holds the base value of each item, so the entries the game overrides at runtime were corrected: `minecraft:bucket` holds 16, every filled bucket holds 1, `minecraft:cake` holds 1, and `minecraft:armor_stand` holds 16. `minecraft:music_disc_flurry`, added in `1.26.70`, holds 1 like every other music disc.
 
@@ -24,8 +25,6 @@ Copied from Dragonfly (`https://github.com/df-mc/dragonfly`) at commit `c57ad881
 `armour.txt` (SHA-256 `360af227d69bb3afceed2e49179a80d5bdb2662a098bdd899af499bd564d44ce`) was written for this crate and lists the defence points, the durability, and the percentage of knockback that each piece of armour resists, compared with `server/item` in Dragonfly.
 
 Each line of `block_drops.txt` is one case of a block, and the first case whose conditions hold is used. The conditions are `silk`, `shears`, `silk/shears`, `pickaxe`, `property=value`, and `%` with a chance in percent, or `-` for none; several are joined with commas. An item is written `name:count:chance`. A count is `2`, `2-5`, `2-5*` when Fortune multiplies it, `2-4+4` when each level of Fortune adds one to the maximum up to 4, or `3b57.14` for three attempts of 57.14 percent where each level adds one attempt. A chance with several values has one for each level of Fortune.
-
-`biome_definitions.nbt` (SHA-256 `5965c0138a4d353f8f0e5b363b34bd6ecbbb351a4d0adb09f6fb154eed09fbc7`) is a conversion of `stripped_biome_definitions.json` from the same directory of Cloudburst, under the same license. The fields the packet does not carry were left out.
 
 `block_upgrades.nbt` (SHA-256 `ea0a51f11a7fc10eda265d803487b2e4855181d46edb9598b84805685c02fcac`) is a conversion of the 34 files in `nbt_upgrade_schema/` of BedrockBlockUpgradeSchema (`https://github.com/pmmp/BedrockBlockUpgradeSchema`), which the PocketMine-MP project releases under CC0 1.0. The rules are grouped by block and the shared lists of values are written in full; the order of the files is kept.
 

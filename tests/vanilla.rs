@@ -94,16 +94,35 @@ fn packets_match_the_digests_verified_with_gophertunnel() {
         "1d050dbbf6306ec01f538525882637cbdfc007d34dd0af1ecf5cd34b3551f5b5"
     );
     assert_eq!(
-        digest(GamePacket::CreativeContent(Arc::clone(&catalog.creative))),
-        "d206291031bc3c71f10eb8d0d0e60da568134b329e8555d25dcc14278f769ddd"
-    );
-    assert_eq!(
         digest(GamePacket::VoxelShapes(Arc::clone(&catalog.voxel_shapes))),
-        "6b7a5a0c27b572655cc46e5a913496fb223d862f4ef1986b4d1b874e722db3e7"
+        "4230cc7af43c997a4e2a587ed91fbbe58ee3cddbd2c3c3220df9e9504d383eff"
     );
     assert_eq!(
         digest(GamePacket::BiomeDefinitionList(Arc::clone(&catalog.biomes))),
         "c43226f1cf513c0053b293f58debb9be8f63a9cb85c1d0d4c4d08bc485c24562"
+    );
+}
+
+#[test]
+fn creative_packet_matches_the_official_join() {
+    let Ok(catalog) = load() else {
+        unreachable!("embedded catalog loads");
+    };
+    assert_eq!(
+        digest(GamePacket::CreativeContent(Arc::clone(&catalog.creative))),
+        "72e0549b6a6e9cd4114ab4b3bcfb3576da40d394d8c340f80711c7e1849cdf32"
+    );
+    let door = catalog
+        .items
+        .iter()
+        .find(|item| item.name == "minecraft:wooden_door")
+        .map(|item| i32::from(item.runtime_id));
+    assert!(
+        catalog
+            .creative
+            .items
+            .iter()
+            .any(|item| Some(item.item.network_id) == door && item.item.block_runtime_id != 0)
     );
 }
 
