@@ -873,7 +873,7 @@ impl Level {
         self.members = members;
         self.finish_falls();
         self.fires.store(&mut self.world, self.ticks);
-        self.store_moving();
+        self.store_moving(|_| true);
         self.dropped.store_unsaved(&mut self.world);
         self.store_pending();
         let columns = self.world.unsaved_columns();
@@ -905,11 +905,11 @@ impl Level {
         }
     }
 
-    fn store_moving(&mut self) {
+    fn store_moving(&mut self, needs_mobs: impl FnMut(&[i32; 2]) -> bool) {
         let mut moving = self.projectiles.saved_tnt();
         self.orbs.saved(&mut moving);
         self.dropped.save_moving(moving);
-        self.dropped.save_mobs(self.mobs.saved());
+        self.dropped.save_mobs(self.mobs.saved(needs_mobs));
     }
 
     pub fn finish_save(&mut self, columns: &[SavedColumn], players: &[SavedPlayer]) {
@@ -2195,7 +2195,7 @@ impl Level {
                 self.stir(station, position);
             }
         }
-        self.store_moving();
+        self.store_moving(|chunk| !used.contains(chunk));
         self.dropped.store_unsaved(&mut self.world);
         self.dropped
             .store_chunks(&mut self.world, |chunk| !used.contains(&chunk));

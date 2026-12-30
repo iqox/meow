@@ -37,6 +37,7 @@ fn the_default_file_holds_the_default_values() {
     assert_eq!(config.world_folder, Path::new("worlds/main"));
     assert_eq!(config.game_mode, GameMode::Creative);
     assert!(config.gameplay.mobs);
+    assert!(!config.gameplay.mob_ai);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));
     assert_eq!(config.logs_kept, 14);
@@ -51,7 +52,7 @@ fn the_default_file_names_every_option() {
     let options = DEFAULT_FILE
         .lines()
         .filter(|line| !line.starts_with('#') && line.contains(" = "));
-    assert_eq!(options.count(), 39);
+    assert_eq!(options.count(), 40);
 }
 
 #[test]
@@ -80,6 +81,7 @@ fn every_option_can_be_changed() {
         difficulty = "hard"
         plants = false
         mobs = false
+        mob_ai = true
         [view]
         max_chunk_radius = 12
         [backups]
@@ -119,6 +121,7 @@ fn every_option_can_be_changed() {
             difficulty: Difficulty::Hard,
             plants: false,
             mobs: false,
+            mob_ai: true,
             ..GameplayConfig::default()
         },
         max_chunk_radius: 12,
@@ -392,8 +395,8 @@ fn a_world_name_cannot_leave_its_folder_or_name_a_device() {
     }
     let long = "a".repeat(33);
     let refused = [
-        "", "..", "../x", "a/b", "a\\b", "c:", "Arena", "a b", "a.redb", "ñ", "nul", "con", "com1",
-        "lpt9", &long,
+        "", "..", "../x", "a/b", "a\\b", "c:", "Arena", "a b", "a.redb", "Ã±", "nul", "con",
+        "com1", "lpt9", &long,
     ];
     for name in refused {
         assert!(WorldName::parse(name).is_err(), "{name}");

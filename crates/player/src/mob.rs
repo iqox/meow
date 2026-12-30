@@ -15,12 +15,14 @@ use crate::dropped_item::{Body, IDENTIFIER, MOTION, POSITION, Terrain, read_vect
 use crate::level::{Moving, chunk_of, is_inside};
 use crate::projectile::Target;
 
+mod navigation;
 mod thought;
 pub(crate) use thought::{Act, NearbyPlayer};
-use thought::{Brain, Cadence};
+use thought::{Behavior, Brain, Cadence};
 
 const FIRST_MOB: u64 = 1 << 47;
 const MAX_MOBS: usize = 5_000;
+const POSITION_STEPS_PER_BLOCK: f32 = 256.0;
 pub(crate) const MAX_SEEN: usize = 128;
 const DEATH_TICKS: u64 = 20;
 const FALL: u8 = 1;
@@ -43,6 +45,9 @@ type Chunk = [i32; 2];
 #[derive(Debug)]
 struct Species {
     name: &'static str,
+    behavior: Behavior,
+    pace: f64,
+    pause: u64,
     egg: &'static str,
     health: f32,
     width: f64,
@@ -109,6 +114,9 @@ fn species() -> &'static [Species] {
                 let mut fields = line.split_ascii_whitespace();
                 Some(Species {
                     name: fields.next()?,
+                    behavior: Behavior::read(fields.next()?)?,
+                    pace: fields.next()?.parse().ok()?,
+                    pause: fields.next()?.parse().ok()?,
                     egg: fields.next()?,
                     health: fields.next()?.parse().ok()?,
                     width: fields.next()?.parse().ok()?,
@@ -170,7 +178,7 @@ pub(crate) struct Mob {
     death: u64,
     hit_at: Option<u64>,
     event: Option<u8>,
-    moved: bool,
+    moved: Option<[f32; 3]>,
     flags_changed: bool,
     credited: Option<(u64, u8)>,
     brain: Brain,
@@ -312,7 +320,7 @@ impl Mobs {
         let chunk = chunk_of(mob.position());
         self.chunks.entry(chunk).or_default().insert(id);
         self.dirty.insert(chunk);
-        if mob.brain.behavior.is_some() {
+        if mob.species.behavior != Behavior::Still {
             self.cadence.insert(id);
         }
         self.all.insert(id, mob);
@@ -359,8 +367,11 @@ impl Mobs {
         self.insert(mob).is_some()
     }
 
-    pub(crate) fn saved(&mut self) -> impl Iterator<Item = (Chunk, Vec<Arc<NbtTag>>)> + '_ {
-        std::mem::take(&mut self.dirty).into_iter().map(|chunk| {
+    pub(crate) fn saved(
+        &mut self,
+        needs_save: impl FnMut(&Chunk) -> bool,
+    ) -> impl Iterator<Item = (Chunk, Vec<Arc<NbtTag>>)> {
+        self.dirty.extract_if(.., needs_save).map(|chunk| {
             let tags = self
                 .chunks
                 .get(&chunk)
@@ -435,6 +446,7 @@ impl Mobs {
                 continue;
             };
             let previous = mob.position;
+            let rotation = mob.brain.rotation();
             let old = chunk_of(mob.position());
             self.dirty.insert(old);
             if mob.death != 0 && tick >= mob.death {
@@ -451,8 +463,17 @@ impl Mobs {
                 self.rewards.push(mob.rewards(tick));
             }
             let new = chunk_of(mob.position());
-            mob.moved = previous != mob.position;
-            if mob.moved || mob.event.is_some() || mob.flags_changed {
+            mob.moved = (previous != mob.position || rotation != mob.brain.rotation()).then(|| {
+                let position = mob.position();
+                if self.cadence.enabled && mob.species.behavior != Behavior::Still {
+                    position.map(|axis| {
+                        (axis * POSITION_STEPS_PER_BLOCK).round() / POSITION_STEPS_PER_BLOCK
+                    })
+                } else {
+                    position
+                }
+            });
+            if mob.moved.is_some() || mob.event.is_some() || mob.flags_changed {
                 self.changed.insert(id);
             }
             if new != old {
@@ -467,7 +488,7 @@ impl Mobs {
     pub(crate) fn clear_updates(&mut self) {
         for id in std::mem::take(&mut self.changed) {
             if let Some(mob) = self.all.get_mut(&id) {
-                mob.moved = false;
+                mob.moved = None;
                 mob.event = None;
                 mob.flags_changed = false;
             }
@@ -491,10 +512,10 @@ impl Mob {
             death: 0,
             hit_at: None,
             event: None,
-            moved: false,
+            moved: None,
             flags_changed: false,
             credited: None,
-            brain: Brain::new(species.name),
+            brain: Brain::default(),
         }
     }
 
@@ -714,12 +735,12 @@ impl Mob {
             (self.velocity[1] - 0.08).max(terminal)
         };
         let drive = if thinks {
-            self.brain.drive(tick)
+            self.brain.drive(tick, self.position)
         } else {
             [0.0; 3]
         };
         let desired = std::array::from_fn(|axis| self.velocity[axis] + drive[axis]);
-        let mut step = terrain.clip(body, desired);
+        let mut step = self.driven_step(*terrain, body, drive, desired);
         let horizontal = [x + step[0], y, z + step[2]];
         if !terrain.world.is_editable(chunk_of(to_wire(horizontal)))
             || !is_inside(to_wire(horizontal))
@@ -727,7 +748,7 @@ impl Mob {
             step[0] = 0.0;
             step[2] = 0.0;
         }
-        self.ground = self.velocity[1] < 0.0 && step[1] > self.velocity[1];
+        self.ground = desired[1] < 0.0 && step[1] > desired[1];
         let drag = if in_liquid {
             0.8
         } else if self.ground {
@@ -735,7 +756,9 @@ impl Mob {
         } else {
             0.91
         };
-        self.brain.observe(drive, step);
+        if thinks {
+            self.brain.observe(drive, step);
+        }
         for (axis, step) in step.into_iter().enumerate() {
             self.position[axis] += step;
             self.velocity[axis] =
@@ -759,7 +782,7 @@ impl Mob {
         self.death != 0
             || !self.ground && !floats
             || self.velocity != [0.0; 3]
-            || drive != [0.0; 3]
+            || thinks && (drive != [0.0; 3] || self.brain.turning())
             || in_liquid
             || in_fire
             || self.fire != 0
@@ -853,18 +876,18 @@ impl Moving for Mob {
             kind: self.name(),
             position: self.position(),
             velocity: to_wire(self.velocity),
-            rotation: [0.0, self.brain.yaw, self.brain.yaw],
+            rotation: self.brain.rotation(),
             metadata,
         }))
     }
 
     fn movement(&self, id: u64) -> Option<GamePacket> {
-        self.moved.then(|| {
+        self.moved.map(|position| {
             GamePacket::MoveActorAbsolute(MoveActorAbsolute {
                 runtime_id: id,
                 flags: if self.ground { MOVE_FLAG_ON_GROUND } else { 0 },
-                position: self.position(),
-                rotation: [0.0, self.brain.yaw, self.brain.yaw],
+                position,
+                rotation: self.brain.rotation(),
             })
         })
     }

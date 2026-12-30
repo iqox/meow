@@ -1026,68 +1026,101 @@ impl Body {
 }
 
 impl Terrain<'_> {
+    fn shapes(&self, area: Body) -> impl Iterator<Item = ([i32; 3], Body)> {
+        let low = block_at([area.low[0], area.low[1] - TALLEST_OVERHANG, area.low[2]]);
+        let high = block_at(area.high);
+        (low[0]..=high[0])
+            .flat_map(move |x| (low[1]..=high[1]).map(move |y| (x, y)))
+            .flat_map(move |(x, y)| (low[2]..=high[2]).map(move |z| [x, y, z]))
+            .flat_map(|block| {
+                let boxes = self
+                    .world
+                    .block(block)
+                    .map_or(&[CollisionBox::CUBE][..], |block| {
+                        self.collision.boxes(block)
+                    });
+                let origin = block.map(f64::from);
+                boxes.iter().map(move |shape| {
+                    let body = Body {
+                        low: shape.min.map(f64::from),
+                        high: shape.max.map(f64::from),
+                    };
+                    (block, body.moved(origin))
+                })
+            })
+    }
+
     pub(crate) fn bodies(&self, area: Body) -> Vec<Body> {
-        let solids = self.solids(area).into_iter();
-        solids.map(|(_, body)| body).collect()
+        self.shapes(area).map(|(_, body)| body).collect()
     }
 
     pub(crate) fn solids(&self, area: Body) -> Vec<([i32; 3], Body)> {
-        let low = block_at([area.low[0], area.low[1] - TALLEST_OVERHANG, area.low[2]]);
-        let high = block_at(area.high);
-        let mut bodies = Vec::new();
-        for x in low[0]..=high[0] {
-            for y in low[1]..=high[1] {
-                for z in low[2]..=high[2] {
-                    let boxes = self
-                        .world
-                        .block([x, y, z])
-                        .map_or(&[CollisionBox::CUBE][..], |block| {
-                            self.collision.boxes(block)
-                        });
-                    let origin = [x, y, z].map(f64::from);
-                    bodies.extend(boxes.iter().map(|shape| {
-                        let body = Body {
-                            low: shape.min.map(f64::from),
-                            high: shape.max.map(f64::from),
-                        };
-                        ([x, y, z], body.moved(origin))
-                    }));
-                }
-            }
-        }
-        bodies
+        self.shapes(area).collect()
     }
 
     pub(crate) fn overlaps(&self, body: Body) -> bool {
-        self.bodies(body)
-            .iter()
-            .any(|other| (0..3).all(|axis| body.overlaps(other, axis)))
+        self.shapes(body)
+            .any(|(_, other)| (0..3).all(|axis| body.overlaps(&other, axis)))
     }
 
     pub(crate) fn clip(&self, mut body: Body, mut step: [f64; 3]) -> [f64; 3] {
         let target = body.moved(step);
-        let obstacles = self.bodies(Body {
+        let area = Body {
             low: std::array::from_fn(|axis| body.low[axis].min(target.low[axis])),
             high: std::array::from_fn(|axis| body.high[axis].max(target.high[axis])),
-        });
-        for axis in [1, 0, 2] {
-            let mut distance = step[axis];
-            for obstacle in &obstacles {
-                if (0..3).any(|other| other != axis && !body.overlaps(obstacle, other)) {
-                    continue;
-                }
-                if distance > 0.0 && body.high[axis] <= obstacle.low[axis] + CONTACT {
-                    distance = distance.min((obstacle.low[axis] - body.high[axis]).max(0.0));
-                } else if distance < 0.0 && body.low[axis] >= obstacle.high[axis] - CONTACT {
-                    distance = distance.max((obstacle.high[axis] - body.low[axis]).min(0.0));
+        };
+        let wanted = step;
+        let mut axes = [1, 0, 2].into_iter().filter(|&axis| wanted[axis] != 0.0);
+        let Some(first) = axes.next() else {
+            return step;
+        };
+        if let Some(second) = axes.next() {
+            let mut nearby = [body; 8];
+            let mut count = 0;
+            let mut rest = Vec::new();
+            for (_, obstacle) in self.shapes(area) {
+                if let Some(slot) = nearby.get_mut(count) {
+                    *slot = obstacle;
+                    count += 1;
+                } else {
+                    rest.push(obstacle);
                 }
             }
-            step[axis] = distance;
-            let mut shift = [0.0; 3];
-            shift[axis] = distance;
-            body = body.moved(shift);
+            for axis in [first, second].into_iter().chain(axes) {
+                let obstacles = nearby[..count].iter().chain(&rest).copied();
+                step[axis] = Self::clip_axis(body, step[axis], axis, obstacles);
+                let mut shift = [0.0; 3];
+                shift[axis] = step[axis];
+                body = body.moved(shift);
+            }
+        } else {
+            step[first] = Self::clip_axis(
+                body,
+                step[first],
+                first,
+                self.shapes(area).map(|(_, body)| body),
+            );
         }
         step
+    }
+
+    fn clip_axis(
+        body: Body,
+        mut distance: f64,
+        axis: usize,
+        obstacles: impl Iterator<Item = Body>,
+    ) -> f64 {
+        for obstacle in obstacles {
+            if (0..3).any(|other| other != axis && !body.overlaps(&obstacle, other)) {
+                continue;
+            }
+            if distance > 0.0 && body.high[axis] <= obstacle.low[axis] + CONTACT {
+                distance = distance.min((obstacle.low[axis] - body.high[axis]).max(0.0));
+            } else if distance < 0.0 && body.low[axis] >= obstacle.high[axis] - CONTACT {
+                distance = distance.max((obstacle.high[axis] - body.low[axis]).min(0.0));
+            }
+        }
+        distance
     }
 
     pub(crate) fn way_out(&self, body: Body) -> Option<[f64; 3]> {

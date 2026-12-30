@@ -124,6 +124,20 @@ fn the_creature_table_covers_the_eggs_and_names_real_items() {
     for row in include_str!("../crates/player/data/mobs.txt").lines() {
         let mut fields = row.split_ascii_whitespace();
         let name = fields.next().unwrap();
+        let behavior = fields.next().unwrap();
+        assert!(
+            matches!(
+                behavior,
+                "archer" | "flyer" | "grazer" | "hunter" | "still" | "swimmer" | "wander"
+            ),
+            "{name}: {behavior}"
+        );
+        let pace = fields.next().unwrap().parse::<f64>().unwrap();
+        assert!(
+            pace.is_finite() && (0.0..=0.5).contains(&pace),
+            "{name}: {pace}"
+        );
+        assert!(fields.next().unwrap().parse::<u64>().is_ok(), "{name}");
         let egg = fields.next().unwrap();
         if egg != "-" {
             known.insert(egg);

@@ -143,14 +143,18 @@ impl Level {
             let visible = wanted.as_ref().unwrap_or(&member.visible_mobs);
             for actor in self.mobs.changed.intersection(visible) {
                 if let Some(mob) = self.mobs.all.get(actor) {
-                    packets.extend(mob.events(*actor, member.visible_mobs.contains(actor)));
+                    let was_visible = wanted.is_none() || member.visible_mobs.contains(actor);
+                    packets.extend(mob.events(*actor, was_visible));
                 }
             }
             if let Some(wanted) = wanted {
                 member.visible_mobs = wanted;
             }
             if !packets.is_empty() {
-                views.entry(id).or_default().extend(packets);
+                views
+                    .entry(id)
+                    .and_modify(|pending| pending.append(&mut packets))
+                    .or_insert(packets);
             }
         }
         self.mobs.clear_updates();

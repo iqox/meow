@@ -76,6 +76,7 @@ Parts of the game that come with the server. Each switch is on by default. `fals
 | `fire` | Flint and steel and fire charges light fire, campfires, candles, and TNT, which explodes. Fire goes out by itself and does not spread |
 
 | `mobs` | Allows spawn eggs, `/summon`, and plugins to create creatures. Creatures only come from those sources or a saved world. Set `false` to disable new creatures from all three sources. |
+| `mob_ai` | Allows creatures near players to move and act on their own. Defaults to `false`. This setting does not make new creatures spawn. |
 
 Levels come from `experience`. Without it, only creative players can use the enchanting table and the anvil, unless a plugin gives levels.
 

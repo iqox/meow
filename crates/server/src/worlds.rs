@@ -290,6 +290,7 @@ impl WorldOpener {
             .named(name)
             .with_upgrades(Arc::clone(&self.upgrades));
         level.enable_mobs(self.config.gameplay.mobs);
+        level.enable_mob_ai(self.config.gameplay.mob_ai);
         level.teach(Arc::clone(&self.recipes));
         level.set_commands(vanilla_commands().map_err(io::Error::other)?);
         let installed = self.modules.install_in(&mut level);
