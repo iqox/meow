@@ -1,17 +1,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use xo_protocol::{Enchantment, GamePacket, RemoveActor};
+use xo_protocol::{Enchantment, GameMode, GamePacket, RemoveActor};
 
 use super::attack::reach_of;
 use super::{Level, LevelEvent, Moving, PlayerId};
-use crate::dropped_item::Terrain;
+use crate::combat::{Cause, Harm, MOB_ATTACK};
+use crate::dropped_item::{Terrain, to_wire};
 use crate::hit::push_from;
-use crate::mob::MAX_SEEN;
+use crate::mob::{Act, MAX_SEEN, NearbyPlayer};
+use crate::projectile::Projectile;
 use crate::stored_item::item_named;
 
 impl Level {
     pub const fn enable_mobs(&mut self, enabled: bool) {
         self.mobs.enable(enabled);
+    }
+
+    pub const fn enable_mob_ai(&mut self, enabled: bool) {
+        self.mobs.cadence.enabled = enabled;
     }
 
     pub fn spawn_mob(&mut self, kind: &str, position: [f32; 3]) -> Option<u64> {
@@ -79,7 +85,9 @@ impl Level {
         &mut self,
         relocated: &BTreeSet<PlayerId>,
         views: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
+        out: &mut Vec<(PlayerId, LevelEvent)>,
     ) {
+        self.plan_creatures(out);
         self.mobs.tick(
             Terrain {
                 world: &self.world,
@@ -146,5 +154,102 @@ impl Level {
             }
         }
         self.mobs.clear_updates();
+    }
+}
+
+impl Level {
+    fn plan_creatures(&mut self, out: &mut Vec<(PlayerId, LevelEvent)>) {
+        if !self.mobs.cadence.due(self.ticks) {
+            return;
+        }
+        let wheat = item_named("minecraft:wheat", &self.catalog).map(|item| item.network_id);
+        let players: Vec<_> = self
+            .members
+            .iter()
+            .filter_map(|(&id, member)| {
+                let player = member.session()?;
+                let mode = player.game_mode();
+                if !player.is_alive() || mode == GameMode::Spectator || Self::is_puppet(id) {
+                    return None;
+                }
+                Some(NearbyPlayer {
+                    id,
+                    eye: player.eye().map(f64::from),
+                    feet: player.position().map(f64::from),
+                    wheat: wheat.is_some_and(|wheat| {
+                        player
+                            .inventory()
+                            .held()
+                            .is_some_and(|held| held.network_id == wheat)
+                    }),
+                    target: matches!(mode, GameMode::Survival | GameMode::Adventure),
+                    visible: &member.visible_mobs,
+                })
+            })
+            .take(64)
+            .collect();
+        let terrain = Terrain {
+            world: &self.world,
+            blocks: &self.catalog.blocks,
+            collision: &self.catalog.collision,
+        };
+        for action in self.mobs.plan(terrain, &players, self.ticks) {
+            match action {
+                Act::Hit(id, away) => self.creature_damage(id, away, false, out),
+                Act::Shoot(id, origin, delta) => {
+                    let flight = (delta[0].hypot(delta[2]) / 1.45).ceil().max(1.0);
+                    let speed = [
+                        delta[0] / flight,
+                        delta[1] / flight + 0.025 * (flight + 1.0),
+                        delta[2] / flight,
+                    ];
+                    self.projectiles.launch(
+                        Projectile::mob_arrow(),
+                        Some(id),
+                        to_wire(origin),
+                        to_wire(speed),
+                    );
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    pub(super) fn creature_damage(
+        &mut self,
+        id: PlayerId,
+        [x, z]: [f64; 2],
+        arrow: bool,
+        out: &mut Vec<(PlayerId, LevelEvent)>,
+    ) {
+        let Some(combat) = self.combat else { return };
+        let Some(player) = self.player(id) else {
+            return;
+        };
+        let push_factor = 1.0 - player.knockback_resistance();
+        let distance = x.hypot(z);
+        let velocity = (distance > 0.0).then(|| {
+            [
+                (x / distance) as f32 * combat.push[0] * push_factor,
+                combat.push[1] * push_factor,
+                (z / distance) as f32 * combat.push[0] * push_factor,
+            ]
+        });
+        let base = if arrow { 2.0 } else { 3.0 };
+        let harm = Harm::Suffered {
+            base,
+            power: base,
+            cause: if arrow {
+                Cause::Projectile(None)
+            } else {
+                MOB_ATTACK
+            },
+            weapon: None,
+            is_critical: false,
+            push: velocity,
+        };
+        if self.harm(id, harm, out).is_some() {
+            self.wear_armour(id, base, out);
+        }
     }
 }

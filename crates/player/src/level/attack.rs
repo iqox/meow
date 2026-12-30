@@ -144,7 +144,7 @@ impl Level {
         });
     }
 
-    fn wear_armour(&mut self, id: PlayerId, base: f32, out: &mut Events) {
+    pub(super) fn wear_armour(&mut self, id: PlayerId, base: f32, out: &mut Events) {
         self.wear(id, out, |session, roll, packets| {
             session.wear_armour(base, roll, packets)
         });

@@ -48,6 +48,7 @@ pub struct Projectile {
     drag: f32,
     firework: Option<Firework>,
     launched_rocket: bool,
+    mob_arrow: bool,
     burning: bool,
     attached_to: Option<PlayerId>,
     item: Option<ItemStack>,
@@ -72,6 +73,7 @@ impl Projectile {
             drag: DEFAULT_DRAG,
             firework: None,
             launched_rocket: false,
+            mob_arrow: false,
             burning: false,
             attached_to: None,
             item: None,
@@ -101,6 +103,15 @@ impl Projectile {
     #[must_use]
     pub fn arrow() -> Self {
         Self::new("arrow").with_gravity(ARROW_GRAVITY)
+    }
+
+    #[must_use]
+    pub(crate) fn mob_arrow() -> Self {
+        Self {
+            mob_arrow: true,
+            stays: 20,
+            ..Self::arrow()
+        }
     }
 
     #[must_use]
@@ -483,6 +494,17 @@ impl Projectiles {
         self.flying.is_empty() && self.gone.is_empty() && self.bursts.is_empty()
     }
 
+    pub(crate) fn can_hit_mobs(&self) -> bool {
+        self.flying.values().any(|flying| {
+            let shot = &flying.projectile;
+            !shot.mob_arrow
+                && matches!(
+                    shot.kind.as_str(),
+                    "minecraft:arrow" | "minecraft:thrown_trident"
+                )
+        })
+    }
+
     pub(crate) fn all(&self) -> &BTreeMap<u64, Flying> {
         &self.flying
     }
@@ -736,7 +758,9 @@ impl Flying {
         }
         self.age += 1;
         let firework = self.projectile.firework.as_ref();
-        if self.age > firework.map_or(PROJECTILE_LIFE_TICKS, Firework::flight) {
+        if self.age > firework.map_or(PROJECTILE_LIFE_TICKS, Firework::flight)
+            || self.projectile.mob_arrow && self.age > 24
+        {
             return Flight::Lost;
         }
         if self.projectile.attached_to.is_some() {
@@ -835,10 +859,11 @@ impl Flying {
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
             .filter(|target| {
                 !target.is_mob
-                    || matches!(
-                        self.projectile.kind.as_str(),
-                        "minecraft:arrow" | "minecraft:thrown_trident"
-                    )
+                    || !self.projectile.mob_arrow
+                        && matches!(
+                            self.projectile.kind.as_str(),
+                            "minecraft:arrow" | "minecraft:thrown_trident"
+                        )
             })
             .filter(|target| {
                 Some(target.id) != thrower && !self.pierced.contains(&target.id) && is_seen(target)

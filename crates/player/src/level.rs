@@ -1697,9 +1697,9 @@ impl Level {
         self.show_heat(&mut views);
         self.tick_cameras(&mut views, out);
         self.show_players(&mut relocated, &mut views);
-        self.tick_mobs(&relocated, &mut views);
+        self.tick_mobs(&relocated, &mut views, out);
         let refused = self.tick_items(&relocated, &mut views);
-        let bursts = self.tick_projectiles(&mut views);
+        let bursts = self.tick_projectiles(&mut views, out);
         if !self.orbs.active.is_empty() || !gone_orbs.is_empty() {
             show_moving(&mut self.members, &gone_orbs, &self.orbs.active, &mut views);
         }
@@ -1937,6 +1937,7 @@ impl Level {
     fn tick_projectiles(
         &mut self,
         views: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
+        out: &mut Vec<(PlayerId, LevelEvent)>,
     ) -> Vec<FireworkBurst> {
         if self.projectiles.is_empty() {
             return Vec::new();
@@ -1947,7 +1948,9 @@ impl Level {
             (session.is_alive() && session.pose().gliding).then(|| session.position())
         });
         let mut targets = self.bodies();
-        targets.extend(self.mobs.targets());
+        if self.projectiles.can_hit_mobs() {
+            targets.extend(self.mobs.targets());
+        }
         let terrain = SolidTerrain {
             world: &self.world,
             blocks: &self.catalog.blocks,
@@ -1956,7 +1959,16 @@ impl Level {
         let members = &self.members;
         let hidden_from = |id| members.get(&id).map(|member| &member.hidden);
         let impacts = self.projectiles.tick(terrain, &targets, hidden_from);
-        self.facts.extend(impacts.into_iter().map(News::Landed));
+        for mut impact in impacts {
+            if impact.thrower.is_some_and(|id| self.mobs.owns(id)) {
+                if let crate::projectile::Struck::Player(player) = impact.struck {
+                    let [x, _, z] = impact.velocity;
+                    self.creature_damage(player, [f64::from(x), f64::from(z)], true, out);
+                }
+                impact.thrower = None;
+            }
+            self.facts.push_back(News::Landed(impact));
+        }
         let gone = self.projectiles.take_gone();
         let mut events = Vec::new();
         for (rocket, flying, hit_wall) in self.projectiles.take_bursts() {

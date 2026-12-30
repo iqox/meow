@@ -15,6 +15,10 @@ use crate::dropped_item::{Body, IDENTIFIER, MOTION, POSITION, Terrain, read_vect
 use crate::level::{Moving, chunk_of, is_inside};
 use crate::projectile::Target;
 
+mod thought;
+pub(crate) use thought::{Act, NearbyPlayer};
+use thought::{Brain, Cadence};
+
 const FIRST_MOB: u64 = 1 << 47;
 const MAX_MOBS: usize = 5_000;
 pub(crate) const MAX_SEEN: usize = 128;
@@ -132,6 +136,7 @@ pub(crate) struct Mobs {
     pub(crate) changed: BTreeSet<u64>,
     pub(crate) view_changed: bool,
     pub(crate) rewards: Vec<Rewards>,
+    pub(crate) cadence: Cadence,
 }
 
 impl Default for Mobs {
@@ -146,6 +151,7 @@ impl Default for Mobs {
             changed: BTreeSet::new(),
             view_changed: false,
             rewards: Vec::new(),
+            cadence: Cadence::default(),
         }
     }
 }
@@ -167,6 +173,7 @@ pub(crate) struct Mob {
     moved: bool,
     flags_changed: bool,
     credited: Option<(u64, u8)>,
+    brain: Brain,
 }
 
 #[derive(Debug)]
@@ -305,6 +312,9 @@ impl Mobs {
         let chunk = chunk_of(mob.position());
         self.chunks.entry(chunk).or_default().insert(id);
         self.dirty.insert(chunk);
+        if mob.brain.behavior.is_some() {
+            self.cadence.insert(id);
+        }
         self.all.insert(id, mob);
         self.awake.insert(id);
         self.view_changed = true;
@@ -313,6 +323,10 @@ impl Mobs {
 
     pub(crate) fn at(&self, chunk: Chunk) -> impl Iterator<Item = u64> {
         self.chunks.get(&chunk).into_iter().flatten().copied()
+    }
+
+    pub(crate) fn owns(&self, id: u64) -> bool {
+        (FIRST_MOB + 1..=FIRST_MOB + self.last).contains(&id)
     }
 
     pub(crate) fn targets(&self) -> impl Iterator<Item = Target> + '_ {
@@ -367,6 +381,7 @@ impl Mobs {
         for id in gone.flat_map(|(_, ids)| ids) {
             self.all.remove(&id);
             self.awake.remove(&id);
+            self.cadence.remove(id);
             self.view_changed = true;
         }
     }
@@ -404,6 +419,7 @@ impl Mobs {
             mob.credited = Some((tick, looting));
         }
         mob.velocity = push.map(f64::from);
+        mob.brain.pushed(mob.velocity, tick);
         if mob.species.rules & FIREPROOF == 0 && fire > mob.fire {
             mob.flags_changed |= mob.fire == 0;
             mob.fire = fire;
@@ -423,11 +439,12 @@ impl Mobs {
             self.dirty.insert(old);
             if mob.death != 0 && tick >= mob.death {
                 self.all.remove(&id);
+                self.cadence.remove(id);
                 self.leave(id, old);
                 self.view_changed = true;
                 continue;
             }
-            if mob.advance(&terrain, tick, combat) {
+            if mob.advance(&terrain, tick, combat, self.cadence.enabled) {
                 self.awake.insert(id);
             }
             if mob.event == Some(ACTOR_EVENT_DEATH) {
@@ -477,6 +494,7 @@ impl Mob {
             moved: false,
             flags_changed: false,
             credited: None,
+            brain: Brain::new(species.name),
         }
     }
 
@@ -638,7 +656,7 @@ impl Mob {
     }
 
     #[allow(clippy::cast_possible_truncation)]
-    fn advance(&mut self, terrain: &Terrain<'_>, tick: u64, combat: Combat) -> bool {
+    fn advance(&mut self, terrain: &Terrain<'_>, tick: u64, combat: Combat, thinks: bool) -> bool {
         if self.death != 0 {
             return true;
         }
@@ -695,7 +713,13 @@ impl Mob {
         } else {
             (self.velocity[1] - 0.08).max(terminal)
         };
-        let mut step = terrain.clip(body, self.velocity);
+        let drive = if thinks {
+            self.brain.drive(tick)
+        } else {
+            [0.0; 3]
+        };
+        let desired = std::array::from_fn(|axis| self.velocity[axis] + drive[axis]);
+        let mut step = terrain.clip(body, desired);
         let horizontal = [x + step[0], y, z + step[2]];
         if !terrain.world.is_editable(chunk_of(to_wire(horizontal)))
             || !is_inside(to_wire(horizontal))
@@ -711,13 +735,14 @@ impl Mob {
         } else {
             0.91
         };
+        self.brain.observe(drive, step);
         for (axis, step) in step.into_iter().enumerate() {
             self.position[axis] += step;
             self.velocity[axis] =
-                if (step - self.velocity[axis]).abs() > 0.000_01 || step.abs() < 0.001 {
+                if (step - desired[axis]).abs() > 0.000_01 || self.velocity[axis].abs() < 0.001 {
                     0.0
                 } else {
-                    step * if axis == 1 { 0.98 } else { drag }
+                    self.velocity[axis] * if axis == 1 { 0.98 } else { drag }
                 };
         }
         if in_liquid || self.ground {
@@ -734,6 +759,7 @@ impl Mob {
         self.death != 0
             || !self.ground && !floats
             || self.velocity != [0.0; 3]
+            || drive != [0.0; 3]
             || in_liquid
             || in_fire
             || self.fire != 0
@@ -827,7 +853,7 @@ impl Moving for Mob {
             kind: self.name(),
             position: self.position(),
             velocity: to_wire(self.velocity),
-            rotation: [0.0; 3],
+            rotation: [0.0, self.brain.yaw, self.brain.yaw],
             metadata,
         }))
     }
@@ -838,7 +864,7 @@ impl Moving for Mob {
                 runtime_id: id,
                 flags: if self.ground { MOVE_FLAG_ON_GROUND } else { 0 },
                 position: self.position(),
-                rotation: [0.0; 3],
+                rotation: [0.0, self.brain.yaw, self.brain.yaw],
             })
         })
     }
