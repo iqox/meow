@@ -14,18 +14,6 @@ const TARGET: &str = "wasm32-wasip1";
 const LOCAL_KIT: &str = "crates/plugin/Cargo.toml";
 const OUTER_PACKAGE: [&str; 2] = ["CARGO_MANIFEST_", "CARGO_PKG_"];
 const MAX_NAME_BYTES: usize = 64;
-const EXAMPLE: &str = r#"use xo::*;
-
-#[event]
-fn join(player: Player) {
-    player.message(format!("Welcome, {}!", player.name()));
-}
-
-#[command("Heals you")]
-fn heal(player: Player, amount: Option<u8>) {
-    player.heal(amount.unwrap_or(20));
-}
-"#;
 
 pub fn create_plugin(place: &Path, name: &str) -> Result<PathBuf, WorkshopError> {
     let is_plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
@@ -36,39 +24,43 @@ pub fn create_plugin(place: &Path, name: &str) -> Result<PathBuf, WorkshopError>
     let kit = if place.join(LOCAL_KIT).is_file() {
         r#"path = "../crates/plugin""#
     } else {
-        "git = \"https:\x2f\x2fgithub.com/iqox/xo\""
+        concat!(
+            "git = \"https:\x2f\x2fgithub.com/iqox/xo\", tag = \"v",
+            env!("CARGO_PKG_VERSION"),
+            "\""
+        )
     };
     let folder = place.join(name);
     fs::create_dir(&folder).map_err(|err| file_error(&folder, err))?;
-    let sources = folder.join("src");
-    fs::create_dir(&sources).map_err(|err| file_error(&sources, err))?;
-    let manifest = format!(
-        r#"[package]
-name = "{name}"
-version = "0.1.0"
-edition = "2024"
-
-[lib]
-crate-type = ["cdylib"]
-
-[dependencies]
-xo = {{ package = "xo-plugin", {kit} }}
-
-[profile.release]
-opt-level = "s"
-lto = true
-strip = true
-panic = "abort"
-
-[workspace]
-"#
-    );
+    let manifest = include_str!("../starter/Cargo.toml.in")
+        .replace("{name}", name)
+        .replace("{kit}", kit);
+    let snippets = crate::editors::snippets();
+    let sublime = crate::editors::sublime();
+    let rustrover = crate::editors::rustrover();
     let files = [
-        (folder.join("Cargo.toml"), manifest.as_str()),
-        (folder.join(".gitignore"), "/target/\n"),
-        (sources.join("lib.rs"), EXAMPLE),
+        ("Cargo.toml", manifest.as_str()),
+        (".gitignore", include_str!("../starter/.gitignore")),
+        ("src/lib.rs", include_str!("../starter/src/lib.rs")),
+        ("README.md", include_str!("../starter/README.md")),
+        (".vscode/xo.code-snippets", snippets.as_str()),
+        (
+            ".vscode/extensions.json",
+            include_str!("../starter/extensions.json"),
+        ),
+        (
+            "editors/README.md",
+            include_str!("../starter/editors/README.md"),
+        ),
+        ("editors/xo.sublime-completions", sublime.as_str()),
+        ("editors/xo.xml", rustrover.as_str()),
     ];
+    for directory in ["src", ".vscode", "editors"] {
+        let path = folder.join(directory);
+        fs::create_dir(&path).map_err(|err| file_error(&path, err))?;
+    }
     for (path, content) in files {
+        let path = folder.join(path);
         fs::write(&path, content).map_err(|err| file_error(&path, err))?;
     }
     Ok(folder)

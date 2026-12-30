@@ -12,71 +12,26 @@ use syn::{
     parse_macro_input,
 };
 
-type EventShape = (&'static str, &'static str, &'static [&'static str]);
+include!("events.rs");
 
-const EVENTS: [EventShape; 41] = [
-    ("start", "Start", &[]),
-    ("join", "Join", &["player"]),
-    ("leave", "Leave", &["player", "name"]),
-    ("chat", "Chat", &["player", "message"]),
-    ("break_block", "BreakBlock", &["player", "block"]),
-    ("place_block", "PlaceBlock", &["player", "block"]),
-    ("click_block", "ClickBlock", &["player", "block"]),
-    ("drop_item", "DropItem", &["player", "item"]),
-    ("hurt", "Hurt", &["player", "attacker", "amount", "cause"]),
-    ("moved", "Moved", &["player", "position"]),
-    ("death", "Death", &["player", "killer", "cause"]),
-    ("respawn", "Respawn", &["player"]),
-    ("use_item", "UseItem", &["player", "item"]),
-    ("release_item", "ReleaseItem", &["player", "item", "ticks"]),
-    ("consume", "Consume", &["player", "item"]),
-    ("click_player", "ClickPlayer", &["player", "other"]),
-    (
-        "projectile_hit",
-        "ProjectileHit",
-        &[
-            "projectile",
-            "thrower",
-            "player",
-            "block",
-            "position",
-            "velocity",
-        ],
-    ),
-    ("prepare", "Prepare", &[]),
-    ("tick", "Tick", &[]),
-    ("swing", "Swing", &["player"]),
-    (
-        "was_hurt",
-        "WasHurt",
-        &["player", "attacker", "amount", "cause"],
-    ),
-    ("dying", "Dying", &["player", "killer"]),
-    ("jump", "Jump", &["player"]),
-    ("land", "Land", &["player", "blocks"]),
-    ("sneak", "Sneak", &["player", "is_sneaking"]),
-    ("hold_slot", "HoldSlot", &["player", "slot"]),
-    ("broke_block", "BrokeBlock", &["player", "block"]),
-    ("placed_block", "PlacedBlock", &["player", "block"]),
-    ("pick_up_item", "PickUpItem", &["player", "item"]),
-    ("picked_up", "PickedUp", &["player", "item", "count"]),
-    ("craft", "Craft", &["player", "item", "count"]),
-    ("move_items", "MoveItems", &["player"]),
-    ("told", "Told", &["world", "message"]),
-    ("copy_failed", "CopyFailed", &["world", "reason"]),
-    ("scene_ended", "SceneEnded", &["player"]),
-    ("wrote_sign", "WroteSign", &["player", "block"]),
-    ("touched", "Touched", &["player", "display", "is_hit"]),
-    ("join_message", "JoinMessage", &["player"]),
-    ("leave_message", "LeaveMessage", &["name"]),
-    ("chat_format", "ChatFormat", &["player", "message"]),
-    (
-        "death_message",
-        "DeathMessage",
-        &["player", "killer", "cause"],
-    ),
-];
-const FARTHEST_GUESS: usize = 3;
+type EventShape = (&'static str, &'static str, &'static [&'static str], bool);
+
+macro_rules! event_shapes {
+    ($(($name:literal, $variant:literal, [$(($field:literal, $kind:literal)),*], $answer:ident, $description:literal),)*) => {
+        &[$(($name, $variant, &[$($field),*], is_text!($answer)),)*]
+    };
+}
+
+macro_rules! is_text {
+    (text) => {
+        true
+    };
+    ($other:ident) => {
+        false
+    };
+}
+
+const EVENTS: &[EventShape] = event_catalog!(event_shapes);
 
 #[proc_macro_attribute]
 pub fn event(_: TokenStream, item: TokenStream) -> TokenStream {
@@ -156,9 +111,13 @@ fn command_word(variant: &str) -> String {
 fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
     let name = &function.sig.ident;
     let known = EVENTS.iter().find(|(event, ..)| name == event);
-    let Some((event, variant, fields)) = known else {
-        let names = EVENTS.map(|(event, ..)| event);
-        let help = suggest(&name.to_string(), &names);
+    let Some((event, variant, fields, text)) = known else {
+        let written = name.to_string();
+        let help = EVENTS
+            .iter()
+            .map(|(event, ..)| *event)
+            .min_by_key(|event| (distance(&written, event), !event.starts_with(&written)))
+            .map_or_else(String::new, |event| format!("did you mean `{event}`?"));
         return Err(Error::new(
             name.span(),
             format!("there is no event `{name}`. {help}"),
@@ -174,9 +133,9 @@ fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
         }
         if !fields.iter().any(|field| parameter == *field) {
             let help = if fields.is_empty() {
-                "It has no parameters".to_owned()
+                "it has no event parameters".to_owned()
             } else {
-                suggest(&parameter.to_string(), fields)
+                format!("valid parameters: {}", fields.join(", "))
             };
             return Err(Error::new(
                 parameter.span(),
@@ -196,7 +155,7 @@ fn expand_event(function: &ItemFn) -> Result<Tokens, Error> {
     );
     let variant = format_ident!("{variant}");
     let export = format!("xo1:event:{event}");
-    let (receive, fallback) = if event.ends_with("_message") || *event == "chat_format" {
+    let (receive, fallback) = if *text {
         (
             quote!(::xo::inner::message_event),
             quote!(::core::option::Option::None),
@@ -319,16 +278,6 @@ fn is_player(kind: &Type) -> bool {
     };
     let last = path.path.segments.last();
     last.is_some_and(|last| last.ident == "Player")
-}
-
-fn suggest(written: &str, known: &[&str]) -> String {
-    let nearest = known.iter().min_by_key(|name| distance(written, name));
-    match nearest {
-        Some(name) if distance(written, name) <= FARTHEST_GUESS => {
-            format!("Did you mean `{name}`?")
-        }
-        _ => format!("Use one of these: {}", known.join(", ")),
-    }
 }
 
 fn distance(one: &str, other: &str) -> usize {

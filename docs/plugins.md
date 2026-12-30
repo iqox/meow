@@ -72,6 +72,33 @@ fn heal(player: Player, amount: Option<u8>) {
 }
 ```
 
+### Editor suggestions
+
+Open the plugin folder in VS Code and accept the recommended rust-analyzer
+extension. In a Rust file with `use xo::*;`, type `event` at the top level and
+press Ctrl+Space to see the event list. Type `event join` to narrow it down.
+Each suggestion describes when the event runs and inserts a full function.
+If you already wrote `#[event]`, type the event name alone on the next line,
+without `fn`, and choose the suggestion that has no attribute. Type `command`
+for a full command or `command_fn` after an existing command attribute.
+
+- In Sublime Text, choose **Browse Packages** from the **Preferences** menu and copy
+  `editors/xo.sublime-completions` into the `User` folder there. In a Rust
+  file, type `event`, an event name, or `command`, and press Ctrl+Space.
+- In RustRover, close the editor and copy `editors/xo.xml` into `templates`
+  in its [configuration directory](https://www.jetbrains.com/help/rust/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html#config-directory).
+  Create `templates` if needed. With Settings Sync for live templates, use
+  `settingsSync/templates`. Reopen the editor, choose **Insert Live Template**
+  from the **Code** menu and look for the xo group. You can also type `event_join` or
+  `command` and press Tab. After an existing `#[event]`, type `join` and
+  press Tab to insert just the function.
+
+If you mistype an event name, the compiler suggests the closest event.
+If a parameter name is wrong, it lists the names accepted by that event.
+Outside the xo source checkout, `xo new` pins the SDK to the release of the xo that ran it.
+The `join_message`, `leave_message`, `chat_format` and `death_message`
+templates require an SDK newer than that release.
+
 ### The Rust used here
 
 - `use xo::*;` brings in xo's plugin tools. `fn` starts a function.
