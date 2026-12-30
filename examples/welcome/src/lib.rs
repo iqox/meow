@@ -56,7 +56,7 @@ fn snow_round(player: Player) -> &'static str {
     player.teleport([4, 64, 4]);
     fill([3, 63, 3], [5, 63, 5], "snow");
     let title = Title::new("Go!").subtitle("Last one wins").times(0, 20, 5);
-    player.show_title(&title);
+    player.title(title);
     player.action_bar("Snow breaker ready");
     player.sidebar("Spleef", ["Players: 1", "Floor: snow"]);
     player.sound("random.click");

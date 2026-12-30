@@ -33,6 +33,18 @@ impl Title {
     }
 }
 
+impl<T: Into<String>> From<T> for Title {
+    fn from(text: T) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<&Title> for Title {
+    fn from(title: &Title) -> Self {
+        title.clone()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GameMode {
     Survival,

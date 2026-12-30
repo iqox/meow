@@ -5248,6 +5248,8 @@ fn ui_show(player: Player) {
     player.show_popup("Pop");
     player.show_tip("Tip");
     player.title("Hi");
+    player.title(Title::new("Round 2").subtitle("Last one wins"));
+    player.title(&Title::new("Round 3").times(0, 20, 5));
     player.clear_title();
     player.sound("random.click");
     player.stop_sound("random.click");
@@ -5541,6 +5543,12 @@ fn player_interface_movement_and_state_controls_work() {
             .iter()
             .any(|packet| *packet == GamePacket::SetTitle(SetTitle::Clear))
     );
+    for title in [
+        SetTitle::Subtitle("Last one wins".to_owned()),
+        SetTitle::Title("Round 3".to_owned()),
+    ] {
+        assert!(packets.contains(&GamePacket::SetTitle(title)));
+    }
     assert!(packets.iter().any(|packet| matches!(
         packet,
         GamePacket::StopSound(StopSound::Named(name)) if name == "random.click"

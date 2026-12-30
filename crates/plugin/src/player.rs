@@ -36,8 +36,8 @@ impl Player {
         order(Order::Message(self.0, text.into()));
     }
 
-    pub fn title(self, text: impl Into<String>) {
-        self.show_title(&Title::new(text));
+    pub fn title(self, title: impl Into<Title>) {
+        self.show_title(&title.into());
     }
 
     pub fn show_title(self, title: &Title) {

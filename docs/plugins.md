@@ -324,8 +324,8 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
 ## Showing things and playing sounds
 
 - `player.title("Go!")` shows a title on screen. For a subtitle or custom times,
-  build `Title::new("Go!").subtitle("Last one wins").times(0, 20, 5)` and call
-  `player.show_title(&title)`. `player.clear_title()` clears it.
+  use `player.title(Title::new("Go!").subtitle("Last one wins").times(0, 20, 5))`.
+  The times are in ticks. `player.clear_title()` clears it.
 - `player.action_bar("3 left")` shows text above the hotbar,
   `player.show_toast("Title", "Text")` shows a toast, `player.show_popup("Text")`
   shows a popup, and `player.show_tip("Text")` shows a tip.
