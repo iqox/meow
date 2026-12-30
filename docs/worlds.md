@@ -66,6 +66,6 @@ The original is not changed. The copy becomes the main world, so the command sto
 cargo run --release -- import "path/to/world" arena
 ```
 
-Player inventories, mobs, the Nether, and the End are not used by xo. The copy keeps them, but xo does not change them.
+Creatures of the imported world keep their place. Player inventories, the Nether, and the End are not used by xo. The copy keeps them, but xo does not change them.
 
 You can also copy the folder into `worlds` yourself, with a name such as `arena`. The command is better the first time, because it tells you which blocks or places xo cannot read.

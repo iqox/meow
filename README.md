@@ -27,7 +27,7 @@ This project is not driven by money. Nothing is being sold here, and there is no
 
 ## Status
 
-`xo` is in early development and has no releases yet. It supports Minecraft: Bedrock Edition **1.26.70** (protocol **2259**) only.
+`xo` is in early development. It supports Minecraft: Bedrock Edition **1.26.70** (protocol **2259**) only.
 
 **What works**
 
@@ -45,7 +45,8 @@ This project is not driven by money. Nothing is being sold here, and there is no
 - Dropping items, picking them up, and saving them with the world
 - Day and night, with the same time for everyone
 - Health, armour, fall damage, and combat between players
-- Hunger, healing with food, cakes, starvation, and experience
+- Hunger, healing with food, cakes, starvation, and experience orbs
+- The creatures of the game, created with their eggs, `/summon`, or a plugin, which take damage, drop their items, and are saved with the world. They do not move on their own yet, and they never appear by themselves
 - Effects, such as poison and regeneration, from golden apples, potions, milk, and bad food
 - Bows, crossbows, tridents, pearls, fishing, splash potions, lingering potions, wind charges, firework rockets, experience bottles, snowballs, and eggs
 - Crafting by hand and at the crafting table, furnaces, blast furnaces, and smokers, with the recipes of the game
@@ -64,14 +65,14 @@ This project is not driven by money. Nothing is being sold here, and there is no
 
 **What does not exist yet**
 
-- Experience orbs
+- Creatures that act on their own
 - The Nether and the End
-- Vehicles, armour stands, and other entities
+- Vehicles and armour stands
 
 **What `xo` will not have**
 
-- Mobs with artificial intelligence
 - Redstone
+- Creatures that appear by themselves
 
 `xo` has been tested mainly on Windows, with few players, and by clients on the same computer. Do not run it as a public server yet.
 
@@ -170,7 +171,7 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Player inventories, mobs, and other dimensions are kept but not used.
+The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `xo` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Creatures keep their place. Player inventories and other dimensions are kept but not used.
 
 ### Settings
 
