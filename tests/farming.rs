@@ -1,5 +1,5 @@
 use xo_gameplay::plants;
-use xo_player::{PlayerId, Zone, ZoneRules, Zones};
+use xo_player::{Control, Module, PlayerId, Zone, ZoneRules, Zones};
 use xo_protocol::{GameMode, GamePacket, WORLD_EVENT_CROP_GROWTH};
 use xo_testing::{GROUND, TestServer};
 
@@ -508,6 +508,45 @@ fn only_the_leaves_of_a_felled_tree_wither() {
         }
     }
     assert!(tree_blocks(&server, "oak_leaves").is_empty());
+}
+
+#[test]
+fn unsupported_leaves_decay_at_the_measured_rate() {
+    struct Canopy(bool);
+
+    impl Module for Canopy {
+        type Player = ();
+
+        fn ticked(&mut self, level: &mut Control<'_, Self>) {
+            if !std::mem::take(&mut self.0) {
+                return;
+            }
+            let leaves = level.block("oak_leaves").unwrap();
+            let marked = level.with_block_property(leaves, "update_bit", 1).unwrap();
+            let natural = level
+                .with_block_property(marked, "persistent_bit", 0)
+                .unwrap();
+            let placed = level
+                .with_block_property(marked, "persistent_bit", 1)
+                .unwrap();
+            let blocks =
+                canopy().flat_map(|[x, y, z]| [([x, y, z], natural), ([x, y, z + 1], placed)]);
+            level.set_blocks(&blocks.collect::<Vec<_>>()).unwrap();
+        }
+    }
+
+    fn canopy() -> impl Iterator<Item = [i32; 3]> {
+        (-16..16).flat_map(|x| (-8..8).map(move |z| [x * 2, GROUND + 17, z * 4]))
+    }
+
+    let (mut server, _) = farm(None);
+    server.level_mut().install(Canopy(true)).unwrap();
+    server.tick();
+    server.ticks(1_000);
+    let leaves = |position| server.block_at(position) == Some("minecraft:oak_leaves");
+    let natural = canopy().filter(|&position| leaves(position)).count();
+    assert!((280..=350).contains(&natural), "{natural}");
+    assert!(canopy().all(|[x, y, z]| leaves([x, y, z + 1])));
 }
 
 #[test]

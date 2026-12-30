@@ -5,6 +5,7 @@ use xo_player::{Control, Level};
 use crate::plants::Plants;
 
 const LONGEST_BRANCH: usize = 5;
+const DECAY_CHANCE: f64 = 2.0 / 3.0;
 const IS_LOOSE: &str = "update_bit";
 const IS_PLACED: &str = "persistent_bit";
 pub(crate) const SIDES: [[i32; 3]; 6] = [
@@ -52,6 +53,9 @@ pub(crate) fn wither(level: &mut Control<'_, Plants>, position: [i32; 3], leaves
         if let Some(firm) = level.with_block_property(leaves, IS_LOOSE, 0) {
             let _ = level.set_block(position, firm);
         }
+        return;
+    }
+    if level.roll() >= DECAY_CHANCE {
         return;
     }
     let air = level.world().air();
