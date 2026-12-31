@@ -1,9 +1,9 @@
-use xo_player::{
+use meow_player::{
     BarColour, BossBar, ChatLine, Control, MAX_SIDEBAR_LINES, Module, PlayerId, Sidebar, Sound,
     Title,
 };
-use xo_protocol::{BossChange, GameMode, GamePacket, ScoreChange, SetTitle, StopSound, Text};
-use xo_testing::TestServer;
+use meow_protocol::{BossChange, GameMode, GamePacket, ScoreChange, SetTitle, StopSound, Text};
+use meow_testing::TestServer;
 
 type Act = fn(&mut Control<'_, Painter>, PlayerId, &str);
 

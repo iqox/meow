@@ -1,11 +1,11 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use xo_config::{
+use meow_config::{
     ConfigError, DEFAULT_FILE, Difficulty, GameplayConfig, LandConfig, MAX_PEER_PORTS, PacksConfig,
     ServerConfig, WorldName,
 };
-use xo_protocol::GameMode;
+use meow_protocol::GameMode;
 
 fn parse(source: &str) -> ServerConfig {
     match ServerConfig::parse(source) {
@@ -25,7 +25,7 @@ fn refused(source: &str) -> String {
 fn the_default_file_holds_the_default_values() {
     let config = parse(DEFAULT_FILE);
     assert_eq!(config, parse(""));
-    assert_eq!(config.name, "A xo server");
+    assert_eq!(config.name, "A meow server");
     assert_eq!((config.port, config.max_players), (19_132, 20));
     assert_eq!(config.listen_address, None);
     assert_eq!(config.public_address, None);
@@ -344,7 +344,7 @@ fn mistakes_in_the_file_say_where_they_are() {
         ("port = 1", "line 1", "port"),
         ("[server]\nport = \"19132\"", "line 2", "i64"),
         ("[server]\nport = 1\nport = 2", "line 3", "duplicate"),
-        ("[server]\nname = A xo server", "line 2", "name = A"),
+        ("[server]\nname = A meow server", "line 2", "name = A"),
         ("[server", "line 1", "[server"),
     ];
     for (source, line, detail) in cases {

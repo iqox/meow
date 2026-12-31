@@ -2,21 +2,21 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use redb::{Database, TableDefinition};
-use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot};
-use xo_config::WorldName;
-use xo_player::{
+use meow_config::WorldName;
+use meow_player::{
     AccountKey, Change, ChangeAnswer, ChatLine, Control, DataAnswer, DataError, DataOutcome,
     DataRequest, Found, Key, Ledger, MAX_CHANGE_STEPS, MAX_RECORD_BYTES, MAX_WAITING_DATA_REQUESTS,
     MAX_WORDS_BYTES, MemoryLedger, Module, Modules, Number, Owner, PlayerId, PlayerProfile, Record,
     Setup, SetupError, Standing, Words,
 };
-use xo_plugins::PluginConfigs;
-use xo_protocol::GameMode;
-use xo_server::{LedgerOrder, LedgerThread};
-use xo_storage::SavedData;
-use xo_testing::TestServer;
+use meow_plugins::PluginConfigs;
+use meow_protocol::GameMode;
+use meow_server::{LedgerOrder, LedgerThread};
+use meow_storage::SavedData;
+use meow_testing::TestServer;
+use redb::{Database, TableDefinition};
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, oneshot};
 
 const COINS: Number = Number::ranked("test:coins");
 const LIVES: Number = Number::new("test:lives");
@@ -30,7 +30,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-ledger-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-ledger-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)

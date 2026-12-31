@@ -1,6 +1,6 @@
-use xo_player::{Breaking, ChatLine, Control, Module, PlayerId, Zone, ZoneRules, Zones};
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::{GROUND, TestServer};
+use meow_player::{Breaking, ChatLine, Control, Module, PlayerId, Zone, ZoneRules, Zones};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::{GROUND, TestServer};
 
 const FLOOR: [i32; 3] = [2, GROUND, 2];
 const ABOVE: [i32; 3] = [2, GROUND + 1, 2];

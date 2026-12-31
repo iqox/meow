@@ -4,23 +4,23 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
-use xo_config::AccessList;
-use xo_player::{Caller, ServerRequest};
-use xo_protocol::{BlockPalette, GameMode};
-use xo_server::{BackupFolder, wait_after_failures};
-use xo_storage::{Storage, StorageError, StoredPlayer, WorldBackup};
-use xo_testing::TestServer;
-use xo_world::{BlockUpgrades, Column, UnsavedColumn};
+use meow_config::AccessList;
+use meow_player::{Caller, ServerRequest};
+use meow_protocol::{BlockPalette, GameMode};
+use meow_server::{BackupFolder, wait_after_failures};
+use meow_storage::{Storage, StorageError, StoredPlayer, WorldBackup};
+use meow_testing::TestServer;
+use meow_world::{BlockUpgrades, Column, UnsavedColumn};
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-backup-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-backup-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -182,7 +182,7 @@ fn backups_with_the_list_of_before_are_still_known() {
     let old = make(&backups, 0, &["world.redb"]);
     let header = "# A backup made by xo. To restore it, stop the server and copy the files\n\
         # of this list over the ones of the server.\n";
-    let list = folder.file(&old).join("xo-backup.txt");
+    let list = folder.file(&old).join("meow-backup.txt");
     fs::write(list, format!("{header}world.redb\n")).unwrap();
     assert_eq!(backups.newest().unwrap(), Some(on_day(0)));
     make(&backups, 1, &["world.redb"]);
@@ -237,20 +237,38 @@ fn files_the_server_did_not_make_are_never_removed() {
 }
 
 #[test]
+fn backups_made_under_the_old_name_are_still_known_and_replaced() {
+    let folder = Folder::new("renamed");
+    let backups = BackupFolder::new(folder.0.clone());
+    let old = make(&backups, 0, &WORLDS);
+    let list = folder.file(&old).join("meow-backup.txt");
+    let written = fs::read_to_string(&list).unwrap();
+    let renamed = written.replace("made by meow", "made by xo");
+    assert_ne!(written, renamed);
+    fs::write(folder.file(&old).join("xo-backup.txt"), renamed).unwrap();
+    fs::remove_file(&list).unwrap();
+    assert_eq!(backups.newest().unwrap(), Some(on_day(0)));
+
+    make(&backups, 1, &WORLDS);
+    assert_eq!(backups.prune(1).unwrap(), 1);
+    assert!(!folder.file(&old).exists());
+}
+
+#[test]
 fn a_list_that_points_outside_its_backup_is_not_followed() {
     let folder = Folder::new("outside");
     let backups = BackupFolder::new(folder.0.clone());
     let old = make(&backups, 0, &WORLDS);
     make(&backups, 1, &WORLDS);
     fs::write(folder.file("mine.redb"), "mine").unwrap();
-    let list = folder.file(&old).join("xo-backup.txt");
+    let list = folder.file(&old).join("meow-backup.txt");
     let changed = fs::read_to_string(&list).unwrap() + "../mine.redb\n";
     fs::write(&list, changed).unwrap();
     assert_eq!(backups.prune(1).unwrap(), 0);
     assert!(folder.file("mine.redb").exists());
     assert!(folder.file(&old).join("world.redb").exists());
 
-    for wrong in ["../world.redb", "", "xo-backup.txt", "a\nb.redb", "./.."] {
+    for wrong in ["../world.redb", "", "meow-backup.txt", "a\nb.redb", "./.."] {
         let begun = backups.begin(on_day(5), &[PathBuf::from(wrong)]);
         assert!(begun.is_err(), "{wrong:?}");
     }

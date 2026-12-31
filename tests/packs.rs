@@ -2,20 +2,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
-use xo_config::PacksConfig;
-use xo_pack::{
+use meow_config::PacksConfig;
+use meow_pack::{
     CHUNK_BYTES, CHUNK_INTERVAL_MS, DeliveryError, MAX_PACK_FILES, MAX_PACKS, MAX_UNPACKED_BYTES,
     Pack, PackDelivery, PackError, PackSet,
 };
-use xo_player::Setup;
-use xo_protocol::{
+use meow_player::Setup;
+use meow_protocol::{
     GameMode, GamePacket, OfferedPack, PackOffer, PackResponse, ProtocolError,
     ResourcePackChunkData, ResourcePackChunkRequest, ResourcePackClientResponse,
     ResourcePackDataInfo, ResourcePackStack, SpawnAction, SpawnCatalog, SpawnSequence,
     SpawnSettings, uuid_text,
 };
-use xo_server::read_packs;
-use xo_testing::zip_archive;
+use meow_server::read_packs;
+use meow_testing::zip_archive;
 
 const UUID: &str = "01234567-89ab-cdef-0123-456789abcdef";
 const KEY: &str = "0123456789abcdef0123456789ABCDEF";
@@ -432,7 +432,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str, files: &[(&str, &[u8])]) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-packs-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-packs-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         for (name, content) in files {
@@ -473,7 +473,7 @@ fn the_folder_of_packs_is_read_in_order() {
     assert!(setup.pack(module).is_ok());
     let packs = read_packs(&folder.0, &config, &mut setup).unwrap();
     let offer = packs.offer();
-    assert_eq!(packs.packs()[0].name(), "xo quiet hits");
+    assert_eq!(packs.packs()[0].name(), "meow quiet hits");
     let last = |pack: &OfferedPack| pack.uuid[15];
     let order: Vec<u8> = offer.packs[1..].iter().map(last).collect();
     assert_eq!(order, [4, 3, 1, 2]);
@@ -490,7 +490,7 @@ fn the_folder_of_packs_is_read_in_order() {
 
 #[test]
 fn a_server_without_packs_offers_nothing() {
-    let missing = std::env::temp_dir().join("xo-there-is-no-such-folder");
+    let missing = std::env::temp_dir().join("meow-there-is-no-such-folder");
     let config = PacksConfig {
         is_required: true,
         ..PacksConfig::default()

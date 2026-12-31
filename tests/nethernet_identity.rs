@@ -1,18 +1,18 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use meow_nethernet::{
+    Fingerprint, IdentityError, MAX_FINGERPRINTS, MAX_HOST_ADDRESSES, MAX_SDP_LINE_BYTES,
+    MAX_SDP_LINES, SdpError, ServerIdentity, canonical_fingerprints, parse_offer,
+    verify_client_assertion,
+};
+use meow_protocol::{
+    AuthError, LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, public_key_spki_from_scalar,
+};
 use p384::PublicKey;
 use p384::ecdsa::signature::{Signer, Verifier};
 use p384::ecdsa::{Signature, SigningKey, VerifyingKey};
 use p384::pkcs8::DecodePublicKey;
 use serde_json::Value;
-use xo_nethernet::{
-    Fingerprint, IdentityError, MAX_FINGERPRINTS, MAX_HOST_ADDRESSES, MAX_SDP_LINE_BYTES,
-    MAX_SDP_LINES, SdpError, ServerIdentity, canonical_fingerprints, parse_offer,
-    verify_client_assertion,
-};
-use xo_protocol::{
-    AuthError, LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, public_key_spki_from_scalar,
-};
 
 const NOW: i64 = 1_800_000_000;
 const ISSUER: &str = "test-issuer";
@@ -87,7 +87,7 @@ fn identity_attribute(token: &str, fingerprints: &str, protocol: &str) -> String
     STANDARD.encode(envelope.to_string())
 }
 
-fn verify(sdp: &str) -> Result<xo_nethernet::ClientIdentity, IdentityError> {
+fn verify(sdp: &str) -> Result<meow_nethernet::ClientIdentity, IdentityError> {
     let verifier = LoginVerifier::new(FakeOidc).unwrap();
     verify_client_assertion(&parse_offer(sdp.as_bytes()).unwrap(), &verifier, NOW)
 }
@@ -228,7 +228,7 @@ fn rejects_tampered_or_unauthorized_assertions() {
 
 #[test]
 fn signed_answer_carries_a_verifiable_server_assertion() {
-    let server = ServerIdentity::new(&scalar(5), "xo.example").unwrap();
+    let server = ServerIdentity::new(&scalar(5), "meow.example").unwrap();
     let answer = offer_sdp(DIGEST, None);
     let signed = server.sign_answer(&answer, NOW).unwrap();
 
@@ -243,7 +243,7 @@ fn signed_answer_carries_a_verifiable_server_assertion() {
     assert_eq!(parsed.sanitized_sdp, answer);
     let envelope: Value =
         serde_json::from_slice(&STANDARD.decode(parsed.identity.unwrap()).unwrap()).unwrap();
-    assert_eq!(envelope["idp"]["domain"], "xo.example");
+    assert_eq!(envelope["idp"]["domain"], "meow.example");
     assert_eq!(envelope["idp"]["protocol"], "default");
     let assertion: Value = serde_json::from_str(envelope["assertion"].as_str().unwrap()).unwrap();
 
@@ -288,10 +288,10 @@ fn signed_answer_carries_a_verifiable_server_assertion() {
 #[test]
 fn server_identity_rejects_bad_keys_and_unsignable_answers() {
     assert!(matches!(
-        ServerIdentity::new(&[0; 48], "xo"),
+        ServerIdentity::new(&[0; 48], "meow"),
         Err(IdentityError::InvalidPrivateKey)
     ));
-    let server = ServerIdentity::new(&scalar(5), "xo").unwrap();
+    let server = ServerIdentity::new(&scalar(5), "meow").unwrap();
     assert_eq!(
         server
             .sign_answer("v=0\r\nm=application 9\r\n", NOW)

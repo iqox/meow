@@ -1,0 +1,130 @@
+# Settings of the meow server. Restart the server to apply a change, or type
+# `reload` for the name, the description, max_players, [backups], and [logs].
+# An option that is missing uses the value shown here.
+
+[server]
+# Name shown in the server list, from 1 to 64 characters.
+name = "A meow server"
+# Second line of the server list, up to 64 characters.
+description = "https://github.com/iqox/meow"
+# Port used for both TCP and UDP.
+port = 19132
+# IPv4 or IPv6 address of this computer that the server listens on.
+# Leave empty to listen on all addresses, or write "127.0.0.1" to let in only
+# players on this computer without Windows Firewall asking.
+listen_address = ""
+# Public IPv4 or IPv6 address that your router forwards to this server.
+# Leave empty if players only join on the same network, or only use RakNet.
+public_address = ""
+# Small UDP port range for NetherNet players, such as "20000-20099".
+# Forward these UDP ports in your router, or leave empty for any free port.
+peer_ports = ""
+# Players allowed at the same time, from 1 to 256.
+max_players = 20
+# Require an Xbox account. If this is false, anyone can join under any name.
+xbox_auth = true
+# Announce the server in the LAN list on UDP port 7551.
+lan = true
+# Connections allowed from one IP address, from 1 to 256.
+# Raise it if players reach the server through a proxy.
+max_connections_per_address = 8
+# Temporary copies of worlds that plugins can keep open at the same time,
+# from 0 to 512. Each one needs about 1 MB of memory, or more if its map is big.
+max_copies = 128
+
+[world]
+# Folder that keeps the world and its players. Separate folders with /, not \.
+folder = "worlds/main"
+# "creative", "survival", "adventure", or "spectator".
+# A player whose mode was changed with /gamemode keeps it.
+game_mode = "creative"
+# Land of the places nobody has changed yet: "flat" or "terrain".
+# A world remembers the one it had, so this line can be missing.
+# generator = "terrain"
+# Whole number that decides the shape of the land. 0 if it was never written.
+# seed = 1234
+
+# Other worlds are opened with the server. Repeat this block for each one.
+# Worlds in the folder `worlds` are opened too, without writing them here.
+# [[worlds]]
+# name = "arena"
+# folder = "worlds/arena"
+# game_mode = "survival"
+# generator = "terrain"
+# seed = 1234
+
+[gameplay]
+# Parts of the game that come with the server. false turns one off in every
+# world.
+# Falls, the void, and other players hurt.
+combat = true
+# Bows, crossbows, tridents, pearls, and splash potions.
+projectiles = true
+# Running and jumping tire, food feeds, and a full bar heals.
+hunger = true
+# Hunger difficulty: peaceful, easy, normal, or hard.
+difficulty = "easy"
+# Lava, fire, cactus, drowning, and being buried hurt.
+hazards = true
+# Golden apples, potions, milk, and bad food do what they do in the game.
+meals = true
+# Ores, furnaces, and beaten players give experience.
+experience = true
+# Recipes of the game, by hand and at the crafting table.
+crafting = true
+# Furnaces, blast furnaces, and smokers cook.
+furnaces = true
+# The enchanting table offers enchantments for levels and lapis lazuli.
+enchanting = true
+# Anvils repair, combine, and rename, and they wear out.
+anvils = true
+# Water and lava flow, and buckets work.
+liquids = true
+# Sand, gravel, and concrete powder fall.
+gravity = true
+# Hoes till, shovels make paths, axes strip logs, bone meal works, water and rain wet farmland and landing on it ruins it, crops need light, leaves without a tree wither, and crops, trees, melons, pumpkins, berries, nether wart, sugar cane, and cactus grow.
+plants = true
+# Beds: sleeping skips the night and sets where a player appears after dying.
+beds = true
+# Item frames and glow item frames show an item, turn it, and give it back.
+frames = true
+# Paintings hang on walls and break when hit.
+paintings = true
+# Flint and steel and fire charges light fire, campfires, candles, and TNT, which explodes.
+fire = true
+# Eggs, summon commands, and plugins can create creatures. They never appear on their own.
+mobs = true
+# Experimental: creatures near players walk, look around, and act on their own.
+mob_ai = false
+
+[view]
+# Greatest distance, in chunks, that a player can see, from 4 to 12.
+# A higher value needs more memory and more bandwidth.
+max_chunk_radius = 8
+
+[backups]
+# Minutes between automatic copies of every world, from 1 to 10080, which is a
+# week. They go to the folder `backups`. 0 leaves only those made with /backup now.
+interval = 360
+# Backups kept, from 1 to 1000. The oldest one is removed when there are more.
+keep = 10
+
+[logs]
+# Days kept in the folder `logs`, one file for each day, from 1 to 1000. 0 writes
+# no files, only the terminal.
+keep = 14
+
+[packs]
+# A tiny pack that leaves only the sound of the damage when players fight. It
+# silences the swings, the strong hits, and the critical hits.
+quiet_hits = true
+# Resource packs are the .mcpack and .zip files in the folder `packs`.
+# If this is true, a player who does not accept them cannot join.
+required = false
+# Packs in the order they are applied, by file name. The others go after them.
+order = []
+
+# Addresses where players download a pack faster than from this server. The
+# same file must be in the folder `packs`.
+# [packs.urls]
+# "base.mcpack" = "https://example.com/base.mcpack"

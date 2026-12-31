@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
-use xo_player::{
+use meow_player::{
     Cause, Combat, Control, Effect, Module, PlayerControl, PlayerId, PlayerProfile, seconds,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_INVISIBLE, ActorMetadata, EffectChange, Emote,
     GameMode, GamePacket, HudElement, METADATA_FLAGS, METADATA_VISIBLE_EFFECTS, MetadataValue,
     SetHud, Skin,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut PlayerControl<'_>) + Send>;
 

@@ -1,9 +1,9 @@
-use xo_gameplay::with_features;
-use xo_player::{Control, Module, Modules, PlayerId};
-use xo_protocol::{
+use meow_gameplay::with_features;
+use meow_player::{Control, Module, Modules, PlayerId};
+use meow_protocol::{
     BlockAction, GameMode, GamePacket, HeldItem, InventoryTransaction, PlayerAction, UseItem,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 const ROUNDS: u32 = 1_500;
 const ITEMS: [&str; 16] = [

@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use xo_protocol::{
+use meow_protocol::{
     AuthoredText, AvailableCommand, CommandMessage, CommandOrigin, CommandOutput, CommandParameter,
     CommandParameterType, CommandRequest, GameMode, GamePacket, ProtocolError, Text,
 };

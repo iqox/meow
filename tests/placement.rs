@@ -1,16 +1,16 @@
 use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     BlockEffect, Containers, DroppedItems, Placing, PlayOutcome, PlaySession, PlaySettings,
     is_replaceable, merged_slab, oriented_block,
 };
-use xo_protocol::{
+use meow_protocol::{
     BlockPalette, CreativeContent, CreativeItem, GameMode, GamePacket, HeldItem,
     InventoryTransaction, ItemStack, SlotRef, SpawnCatalog, StackAction, StackRequest, UseItem,
 };
-use xo_world::World;
+use meow_world::World;
 
 const HOTBAR: u8 = 28;
 const CREATED: u8 = 60;
@@ -37,7 +37,7 @@ impl Player {
             &mut self.world,
             &mut self.containers,
             &mut self.dropped,
-            &mut |_: [i32; 3], _: &[xo_protocol::CollisionBox]| false,
+            &mut |_: [i32; 3], _: &[meow_protocol::CollisionBox]| false,
             packet,
             out,
         )
@@ -58,7 +58,7 @@ impl Deref for Player {
 
 fn palette() -> Arc<BlockPalette> {
     static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-        Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+        Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
     });
     Arc::clone(&PALETTE)
 }

@@ -2,10 +2,10 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
-use xo_player::{Modules, PlayerId};
-use xo_plugins::{Plugin, Plugins};
-use xo_protocol::GameMode;
-use xo_testing::TestServer;
+use meow_player::{Modules, PlayerId};
+use meow_plugins::{Plugin, Plugins};
+use meow_protocol::GameMode;
+use meow_testing::TestServer;
 
 const FLOOR: [i32; 3] = [40, 120, 40];
 const FALLEN: [f32; 3] = [40.0, 114.0, 40.0];

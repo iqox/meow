@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use xo_protocol::BlockPalette;
-use xo_storage::{Storage, StoredPlayer};
-use xo_world::{BlockUpgrades, Column, UnsavedColumn};
+use meow_protocol::BlockPalette;
+use meow_storage::{Storage, StoredPlayer};
+use meow_world::{BlockUpgrades, Column, UnsavedColumn};
 
 const COLUMNS: i32 = 24;
 const PLAYERS: u8 = 12;
@@ -13,14 +13,14 @@ const CUTS: usize = 60;
 type Files<'a> = &'a [(&'a str, &'a [u8])];
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-power-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-power-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)

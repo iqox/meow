@@ -4,13 +4,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::BytesMut;
-use xo_gameplay::{terrain, with_features};
-use xo_player::{Control, Module, Modules, PlayerId, Projectile};
-use xo_plugins::{Plugin, Plugins};
-use xo_protocol::{BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, GameMode};
-use xo_storage::Storage;
-use xo_testing::{GROUND, TestServer, catalog};
-use xo_world::{BlockUpgrades, Column, UnsavedColumn, World};
+use meow_gameplay::{terrain, with_features};
+use meow_player::{Control, Module, Modules, PlayerId, Projectile};
+use meow_plugins::{Plugin, Plugins};
+use meow_protocol::{
+    BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, GameMode,
+};
+use meow_storage::Storage;
+use meow_testing::{GROUND, TestServer, catalog};
+use meow_world::{BlockUpgrades, Column, UnsavedColumn, World};
 
 const STEPS: usize = 100;
 
@@ -74,7 +76,7 @@ fn arena(scene: &str) -> TestServer {
         return TestServer::with_world(mode, world).unwrap();
     }
     let modules = if scene == "plugins" {
-        let code = fs::read(std::env::var_os("XO_MAP_PLUGIN").unwrap()).unwrap();
+        let code = fs::read(std::env::var_os("MEOW_MAP_PLUGIN").unwrap()).unwrap();
         Plugins::from_iter([Plugin::load("countdown", &code).unwrap()]).add_to(Modules::default())
     } else {
         Modules::default()
@@ -88,8 +90,8 @@ fn codec() -> BatchCodec {
     let mut codec = BatchCodec::new(BatchMode::RakNet, BatchLimits::default());
     codec.set_stage(BatchStage::PostSettings {
         algorithm: CompressionAlgorithm::Flate,
-        threshold: xo_protocol::DEFAULT_COMPRESSION_THRESHOLD,
-        level: xo_protocol::DEFAULT_COMPRESSION_LEVEL,
+        threshold: meow_protocol::DEFAULT_COMPRESSION_THRESHOLD,
+        level: meow_protocol::DEFAULT_COMPRESSION_LEVEL,
     });
     codec
 }
@@ -103,7 +105,7 @@ fn output(
     let packets = server.packets(id);
     let count = packets
         .iter()
-        .filter(|packet| matches!(packet, xo_protocol::GamePacket::LevelChunk(_)))
+        .filter(|packet| matches!(packet, meow_protocol::GamePacket::LevelChunk(_)))
         .count();
     total.2 += packets.len();
     for packets in packets.chunks(BatchLimits::default().max_batch_packets) {
@@ -155,7 +157,7 @@ fn traffic(bytes: &[(usize, usize, usize, usize)], chunks: usize) {
 }
 
 fn storage() {
-    let dir = std::env::var_os("XO_MAP_SAVE").unwrap();
+    let dir = std::env::var_os("MEOW_MAP_SAVE").unwrap();
     let palette = Arc::clone(&catalog().unwrap().blocks);
     let block = |name| palette.default_state(name).unwrap();
     let air = block("minecraft:air");
@@ -205,8 +207,8 @@ fn storage() {
 #[test]
 #[ignore = "release performance measurement"]
 fn performance_map() {
-    let scene = std::env::var("XO_MAP_SCENE").unwrap();
-    let players: usize = std::env::var("XO_MAP_PLAYERS").unwrap().parse().unwrap();
+    let scene = std::env::var("MEOW_MAP_SCENE").unwrap();
+    let players: usize = std::env::var("MEOW_MAP_PLAYERS").unwrap().parse().unwrap();
     if scene == "save" {
         storage();
         return;

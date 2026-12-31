@@ -4,14 +4,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use bytes::BytesMut;
-use xo_binary::Writer;
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::BlockPalette;
-use xo_storage::{ImportError, ImportReport, LevelData, Storage, import};
-use xo_world::{BlockUpgrades, Column, MIN_Y, UnsavedColumn};
+use meow_binary::Writer;
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_protocol::BlockPalette;
+use meow_storage::{ImportError, ImportReport, LevelData, Storage, import};
+use meow_world::{BlockUpgrades, Column, MIN_Y, UnsavedColumn};
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 const FLAT: &str = r#"{"block_layers":[{"block_name":"minecraft:bedrock","count":1},
@@ -24,7 +24,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str, level: &[u8], records: &Records) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-import-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-import-{name}-{}", std::process::id()));
         let folder = Self(path);
         let database = folder.0.join("world").join("db");
         assert!(fs::create_dir_all(&database).is_ok());
@@ -145,7 +145,7 @@ fn level(generator: i32, layers: &str) -> Vec<u8> {
     let mut writer = Writer::new(&mut bytes);
     writer.write_i32_le(10);
     writer.write_i32_le(0);
-    assert!(xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
+    assert!(meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
     bytes.to_vec()
 }
 
@@ -316,7 +316,7 @@ fn level_data_is_checked() {
 }
 
 #[test]
-fn a_world_of_xo_has_no_level_data() {
+fn a_world_of_meow_has_no_level_data() {
     let folder = Folder::new("own", &[], &Records::new());
     assert!(matches!(folder.open().level(), Ok(None)));
     assert!(matches!(

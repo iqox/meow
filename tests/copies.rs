@@ -1,13 +1,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use xo_config::{AccessList, WorldName};
-use xo_player::{
+use meow_config::{AccessList, WorldName};
+use meow_player::{
     AccountKey, Cause, ChatLine, Control, Decision, EMPTY_COPY_TICKS, Effect, JournalEntry, Level,
     Module, Modules, PlayerId, PlayerProfile, PlayerRecord,
 };
-use xo_protocol::{Disconnect, GameMode, ItemStack, Skin};
-use xo_testing::{GROUND, SPAWN, TestError, TestServer};
+use meow_protocol::{Disconnect, GameMode, ItemStack, Skin};
+use meow_testing::{GROUND, SPAWN, TestError, TestServer};
 
 type Log = Arc<Mutex<Vec<String>>>;
 

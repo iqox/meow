@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use xo_gameplay::hunger::Appetite;
-use xo_gameplay::{experience, hunger};
-use xo_player::{
+use meow_gameplay::hunger::Appetite;
+use meow_gameplay::{experience, hunger};
+use meow_player::{
     Cause, Combat, Control, Experience, FIRST_PUPPET_ID, Hunger, Module, PlaySession,
     PlayerControl, PlayerId, Puppet,
 };
-use xo_protocol::{
+use meow_protocol::{
     BLOCK_ACTION_PREDICT_DESTROY, BlockAction, Enchantment, GameMode, GamePacket,
     INPUT_START_JUMPING, INPUT_START_SPRINTING, ItemStack, Skin,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut PlayerControl<'_>) + Send>;
 
@@ -453,6 +453,6 @@ fn peaceful_recovers_food_and_health_without_spending_food() {
         server
             .packets(ana)
             .into_iter()
-            .all(|packet| !matches!(packet, xo_protocol::GamePacket::UpdateAttributes(_)))
+            .all(|packet| !matches!(packet, meow_protocol::GamePacket::UpdateAttributes(_)))
     );
 }

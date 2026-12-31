@@ -1,7 +1,7 @@
-use xo_gameplay::experience;
-use xo_player::{Control, Experience, Module, PlayerId};
-use xo_protocol::{AddActor, GameMode, GamePacket};
-use xo_testing::TestServer;
+use meow_gameplay::experience;
+use meow_player::{Control, Experience, Module, PlayerId};
+use meow_protocol::{AddActor, GameMode, GamePacket};
+use meow_testing::TestServer;
 
 const DROP: [f32; 3] = [4.5, 67.0, 4.5];
 
@@ -90,7 +90,7 @@ fn a_merged_orb_tells_viewers_how_much_experience_it_contains() {
     let orb = orbs(&packets).next().unwrap();
     assert_eq!(
         orb.metadata.0.get(&15),
-        Some(&xo_protocol::MetadataValue::Int(24))
+        Some(&meow_protocol::MetadataValue::Int(24))
     );
     println!(
         "per viewer at spawn: {} orb bytes",
@@ -102,7 +102,7 @@ fn a_merged_orb_tells_viewers_how_much_experience_it_contains() {
     assert!(updates.iter().any(|packet| matches!(
         packet,
         GamePacket::SetActorData(data) if data.runtime_id == orb.runtime_id
-            && data.metadata.0.get(&15) == Some(&xo_protocol::MetadataValue::Int(27))
+            && data.metadata.0.get(&15) == Some(&meow_protocol::MetadataValue::Int(27))
     )));
     println!(
         "per viewer after merging: {} orb bytes",
@@ -120,22 +120,22 @@ fn saved_experience_orbs_keep_their_value_and_remaining_life() {
     server.level_mut().request_save();
     let saved = server.level_mut().take_unsaved().unwrap();
     let original = server.level().world();
-    let mut world = xo_world::World::new(
+    let mut world = meow_world::World::new(
         original.air(),
         original.seed(),
         original.generator().clone(),
     );
-    let blocks = &xo_testing::catalog().unwrap().blocks;
+    let blocks = &meow_testing::catalog().unwrap().blocks;
     for snapshot in saved.columns {
         let stored = snapshot.column.to_disk(snapshot.position, blocks).unwrap();
         let records = stored
             .iter()
             .filter_map(|record| Some((record.key.as_slice(), record.value.as_deref()?)));
-        let column = xo_world::Column::from_disk(
+        let column = meow_world::Column::from_disk(
             snapshot.position,
             world.air(),
             blocks,
-            &xo_world::BlockUpgrades::default(),
+            &meow_world::BlockUpgrades::default(),
             records,
         )
         .unwrap()
@@ -150,7 +150,7 @@ fn saved_experience_orbs_keep_their_value_and_remaining_life() {
     let orb = orbs(&packets).next().unwrap();
     assert_eq!(
         orb.metadata.0.get(&15),
-        Some(&xo_protocol::MetadataValue::Int(24))
+        Some(&meow_protocol::MetadataValue::Int(24))
     );
     restarted.ticks(55);
     assert!(restarted.packets(observer).iter().any(|packet| matches!(

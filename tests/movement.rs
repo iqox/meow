@@ -1,15 +1,15 @@
-use xo_gameplay::anvils;
-use xo_player::{
+use meow_gameplay::anvils;
+use meow_player::{
     Combat, Control, Experience, INPUTS_BEFORE_ANOTHER_CORRECTION, LevelEvent, MAX_MOVE_DISTANCE,
     MAX_SAVED_MOVE_BLOCKS, MOVE_BLOCKS_PER_TICK, Module, Modules, PlaySession, PlayerId,
     WINDOW_ARMOUR, join_packets,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_FLAG_GLIDING, CONTAINER_ARMOUR, Disconnect, Enchantment, GameMode, GamePacket,
     INPUT_START_GLIDING, INPUT_STOP_GLIDING, METADATA_FLAGS, MOVE_MODE_RESET, MetadataValue,
     PLAYER_EYE_HEIGHT, PlayerAuthInput, SlotRef, StackAction,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 struct Fight;
 

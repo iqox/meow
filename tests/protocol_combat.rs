@@ -1,5 +1,5 @@
 use bytes::{Bytes, BytesMut};
-use xo_protocol::{
+use meow_protocol::{
     ANIMATE_CRITICAL_HIT, Animate, DeathInfo, EffectChange, GamePacket, InventoryTransaction,
     MobEffect, PLAYER_ACTION_RESPAWN, PlayerAction, ProtocolError, RESPAWN_CLIENT_READY,
     RESPAWN_SEARCHING, Respawn, ScoreChange, WorldSound,

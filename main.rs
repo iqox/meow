@@ -8,11 +8,11 @@ use std::process::ExitCode;
 #[tokio::main]
 async fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
-    if !xo_workshop::is_asked(&arguments) {
-        return xo_server::run().await;
+    if !meow_workshop::is_asked(&arguments) {
+        return meow_server::run().await;
     }
-    xo_server::start_logs();
-    match xo_workshop::work(&arguments) {
+    meow_server::start_logs();
+    match meow_workshop::work(&arguments) {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
             tracing::error!("{reason}");

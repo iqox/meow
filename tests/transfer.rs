@@ -1,6 +1,6 @@
-use xo_player::{ChatLine, Control, Module, PlayerId};
-use xo_protocol::{GameMode, GamePacket, Transfer};
-use xo_testing::TestServer;
+use meow_player::{ChatLine, Control, Module, PlayerId};
+use meow_protocol::{GameMode, GamePacket, Transfer};
+use meow_testing::TestServer;
 
 struct Portal;
 

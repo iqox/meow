@@ -1,16 +1,16 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{
+use meow_player::{
     BlockBreak, BlockPlacement, ChatLine, Click, Control, EditError, Module, PlayerId,
     PlayerProfile,
 };
-use xo_protocol::{
+use meow_protocol::{
     BASE_WALK_SPEED, DISCONNECT_KICKED, Disconnect, GameMode, GamePacket, INPUT_START_FLYING,
     INPUT_START_JUMPING, INPUT_START_SNEAKING, INPUT_START_SPRINTING, INPUT_STOP_SNEAKING,
     ItemStack, Text,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
-use xo_world::WorldError;
+use meow_testing::{GROUND, SPAWN, TestServer};
+use meow_world::WorldError;
 
 const FLOOR: [i32; 3] = [2, GROUND, 2];
 const ABOVE: [i32; 3] = [2, GROUND + 1, 2];

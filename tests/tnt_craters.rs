@@ -1,9 +1,9 @@
 use std::sync::mpsc::{Receiver, sync_channel};
 
-use xo_gameplay::fire;
-use xo_player::{Control, Module, Projectile, Zone};
-use xo_protocol::GameMode;
-use xo_testing::{GROUND, TestServer};
+use meow_gameplay::fire;
+use meow_player::{Control, Module, Projectile, Zone};
+use meow_protocol::GameMode;
+use meow_testing::{GROUND, TestServer};
 
 struct StationaryTnt(Receiver<[f32; 3]>);
 

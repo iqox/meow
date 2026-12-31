@@ -1,5 +1,5 @@
 use bytes::{Bytes, BytesMut};
-use xo_protocol::{
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, ENCRYPTION_KEY_LEN,
     PacketCipher, ProtocolError, RAKNET_BATCH_HEADER, derive_key_from_secret, derive_shared_key,
     derive_shared_key_from_scalar, public_key_spki_from_scalar,

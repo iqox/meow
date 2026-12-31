@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is one `.wasm` file in the `plugins/` folder. xo loads the plugins
+A plugin is one `.wasm` file in the `plugins/` folder. meow loads the plugins
 when it starts, and each world runs its own copy of each plugin.
 
 Start with [your first plugin](#your-first-plugin), then build a game from the
@@ -20,22 +20,22 @@ rustup target add wasm32-wasip1
 In the folder of the server:
 
 ```
-xo new greeter
+meow new greeter
 ```
 
-This creates `greeter/Cargo.toml` (the build settings and the xo library)
+This creates `greeter/Cargo.toml` (the build settings and the meow library)
 and `greeter/src/lib.rs` (your code). Replace the contents of `src/lib.rs`
 with the example below and build from the server folder:
 
 ```
-xo build greeter
+meow build greeter
 ```
 
-`xo build` puts the finished file in `plugins/greeter.wasm` for you.
+`meow build` puts the finished file in `plugins/greeter.wasm` for you.
 When the server is already running, type `reload` in its console. Otherwise,
 it reads the file when it starts. Join and try `/heal` or `/heal 5`.
 
-If you are working from the xo source checkout, run
+If you are working from the meow source checkout, run
 `cargo run -- new greeter` and `cargo run -- build greeter` there instead.
 After building, the folders look like this:
 
@@ -50,7 +50,7 @@ server/
 ```
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[event]
 fn join(player: Player) {
@@ -75,7 +75,7 @@ fn heal(player: Player, amount: Option<u8>) {
 ### Editor suggestions
 
 Open the plugin folder in VS Code and accept the recommended rust-analyzer
-extension. In a Rust file with `use xo::*;`, type `event` at the top level and
+extension. In a Rust file with `use meow::*;`, type `event` at the top level and
 press Ctrl+Space to see the event list. Type `event join` to narrow it down.
 Each suggestion describes when the event runs and inserts a full function.
 If you already wrote `#[event]`, type the event name alone on the next line,
@@ -83,26 +83,26 @@ without `fn`, and choose the suggestion that has no attribute. Type `command`
 for a full command or `command_fn` after an existing command attribute.
 
 - In Sublime Text, choose **Browse Packages** from the **Preferences** menu and copy
-  `editors/xo.sublime-completions` into the `User` folder there. In a Rust
+  `editors/meow.sublime-completions` into the `User` folder there. In a Rust
   file, type `event`, an event name, or `command`, and press Ctrl+Space.
-- In RustRover, close the editor and copy `editors/xo.xml` into `templates`
+- In RustRover, close the editor and copy `editors/meow.xml` into `templates`
   in its [configuration directory](https://www.jetbrains.com/help/rust/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html#config-directory).
   Create `templates` if needed. With Settings Sync for live templates, use
   `settingsSync/templates`. Reopen the editor, choose **Insert Live Template**
-  from the **Code** menu and look for the xo group. You can also type `event_join` or
+  from the **Code** menu and look for the meow group. You can also type `event_join` or
   `command` and press Tab. After an existing `#[event]`, type `join` and
   press Tab to insert just the function.
 
 If you mistype an event name, the compiler suggests the closest event.
 If a parameter name is wrong, it lists the names accepted by that event.
-Outside the xo source checkout, `xo new` pins the SDK to the release of the xo that ran it.
+Outside the meow source checkout, `meow new` pins the SDK to the release of the meow that ran it.
 The `join_message`, `leave_message`, `chat_format` and `death_message`
 templates require an SDK newer than that release.
 
 ### The Rust used here
 
-- `use xo::*;` brings in xo's plugin tools. `fn` starts a function.
-  `#[event]` tells xo to call it when something happens, and `#[command]`
+- `use meow::*;` brings in meow's plugin tools. `fn` starts a function.
+  `#[event]` tells meow to call it when something happens, and `#[command]`
   makes it available as a command in the game.
 - `let` names a value, and `let mut` lets you change it later. A `struct`
   groups named values. A `static` gives a long-lived name to a value such as
@@ -145,7 +145,7 @@ changing [packs or registrations](#items-blocks-and-packs).
 
 ## Events
 
-The function name chooses the event. xo matches event parameters by name, so
+The function name chooses the event. meow matches event parameters by name, so
 use the names and types in the table and leave out the ones you do not need.
 For example, `fn death(killer: Option<Player>)` asks only for the killer.
 `if let Some(killer) = killer` handles deaths that have a killer.
@@ -230,7 +230,7 @@ Return a `String` to show your own message, or an empty string to hide it.
 With `Option<String>`, return `Some(text)` to choose the message and
 `None` to let the next plugin answer. The first text wins, even if it is
 empty. If no plugin supplies text, or a formatter fails or runs out of time,
-xo sends the usual message in each player's game language.
+meow sends the usual message in each player's game language.
 
 `join_message` runs when the player connects, and `player.name()` already
 works there. Moving between worlds skips the arrival and departure messages.
@@ -240,7 +240,7 @@ own format can use colours and is limited to 512 characters on one line.
 `death_message` changes the announcement and the text on the death screen.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[event]
 fn join_message(player: Player) -> String {
@@ -284,7 +284,7 @@ it is refused when a plugin hears that event.
 
 ## Commands
 
-The parameters of the function are the arguments of the command. xo checks them
+The parameters of the function are the arguments of the command. meow checks them
 and completes them for the player. The function `go_home` is the command `/go-home`.
 
 | Type | The player writes |
@@ -301,7 +301,7 @@ Use an enum when the command has a fixed list of words. The game shows the list
 while the player types, and `TeamRed` is written `team_red`:
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[derive(Choice)]
 enum Shop {
@@ -327,7 +327,7 @@ stay quiet. With `Result`, use `Ok(text)` for success or `Err(text)` for a
 failure. These commands show both forms:
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Shows a hint when asked")]
 fn hint(show: bool) -> Option<&'static str> {
@@ -522,7 +522,7 @@ with `.at(position)`, `.scale(2.0)`, `.labelled("Shop")`, `.watching(8.0)` and
 `.only_for(player)`:
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Shows a sample display", operator)]
 fn sample_display(player: Player) {
@@ -562,7 +562,7 @@ returns `Option<Player>` (or `None` over the world limit or in events that can
 answer):
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Places a practice bot", operator)]
 fn practice_bot(player: Player) {
@@ -599,12 +599,12 @@ its plugin instance and disappears if that instance is stopped or restarted.
 ## Remembering things
 
 Think of plugin state as a notebook for the current world. Define its fields
-in a struct. `#[derive(Default)]` lets xo start with empty lists, zeroes or
+in a struct. `#[derive(Default)]` lets meow start with empty lists, zeroes or
 `None` for the fields shown in this guide. Ask for `&mut Match` to read or
 change that notebook in an event, command, menu button or timer:
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 struct Match {
@@ -632,7 +632,7 @@ To let the owner of the server change values in a file, list them with
 `options!`:
 
 ```rust
-use xo::*;
+use meow::*;
 
 options! {
     "Seconds before a match begins"
@@ -667,7 +667,7 @@ plugin only reaches its own keys, named with 1 to 64 characters of `a-z`, `0-9`,
 and `_`.
 
 ```rust
-use xo::*;
+use meow::*;
 
 static COINS: Saved<i64> = ranked("coins");
 
@@ -727,7 +727,7 @@ kits, shops, or places. The end of its name chooses the format: `.toml`,
 `.json`, `.yml`, or `.yaml`. Without one it is `.toml`.
 
 ```rust
-use xo::*;
+use meow::*;
 
 static KITS: Config = config("kits.json");
 static ARENA: Config = config_from("arena.yml", "red:\n  size: 2\n");
@@ -775,7 +775,7 @@ To try this example, put [`ruby.mcpack`](../examples/ruby/ruby.mcpack) beside
 your plugin's `Cargo.toml`.
 
 ```rust
-use xo::*;
+use meow::*;
 
 resource_pack!("../ruby.mcpack");
 
@@ -817,7 +817,7 @@ copy cannot open later, the plugin that asked gets `copy_failed(world, reason)`.
 A plugin can ask for up to 8 copies and send up to 64 messages per tick.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 struct ArenaKit(String);
@@ -862,7 +862,7 @@ dies or leaves. If the plugin stops or restarts, it gives back every camera it
 took.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Shows the arena from above")]
 fn tour(player: Player) {
@@ -894,7 +894,7 @@ without making extra copies on the server, `.paste(position)` pastes it
 large one appears over several ticks), and `.forget()` drops it.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Copies and turns a gate", operator)]
 fn copy_gate(player: Player) {
@@ -918,7 +918,7 @@ stay in memory only (at most 4 recordings, 4 replays, and 4 playbacks per
 plugin, up to 4 MiB each) and end when the plugin stops.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Records ten seconds and replays them")]
 fn highlight(player: Player) {
@@ -946,7 +946,7 @@ item (giving nothing if the map does not exist). Maps are isolated per plugin
 and erased when the plugin stops.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[event]
 fn start() {
@@ -965,9 +965,9 @@ fn join(player: Player) {
 
 ## Make a small game
 
-Each game below is a separate plugin. For each one, run `xo new` with the
+Each game below is a separate plugin. For each one, run `meow new` with the
 given name, paste the whole example into that project's `src/lib.rs`,
-then run `xo build` with the same name and type `reload` in the server
+then run `meow build` with the same name and type `reload` in the server
 console. The games use stock items and need no extra files.
 
 ### Lantern Countdown
@@ -982,7 +982,7 @@ wins. Create and build the plugin as `lantern-countdown`.
    second player cannot win the same round.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 enum Phase {
@@ -1047,7 +1047,7 @@ Pick the gem that matches the clue in a chest menu. Create and build
 
 ```rust
 use std::collections::BTreeSet;
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 struct Vault {
@@ -1091,12 +1091,12 @@ Earn three stamps from a display and unlock a painted map. Create and build
    an open area to place the display. The plugin remembers which display it
    placed so it can replace it and recognize it in `touched`.
 2. Hit the keeper to collect a stamp. `Saved<i64>` keeps the count for each
-   player on disk. The code in `then` runs after xo changes the count.
+   player on disk. The code in `then` runs after meow changes the count.
 3. Interact with the keeper to check the count. At three stamps the map is
    unlocked, and you can collect it again if you lose it.
 
 ```rust
-use xo::*;
+use meow::*;
 
 options! {
     "Name shown above the keeper"
@@ -1170,21 +1170,21 @@ unlock the map. You can rename the keeper in
 
 A plugin cannot open files or the network. In each tick it may use 50 million
 units of work, about 25 ms, and speak 10,000 times to the server and fill 262,144 blocks; it may use 64 MiB of
-memory. When it goes over a limit or panics, xo writes why in the log and starts
+memory. When it goes over a limit or panics, meow writes why in the log and starts
 it again, without what it remembered. After three failures it stays off until
 the server restarts, and the world goes on without it.
 
 `println!` writes to the server log. If a command does nothing, check the
 console or the `logs/` folder for your plugin's name. Files are written there
 when [log retention](settings.md#logs) is enabled. For a build error, start
-with the first error from `xo build` and the line it names in `src/lib.rs`.
+with the first error from `meow build` and the line it names in `src/lib.rs`.
 
 ## Ask a player for match settings
 
 `show_form` calls your function once after a valid submission. Answers arrive in the order you added the fields. Closing the form or sending an invalid answer does not call your function.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Set up a lantern race")]
 fn lantern_race(player: Player) {
@@ -1206,7 +1206,7 @@ fn lantern_race(player: Player) {
 Call `close_forms` to dismiss forms and discard any queued forms for a player.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Start the round")]
 fn start_round(player: Player) {
@@ -1218,7 +1218,7 @@ fn start_round(player: Player) {
 ## Add item descriptions
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Pick up a trail guide")]
 fn trail_guide(player: Player) {
@@ -1231,7 +1231,7 @@ fn trail_guide(player: Player) {
 `ItemLock::Slot` prevents moves and drops. `ItemLock::Inventory` allows the player to rearrange the item in their own inventory.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Hand out race supplies")]
 fn race_kit(player: Player) {
@@ -1245,7 +1245,7 @@ fn race_kit(player: Player) {
 Use block names to describe what a player can break or place on in Adventure mode.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Get the bridge course kit")]
 fn bridge_kit(player: Player) {
@@ -1260,7 +1260,7 @@ fn bridge_kit(player: Player) {
 This setting changes healing from hunger and Peaceful mode for one player. Hunger and potion healing still work.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Set natural healing in the endurance race")]
 fn race_healing(player: Player, enabled: bool) {
@@ -1273,7 +1273,7 @@ fn race_healing(player: Player, enabled: bool) {
 `device_platform` reports `mobile`, `desktop` or `console`. `input_mode` reports the last known control mode. Both are optional hints supplied by the client.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Get a steering hint")]
 fn steer_hint(player: Player) -> String {
@@ -1290,7 +1290,7 @@ fn steer_hint(player: Player) -> String {
 Pass fog names from Minecraft or an active resource pack. Pass an empty list to return the player to the normal fog.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Enter or leave the mist")]
 fn mist(player: Player, enter: bool) {
@@ -1304,10 +1304,10 @@ fn mist(player: Player, enter: bool) {
 
 ## Use effects in a floating maze
 
-Health Boost increases the player's maximum health while the effect lasts. Levitation and Darkness are sent to the client. Effects tied to raids, trades, or mob spawning have an icon and duration in xo.
+Health Boost increases the player's maximum health while the effect lasts. Levitation and Darkness are sent to the client. Effects tied to raids, trades, or mob spawning have an icon and duration in meow.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Enter the floating maze")]
 fn floating_maze(player: Player) {
@@ -1322,7 +1322,7 @@ fn floating_maze(player: Player) {
 A farm tour can give each group a cow to find. Put the creature at a marked spot in a loaded chunk. `spawn_mob` returns `false` if the owner disabled creature creation, the name is unknown, the chunk is unavailable, or the world reached its limit. Creatures stand, move when pushed, and can take damage. They never appear on their own.
 
 ```rust
-use xo::*;
+use meow::*;
 
 #[command("Add a cow to the farm tour")]
 fn farm_cow(player: Player) {

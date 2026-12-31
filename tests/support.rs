@@ -1,16 +1,16 @@
 use std::sync::{Arc, LazyLock};
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     BlockEffect, Containers, DroppedItems, Placing, PlayOutcome, PlaySession, PlaySettings,
     attached_block, hinged_door, is_supported, oriented_block, upper_half,
 };
-use xo_protocol::{
+use meow_protocol::{
     CreativeContent, CreativeItem, GameMode, GamePacket, HeldItem, InventoryTransaction, ItemStack,
     SlotRef, SpawnCatalog, StackAction, StackRequest, USE_ITEM_BREAK_BLOCK, USE_ITEM_CLICK_BLOCK,
     UseItem,
 };
-use xo_world::World;
+use meow_world::World;
 
 const HOTBAR: u8 = 28;
 const CREATED: u8 = 60;
@@ -21,7 +21,7 @@ const EAST: u8 = 5;
 
 fn vanilla() -> SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     CATALOG.clone()
 }
 
@@ -284,7 +284,7 @@ impl Player {
             &mut self.world,
             &mut self.containers,
             &mut self.dropped,
-            &mut |_: [i32; 3], _: &[xo_protocol::CollisionBox]| false,
+            &mut |_: [i32; 3], _: &[meow_protocol::CollisionBox]| false,
             packet,
             &mut self.out,
         )

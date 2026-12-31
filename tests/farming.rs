@@ -1,7 +1,7 @@
-use xo_gameplay::plants;
-use xo_player::{Control, Module, PlayerId, Zone, ZoneRules, Zones};
-use xo_protocol::{GameMode, GamePacket, WORLD_EVENT_CROP_GROWTH};
-use xo_testing::{GROUND, TestServer};
+use meow_gameplay::plants;
+use meow_player::{Control, Module, PlayerId, Zone, ZoneRules, Zones};
+use meow_protocol::{GameMode, GamePacket, WORLD_EVENT_CROP_GROWTH};
+use meow_testing::{GROUND, TestServer};
 
 const NEAR: [i32; 3] = [2, GROUND, 2];
 

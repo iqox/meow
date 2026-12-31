@@ -1,15 +1,15 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use bytes::{Bytes, BytesMut};
-use p384::ecdsa::signature::Signer;
-use p384::ecdsa::{Signature, SigningKey};
-use xo_protocol::{
+use meow_protocol::{
     AuthError, BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm,
     DISCONNECT_REASON_NOT_AUTHENTICATED, HandshakePacket, Login, LoginAction, LoginRejection,
     LoginSequence, LoginSettings, LoginVerifier, NetworkSettings, OIDC_AUDIENCE, OidcTokenVerifier,
     PROTOCOL_VERSION, PlayStatusKind, ProtocolError, RequestNetworkSettings, SctpRecoveryProfile,
     derive_shared_key_from_scalar, public_key_spki_from_scalar,
 };
+use p384::ecdsa::signature::Signer;
+use p384::ecdsa::{Signature, SigningKey};
 
 const NOW: i64 = 1_800_000_000;
 const ISSUER: &str = "test-issuer";

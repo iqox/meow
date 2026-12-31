@@ -1,11 +1,11 @@
 use std::time::Instant;
 
-use xo_player::{Combat, Control, Effect, Module, PlayerId};
-use xo_protocol::{
+use meow_player::{Combat, Control, Effect, Module, PlayerId};
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm,
     DEFAULT_COMPRESSION_LEVEL, DEFAULT_COMPRESSION_THRESHOLD, GameMode, GamePacket,
 };
-use xo_testing::TestServer;
+use meow_testing::TestServer;
 
 struct Arena {
     spread: bool,
@@ -39,7 +39,7 @@ fn arena(mode: GameMode, spread: bool) -> TestServer {
     server
 }
 
-fn movement(packet: &GamePacket) -> Option<&xo_protocol::MoveActorAbsolute> {
+fn movement(packet: &GamePacket) -> Option<&meow_protocol::MoveActorAbsolute> {
     match packet {
         GamePacket::MoveActorAbsolute(actor) => Some(actor),
         GamePacket::MoveActorDelta(delta) => Some(&delta.actor),
@@ -358,13 +358,13 @@ fn checking_for_unused_chunks_leaves_mob_snapshots_in_use_until_the_save() {
         .level_mut()
         .spawn_mob("cow", [4.5, 64.0, 0.5])
         .unwrap();
-    server.ticks(u32::try_from(xo_player::UNLOAD_INTERVAL_TICKS).unwrap());
+    server.ticks(u32::try_from(meow_player::UNLOAD_INTERVAL_TICKS).unwrap());
     assert!(server.level().world().entities([0, 0]).is_empty());
     server.save();
     let tags = server.level().world().entities([0, 0]);
     assert_eq!(tags.len(), 1);
     assert_eq!(
-        tags[0].get("identifier").and_then(xo_nbt::NbtTag::as_str),
+        tags[0].get("identifier").and_then(meow_nbt::NbtTag::as_str),
         Some("minecraft:cow")
     );
 }
@@ -434,7 +434,7 @@ fn a_zombie_swings_when_it_lands_a_melee_attack() {
     assert!(server.player(viewer).unwrap().health() < 20.0);
     assert!(server.packets(viewer).iter().any(|packet| matches!(
         packet, GamePacket::Animate(animation)
-            if animation.runtime_id == zombie && animation.action == xo_protocol::ANIMATE_SWING_ARM
+            if animation.runtime_id == zombie && animation.action == meow_protocol::ANIMATE_SWING_ARM
     )));
 }
 
@@ -555,10 +555,10 @@ fn a_distant_mob_sends_interpolated_updates_half_as_often() {
 
 #[test]
 fn actor_delta_only_encodes_the_coordinates_and_angles_that_changed() {
-    let movement = xo_protocol::MoveActorDelta {
-        actor: xo_protocol::MoveActorAbsolute {
+    let movement = meow_protocol::MoveActorDelta {
+        actor: meow_protocol::MoveActorAbsolute {
             runtime_id: 7,
-            flags: xo_protocol::MOVE_FLAG_ON_GROUND,
+            flags: meow_protocol::MOVE_FLAG_ON_GROUND,
             position: [1.5, 64.0, 8.0],
             rotation: [45.0, 90.0, 180.0],
         },

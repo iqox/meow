@@ -1,7 +1,7 @@
-use xo_command::{Access, Call, Command};
-use xo_player::{Caller, Control, Module, PlayerId, Reply};
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::TestServer;
+use meow_command::{Access, Call, Command};
+use meow_player::{Caller, Control, Module, PlayerId, Reply};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::TestServer;
 
 struct Dresser;
 

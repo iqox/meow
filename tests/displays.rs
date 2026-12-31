@@ -1,12 +1,12 @@
-use xo_player::{
+use meow_player::{
     ChatLine, Control, Display, FIRST_DISPLAY_ID, MAX_DISPLAY_SCALE, MAX_DISPLAY_TEXT_BYTES,
     MAX_DISPLAYS, Module, PlayerId, Touch,
 };
-use xo_protocol::{
+use meow_protocol::{
     GameMode, GamePacket, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING, ItemStack, METADATA_NAME,
     METADATA_VARIANT, MetadataValue, PlayerList, Skin,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 struct Board {
     text: Option<u64>,

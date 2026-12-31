@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use xo_server::{LogFolder, one_entry, start_logs};
+use meow_server::{LogFolder, one_entry, start_logs};
 
 const DAY: u64 = 86_400;
 
@@ -10,7 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-logs-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-logs-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         Self(path)
     }
@@ -141,7 +141,7 @@ fn the_days_to_keep_change_while_it_writes() {
     assert_eq!(read(&folder.0, "1970-01-04.log"), "line\nlast\n");
 }
 
-const FAILS: &str = "XO_TEST_FAILS";
+const FAILS: &str = "MEOW_TEST_FAILS";
 
 #[test]
 fn the_reason_of_a_failure_is_written_in_the_log() {

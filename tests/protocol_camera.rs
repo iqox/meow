@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use xo_protocol::{
+use meow_protocol::{
     CameraFade, CameraFieldOfView, CameraInstruction, CameraPreset, CameraSet, CameraShake,
     CameraSpline, CameraSplinePoint, CameraTarget, Easing, GamePacket, INPUT_LOCK_CAMERA,
     INPUT_LOCK_MOVEMENT, INPUT_LOCK_RIGHT, MAX_SPLINE_POINTS, ProtocolError, ShakeKind,

@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     Harvest, InventoryItems, Level, LevelEvent, LevelSettings, LoadedPlayer,
     MAX_DROPPED_ITEMS_PER_CHUNK, MAX_LATE_INPUTS, MiningConditions, PlayerId, PlayerProfile,
     PlayerRecord, drops_of, progress_per_tick,
 };
-use xo_protocol::{
+use meow_protocol::{
     BLOCK_ACTION_ABORT_BREAK, BLOCK_ACTION_CONTINUE_DESTROY, BLOCK_ACTION_PREDICT_DESTROY,
     BLOCK_ACTION_START_BREAK, BlockAction, GameMode, GamePacket, HeldItem, InventoryTransaction,
     ItemStack, PLAYER_EYE_HEIGHT, PackResponse, PlayerAuthInput, RequestChunkRadius,
@@ -16,7 +16,7 @@ use xo_protocol::{
     WORLD_EVENT_DESTROY_BLOCK, WORLD_EVENT_HIT_BLOCK, WORLD_EVENT_START_CRACKS,
     WORLD_EVENT_STOP_CRACKS, WORLD_EVENT_UPDATE_CRACKS,
 };
-use xo_world::World;
+use meow_world::World;
 
 const FLOOR: f32 = 64.0;
 const TARGET: [i32; 3] = [1, 64, 0];
@@ -25,7 +25,7 @@ const WITNESS: PlayerId = 2;
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     &CATALOG
 }
 
@@ -137,7 +137,7 @@ impl Server {
         let settings = LevelSettings {
             game_mode,
             position: [0.5, FLOOR, 0.5],
-            world_name: "xo".to_owned(),
+            world_name: "meow".to_owned(),
             time: 1_000,
             daylight_cycle: false,
             max_chunk_radius: 4,

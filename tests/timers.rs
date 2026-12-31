@@ -1,12 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{
+use meow_player::{
     ChatLine, Control, Cooldown, EditError, MAX_FILLED_BLOCKS, MAX_KEPT_COLUMNS, Module, PlayerId,
     TimerId, UNLOAD_INTERVAL_TICKS, Zone, seconds,
 };
-use xo_protocol::GameMode;
-use xo_testing::{GROUND, TestServer};
-use xo_world::WorldError;
+use meow_protocol::GameMode;
+use meow_testing::{GROUND, TestServer};
+use meow_world::WorldError;
 
 type Log = Arc<Mutex<Vec<String>>>;
 type Act = fn(&mut Clock, &mut Control<'_, Clock>, &str);

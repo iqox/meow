@@ -1176,6 +1176,332 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "meow"
+version = "0.5.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "meow-auth",
+ "meow-binary",
+ "meow-command",
+ "meow-config",
+ "meow-contract",
+ "meow-gameplay",
+ "meow-leveldb",
+ "meow-nbt",
+ "meow-nethernet",
+ "meow-pack",
+ "meow-player",
+ "meow-plugins",
+ "meow-protocol",
+ "meow-raknet",
+ "meow-server",
+ "meow-storage",
+ "meow-testing",
+ "meow-vanilla",
+ "meow-workshop",
+ "meow-world",
+ "p384",
+ "redb",
+ "serde",
+ "serde_json",
+ "sha2",
+ "str0m",
+ "tokio",
+ "toml",
+ "tracing",
+ "wat",
+]
+
+[[package]]
+name = "meow-auth"
+version = "0.5.0"
+dependencies = [
+ "base64 0.22.1",
+ "meow-protocol",
+ "reqwest",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "meow-binary"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-command"
+version = "0.5.0"
+dependencies = [
+ "meow-protocol",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-config"
+version = "0.5.0"
+dependencies = [
+ "meow-protocol",
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "meow-contract"
+version = "0.5.0"
+dependencies = [
+ "postcard",
+ "serde",
+]
+
+[[package]]
+name = "meow-gameplay"
+version = "0.5.0"
+dependencies = [
+ "meow-player",
+ "meow-protocol",
+ "meow-world",
+ "serde",
+]
+
+[[package]]
+name = "meow-leveldb"
+version = "0.5.0"
+dependencies = [
+ "flate2",
+ "meow-binary",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-nbt"
+version = "0.5.0"
+dependencies = [
+ "meow-binary",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-nethernet"
+version = "0.5.0"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "bytes",
+ "hmac",
+ "meow-protocol",
+ "p384",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2",
+ "str0m",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "meow-pack"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "flate2",
+ "meow-protocol",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-player"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "meow-binary",
+ "meow-command",
+ "meow-config",
+ "meow-nbt",
+ "meow-pack",
+ "meow-protocol",
+ "meow-world",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "meow-plugin"
+version = "0.5.0"
+dependencies = [
+ "meow-contract",
+ "meow-plugin-macros",
+ "serde",
+]
+
+[[package]]
+name = "meow-plugin-macros"
+version = "0.5.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "meow-plugins"
+version = "0.5.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "meow-command",
+ "meow-contract",
+ "meow-player",
+ "serde-saphyr",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+ "wasmi",
+]
+
+[[package]]
+name = "meow-protocol"
+version = "0.5.0"
+dependencies = [
+ "aes",
+ "base64 0.22.1",
+ "bytes",
+ "ctr",
+ "flate2",
+ "md-5",
+ "meow-binary",
+ "meow-nbt",
+ "p384",
+ "serde",
+ "serde_json",
+ "sha2",
+ "snap",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-raknet"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "meow-binary",
+ "socket2",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "meow-server"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "getrandom 0.3.4",
+ "meow-auth",
+ "meow-command",
+ "meow-config",
+ "meow-gameplay",
+ "meow-nethernet",
+ "meow-pack",
+ "meow-player",
+ "meow-plugins",
+ "meow-protocol",
+ "meow-raknet",
+ "meow-storage",
+ "meow-vanilla",
+ "meow-world",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "meow-storage"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "meow-binary",
+ "meow-config",
+ "meow-leveldb",
+ "meow-nbt",
+ "meow-player",
+ "meow-protocol",
+ "meow-world",
+ "redb",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "meow-testing"
+version = "0.5.0"
+dependencies = [
+ "flate2",
+ "meow-command",
+ "meow-config",
+ "meow-player",
+ "meow-protocol",
+ "meow-vanilla",
+ "meow-world",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-vanilla"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "meow-binary",
+ "meow-nbt",
+ "meow-protocol",
+ "thiserror",
+]
+
+[[package]]
+name = "meow-workshop"
+version = "0.5.0"
+dependencies = [
+ "meow-plugins",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "meow-world"
+version = "0.5.0"
+dependencies = [
+ "bytes",
+ "meow-binary",
+ "meow-nbt",
+ "meow-protocol",
+ "thiserror",
+]
+
+[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2837,332 +3163,6 @@ dependencies = [
  "rusticata-macros",
  "thiserror",
  "time",
-]
-
-[[package]]
-name = "xo"
-version = "0.5.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "flate2",
- "p384",
- "redb",
- "serde",
- "serde_json",
- "sha2",
- "str0m",
- "tokio",
- "toml",
- "tracing",
- "wat",
- "xo-auth",
- "xo-binary",
- "xo-command",
- "xo-config",
- "xo-contract",
- "xo-gameplay",
- "xo-leveldb",
- "xo-nbt",
- "xo-nethernet",
- "xo-pack",
- "xo-player",
- "xo-plugins",
- "xo-protocol",
- "xo-raknet",
- "xo-server",
- "xo-storage",
- "xo-testing",
- "xo-vanilla",
- "xo-workshop",
- "xo-world",
-]
-
-[[package]]
-name = "xo-auth"
-version = "0.5.0"
-dependencies = [
- "base64 0.22.1",
- "reqwest",
- "rsa",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
- "tracing",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-binary"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "thiserror",
-]
-
-[[package]]
-name = "xo-command"
-version = "0.5.0"
-dependencies = [
- "thiserror",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-config"
-version = "0.5.0"
-dependencies = [
- "serde",
- "thiserror",
- "toml",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-contract"
-version = "0.5.0"
-dependencies = [
- "postcard",
- "serde",
-]
-
-[[package]]
-name = "xo-gameplay"
-version = "0.5.0"
-dependencies = [
- "serde",
- "xo-player",
- "xo-protocol",
- "xo-world",
-]
-
-[[package]]
-name = "xo-leveldb"
-version = "0.5.0"
-dependencies = [
- "flate2",
- "thiserror",
- "xo-binary",
-]
-
-[[package]]
-name = "xo-nbt"
-version = "0.5.0"
-dependencies = [
- "thiserror",
- "xo-binary",
-]
-
-[[package]]
-name = "xo-nethernet"
-version = "0.5.0"
-dependencies = [
- "aes",
- "base64 0.22.1",
- "bytes",
- "hmac",
- "p384",
- "serde",
- "serde_json",
- "sha2",
- "socket2",
- "str0m",
- "thiserror",
- "tokio",
- "tracing",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-pack"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "flate2",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-player"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "serde",
- "serde_json",
- "thiserror",
- "toml",
- "xo-binary",
- "xo-command",
- "xo-config",
- "xo-nbt",
- "xo-pack",
- "xo-protocol",
- "xo-world",
-]
-
-[[package]]
-name = "xo-plugin"
-version = "0.5.0"
-dependencies = [
- "serde",
- "xo-contract",
- "xo-plugin-macros",
-]
-
-[[package]]
-name = "xo-plugin-macros"
-version = "0.5.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "xo-plugins"
-version = "0.5.0"
-dependencies = [
- "getrandom 0.3.4",
- "serde-saphyr",
- "serde_json",
- "thiserror",
- "tokio",
- "toml",
- "tracing",
- "wasmi",
- "xo-command",
- "xo-contract",
- "xo-player",
-]
-
-[[package]]
-name = "xo-protocol"
-version = "0.5.0"
-dependencies = [
- "aes",
- "base64 0.22.1",
- "bytes",
- "ctr",
- "flate2",
- "md-5",
- "p384",
- "serde",
- "serde_json",
- "sha2",
- "snap",
- "thiserror",
- "xo-binary",
- "xo-nbt",
-]
-
-[[package]]
-name = "xo-raknet"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "socket2",
- "thiserror",
- "tokio",
- "tracing",
- "xo-binary",
-]
-
-[[package]]
-name = "xo-server"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "getrandom 0.3.4",
- "time",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "xo-auth",
- "xo-command",
- "xo-config",
- "xo-gameplay",
- "xo-nethernet",
- "xo-pack",
- "xo-player",
- "xo-plugins",
- "xo-protocol",
- "xo-raknet",
- "xo-storage",
- "xo-vanilla",
- "xo-world",
-]
-
-[[package]]
-name = "xo-storage"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "redb",
- "serde",
- "serde_json",
- "thiserror",
- "toml",
- "xo-binary",
- "xo-config",
- "xo-leveldb",
- "xo-nbt",
- "xo-player",
- "xo-protocol",
- "xo-world",
-]
-
-[[package]]
-name = "xo-testing"
-version = "0.5.0"
-dependencies = [
- "flate2",
- "serde_json",
- "thiserror",
- "xo-command",
- "xo-config",
- "xo-player",
- "xo-protocol",
- "xo-vanilla",
- "xo-world",
-]
-
-[[package]]
-name = "xo-vanilla"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "thiserror",
- "xo-binary",
- "xo-nbt",
- "xo-protocol",
-]
-
-[[package]]
-name = "xo-workshop"
-version = "0.5.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tracing",
- "xo-plugins",
-]
-
-[[package]]
-name = "xo-world"
-version = "0.5.0"
-dependencies = [
- "bytes",
- "thiserror",
- "xo-binary",
- "xo-nbt",
- "xo-protocol",
 ]
 
 [[package]]

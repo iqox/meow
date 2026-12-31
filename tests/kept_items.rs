@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use xo_nbt::NbtTag;
-use xo_player::{Control, Death, Decision, Module, PlayerId, PlayerView};
-use xo_protocol::{
+use meow_nbt::NbtTag;
+use meow_player::{Control, Death, Decision, Module, PlayerId, PlayerView};
+use meow_protocol::{
     BLOCK_ACTION_PREDICT_DESTROY, BlockAction, GameMode, GamePacket, INPUT_START_SNEAKING,
     INPUT_STOP_SNEAKING, ItemStack,
 };
-use xo_testing::{GROUND, TestServer};
+use meow_testing::{GROUND, TestServer};
 
 const FLOOR: [i32; 3] = [2, GROUND, 2];
 const ABOVE: [i32; 3] = [2, GROUND + 1, 2];

@@ -1,6 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use xo_raknet::{Admission, MAX_RATE_TRACKED_IPS, RATE_WINDOW_MS, RateLimiter};
+use meow_raknet::{Admission, MAX_RATE_TRACKED_IPS, RATE_WINDOW_MS, RateLimiter};
 
 fn ip(n: u32) -> IpAddr {
     IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + n))

@@ -1,0 +1,10 @@
+[package]
+name = "meow-nbt"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror = "2"
+meow-binary = { path = "../meow-binary" }

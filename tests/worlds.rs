@@ -1,17 +1,17 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use xo_config::{AccessList, WorldName};
-use xo_player::{
+use meow_config::{AccessList, WorldName};
+use meow_player::{
     AccountKey, BossBar, Control, Decision, Effect, Level, Module, PlayerId, PlayerProfile,
     PlayerRecord, Puppet, Sidebar, WINDOW_INTERFACE, clean_message,
 };
-use xo_protocol::{
+use meow_protocol::{
     Disconnect, GameMode, GamePacket, HudElement, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING,
     ItemStack, PackResponse, PlayerList, RESPAWN_READY, RequestChunkRadius,
     ResourcePackClientResponse, SetHud, SetLocalPlayerAsInitialised, Skin, StackAction,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 type Log = Arc<Mutex<Vec<String>>>;
 
@@ -62,7 +62,12 @@ impl Module for Guide {
         self.note("left", id);
     }
 
-    fn said(&mut self, control: &mut Control<'_, Self>, id: PlayerId, line: &xo_player::ChatLine) {
+    fn said(
+        &mut self,
+        control: &mut Control<'_, Self>,
+        id: PlayerId,
+        line: &meow_player::ChatLine,
+    ) {
         if let Some(world) = line.message.strip_prefix("go ")
             && let Some(mut player) = control.player(id)
         {
@@ -850,7 +855,7 @@ struct Trouble;
 impl Module for Trouble {
     type Player = ();
 
-    fn said(&mut self, control: &mut Control<'_, Self>, _: PlayerId, line: &xo_player::ChatLine) {
+    fn said(&mut self, control: &mut Control<'_, Self>, _: PlayerId, line: &meow_player::ChatLine) {
         match line.message.as_str() {
             "stop" => control.stop_server(),
             "break" => std::panic::resume_unwind(Box::new(())),

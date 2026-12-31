@@ -1,11 +1,11 @@
 use std::sync::mpsc::{Sender, channel};
 
-use xo_player::{Control, Decision, Effect, Module, PlaySession, PlayerId, PlayerView, seconds};
-use xo_protocol::{
+use meow_player::{Control, Decision, Effect, Module, PlaySession, PlayerId, PlayerView, seconds};
+use meow_protocol::{
     ACTOR_FLAG_USING_ITEM, GameMode, GamePacket, InventoryTransaction, ItemStack, METADATA_FLAGS,
     MetadataValue,
 };
-use xo_testing::TestServer;
+use meow_testing::TestServer;
 
 const MEALS: [(&str, u16); 3] = [("golden_apple", 5), ("potion", 1), ("stone", 9)];
 
@@ -245,7 +245,7 @@ fn bread_needs_hunger_and_a_golden_apple_does_not() {
         }
     }
     assert_eq!(server.level_mut().install(Hunger), Ok(()));
-    server.press(ana, xo_protocol::INPUT_MISSED_SWING);
+    server.press(ana, meow_protocol::INPUT_MISSED_SWING);
     server.ticks(2);
     eat(&mut server, ana, 40);
     assert_eq!(held(&server), Some(4));

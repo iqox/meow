@@ -3,13 +3,13 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use str0m::channel::{ChannelConfig, Reliability};
-use str0m::net::{Protocol, Receive};
-use str0m::{Candidate, Event, Input, Output, RtcConfig};
-use xo_nethernet::{
+use meow_nethernet::{
     Channel, CloseReason, HANDSHAKE_TIMEOUT, MAX_PENDING_BYTES, PeerEvent, PeerSession,
     Reassembler, RtcError, encode_segments,
 };
+use str0m::channel::{ChannelConfig, Reliability};
+use str0m::net::{Protocol, Receive};
+use str0m::{Candidate, Event, Input, Output, RtcConfig};
 
 fn address(port: u16) -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)

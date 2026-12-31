@@ -7,6 +7,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use bytes::Bytes;
+use meow_nethernet::{
+    Channel, NetherNetConnection, Reassembler, ServerIdentity, ServerStatus, Signaling,
+    canonical_fingerprints, encode_segments, parse_offer, serve, verify_self_signed_assertion,
+};
+use meow_protocol::{LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, public_key_spki_from_scalar};
 use p384::ecdsa::signature::Signer;
 use p384::ecdsa::{Signature, SigningKey};
 use str0m::change::SdpAnswer;
@@ -17,11 +22,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
-use xo_nethernet::{
-    Channel, NetherNetConnection, Reassembler, ServerIdentity, ServerStatus, Signaling,
-    canonical_fingerprints, encode_segments, parse_offer, serve, verify_self_signed_assertion,
-};
-use xo_protocol::{LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, public_key_spki_from_scalar};
 
 const ISSUER: &str = "test-issuer";
 
@@ -126,12 +126,12 @@ async fn start_server_with(
     peer_ports: Option<RangeInclusive<u16>>,
     require_identity: bool,
 ) -> (SocketAddr, mpsc::Receiver<NetherNetConnection>) {
-    let listener = xo_nethernet::bind("127.0.0.1:0".parse().unwrap())
+    let listener = meow_nethernet::bind("127.0.0.1:0".parse().unwrap())
         .await
         .unwrap();
     let addr = listener.local_addr().unwrap();
     let (_publisher, status) = watch::channel(ServerStatus {
-        name: "xo".to_owned(),
+        name: "meow".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         level: "world".to_owned(),
@@ -162,7 +162,7 @@ async fn start_server_with(
 async fn post_offer(addr: SocketAddr, sdp: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.unwrap();
     let request = format!(
-        "POST /v1/join/42 HTTP/1.1\r\nHost: xo\r\nContent-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{sdp}",
+        "POST /v1/join/42 HTTP/1.1\r\nHost: meow\r\nContent-Type: application/sdp\r\nContent-Length: {}\r\n\r\n{sdp}",
         sdp.len()
     );
     stream.write_all(request.as_bytes()).await.unwrap();

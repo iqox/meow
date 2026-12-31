@@ -2,19 +2,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use xo_protocol::BlockPalette;
-use xo_storage::{MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer};
-use xo_world::{BlockUpgrades, Column, DiskError, MIN_Y, SavedColumn, UnsavedColumn};
+use meow_protocol::BlockPalette;
+use meow_storage::{MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer};
+use meow_world::{BlockUpgrades, Column, DiskError, MIN_Y, SavedColumn, UnsavedColumn};
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -217,13 +217,13 @@ fn players_and_columns_of_a_save_survive_closing_the_world() {
     drop(storage);
 
     let mut raw_keys = Vec::new();
-    xo_leveldb::Snapshot::open(&folder.world().join("db"))
+    meow_leveldb::Snapshot::open(&folder.world().join("db"))
         .unwrap()
         .visit(|key, _| {
             if key.starts_with(b"xo:player:") {
                 raw_keys.push(key.to_vec());
             }
-            Ok::<(), xo_leveldb::LevelDbError>(())
+            Ok::<(), meow_leveldb::LevelDbError>(())
         })
         .unwrap();
     raw_keys.sort();

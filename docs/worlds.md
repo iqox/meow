@@ -4,10 +4,10 @@ The **main world** is called `main`. Its folder is `worlds/main`, and it also ke
 
 ### A world is a Minecraft folder
 
-xo keeps each world as Minecraft does: a folder with `level.dat` and a database inside `db`. If the power goes out in the middle of a save, the world still has the last complete one.
+meow keeps each world as Minecraft does: a folder with `level.dat` and a database inside `db`. If the power goes out in the middle of a save, the world still has the last complete one.
 
 - Stop the server before you copy, move, or open one of these folders, or use `backup now` and take the copy.
-- To see a world of xo in the game, copy its folder into `minecraftWorlds`. The format is the same, but this is not tested yet. Land that nobody changed is made by the game there, so it can look different. The players of xo and what the plugins save do not appear.
+- To see a world of meow in the game, copy its folder into `minecraftWorlds`. The format is the same, but this is not tested yet. Land that nobody changed is made by the game there, so it can look different. The players of meow and what the plugins save do not appear.
 - Up to version 0.0.2 a world was one `.redb` file. The server turns each one into a folder the first time, and keeps the file with `.old` at the end of its name. Delete it when you have seen that the world is fine.
 
 ## More worlds
@@ -30,7 +30,7 @@ Players keep their items when they change world. When they join again, they retu
 
 ## The land of a world
 
-The land is flat unless a world names another generator. xo brings `terrain`, with mountains, seas, forests, deserts, and snow. This gives the world `arena` mountains:
+The land is flat unless a world names another generator. meow brings `terrain`, with mountains, seas, forests, deserts, and snow. This gives the world `arena` mountains:
 
 ```toml
 [[worlds]]
@@ -40,8 +40,8 @@ seed = 1234
 ```
 
 - The world remembers the name, the seed, and the version of its generator. If you remove the lines from `config.toml`, the land stays the same.
-- If the name is not one that xo knows, the world does not open, so flat land never appears in the middle of the mountains.
-- Only the places that somebody changed are saved. If you write another generator or seed, or a new version of xo changes how it works, those places stay as they were and everything around them is new, with cliffs at the borders. The server warns you in the log. To undo it, write the old values again.
+- If the name is not one that meow knows, the world does not open, so flat land never appears in the middle of the mountains.
+- Only the places that somebody changed are saved. If you write another generator or seed, or a new version of meow changes how it works, those places stay as they were and everything around them is new, with cliffs at the borders. The server warns you in the log. To undo it, write the old values again.
 - To start again with other land, stop the server and move the folder of the world away.
 
 ## Copies
@@ -58,7 +58,7 @@ You can copy a world saved by Minecraft 1.18 or newer. Close the world in the ga
 cargo run --release -- import "path/to/world"
 ```
 
-With a downloaded server, type `xo import "path/to/world"` (`./xo` on Linux).
+With a downloaded server, type `meow import "path/to/world"` (`./meow` on Linux).
 
 The original is not changed. The copy becomes the main world, so the command stops if that world already exists. Add a name at the end to import it as another world:
 
@@ -66,6 +66,6 @@ The original is not changed. The copy becomes the main world, so the command sto
 cargo run --release -- import "path/to/world" arena
 ```
 
-Creatures of the imported world keep their place. Player inventories, the Nether, and the End are not used by xo. The copy keeps them, but xo does not change them.
+Creatures of the imported world keep their place. Player inventories, the Nether, and the End are not used by meow. The copy keeps them, but meow does not change them.
 
-You can also copy the folder into `worlds` yourself, with a name such as `arena`. The command is better the first time, because it tells you which blocks or places xo cannot read.
+You can also copy the folder into `worlds` yourself, with a name such as `arena`. The command is better the first time, because it tells you which blocks or places meow cannot read.

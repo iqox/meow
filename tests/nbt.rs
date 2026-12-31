@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bytes::BytesMut;
-use xo_binary::{Reader, Writer};
-use xo_nbt::{
+use meow_binary::{Reader, Writer};
+use meow_nbt::{
     MAX_NBT_DEPTH, MAX_NBT_LIST_LEN, MAX_NBT_TOTAL_BYTES, MAX_NBT_TOTAL_TAGS, NbtEncoding,
     NbtError, NbtTag, decode, decode_optional, encode,
 };
@@ -10,7 +10,7 @@ use xo_nbt::{
 fn sample_compound() -> NbtTag {
     let mut nested = BTreeMap::new();
     nested.insert("flag".to_owned(), NbtTag::Byte(1));
-    nested.insert("label".to_owned(), NbtTag::String("xo".to_owned()));
+    nested.insert("label".to_owned(), NbtTag::String("meow".to_owned()));
 
     let mut root = BTreeMap::new();
     root.insert("byte".to_owned(), NbtTag::Byte(-12));
@@ -152,7 +152,7 @@ fn typed_accessors_read_nested_values() {
         root.get("nested")
             .and_then(|t| t.get("label"))
             .and_then(NbtTag::as_str),
-        Some("xo")
+        Some("meow")
     );
     assert_eq!(
         root.get("nested")

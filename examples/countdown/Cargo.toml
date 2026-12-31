@@ -7,7 +7,7 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-xo = { package = "xo-plugin", path = "../../crates/plugin" }
+meow = { package = "meow-plugin", path = "../../crates/meow-plugin" }
 
 [profile.release]
 opt-level = "s"

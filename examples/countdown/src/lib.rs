@@ -1,4 +1,4 @@
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 struct Countdown {

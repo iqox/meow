@@ -1,0 +1,21 @@
+[package]
+name = "meow-storage"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bytes = "1"
+redb = "4.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+meow-binary = { path = "../meow-binary" }
+meow-config = { path = "../meow-config" }
+meow-leveldb = { path = "../meow-leveldb" }
+meow-nbt = { path = "../meow-nbt" }
+meow-player = { path = "../meow-player" }
+meow-protocol = { path = "../meow-protocol" }
+meow-world = { path = "../meow-world" }

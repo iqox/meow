@@ -1,6 +1,6 @@
-use xo_player::{Control, FIRST_LIGHTNING_ID, Module, PlayerId, Weather};
-use xo_protocol::{GameMode, GamePacket, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING};
-use xo_testing::{SPAWN, TestServer};
+use meow_player::{Control, FIRST_LIGHTNING_ID, Module, PlayerId, Weather};
+use meow_protocol::{GameMode, GamePacket, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING};
+use meow_testing::{SPAWN, TestServer};
 
 struct Sky;
 

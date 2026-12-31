@@ -2,16 +2,16 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use xo_gameplay::projectiles::Projectiles;
-use xo_gameplay::{combat, projectiles, with_features};
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_gameplay::projectiles::Projectiles;
+use meow_gameplay::{combat, projectiles, with_features};
+use meow_nbt::NbtTag;
+use meow_player::{
     Burst, BurstShape, Control, Damage, Decision, Dye, Effect, FIRST_DISPLAY_ID,
     FIRST_PROJECTILE_ID, Feature, Firework, Impact, InventoryItems, MAX_BURST_COLOURS,
     MAX_FIREWORK_BURSTS, MAX_PROJECTILE_STAY_TICKS, MAX_PROJECTILES, Module, Modules, PlaySession,
     PlayerId, PlayerView, Projectile,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_EVENT_FIREWORK, ACTOR_FLAG_ON_FIRE, Enchantment, GameMode, GamePacket,
     INPUT_START_FLYING, INPUT_START_GLIDING, INPUT_STOP_GLIDING, InventoryTransaction, ItemStack,
     METADATA_CLOUD_DURATION, METADATA_CLOUD_PARTICLE, METADATA_CLOUD_RADIUS,
@@ -19,7 +19,7 @@ use xo_protocol::{
     METADATA_EFFECT_COLOUR, METADATA_FIREWORK, METADATA_FLAGS, METADATA_VARIANT, MetadataValue,
     WORLD_EVENT_PARTICLE, WORLD_EVENT_SPLASH, WORLD_EVENT_WIND_BURST,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 struct Dress(PlayerId, Option<Box<InventoryItems>>);
 
@@ -2022,7 +2022,7 @@ fn depth_strider_sets_water_speed_only_while_the_boots_are_equipped() {
     server.tick();
     assert_eq!(
         water_speed(server.packets(ana)),
-        [xo_protocol::BASE_WALK_SPEED]
+        [meow_protocol::BASE_WALK_SPEED]
     );
     server.ticks(5);
     assert!(water_speed(server.packets(ana)).is_empty());
@@ -2040,7 +2040,7 @@ fn flame_arrows_and_fire_aspect_light_tnt() {
     ] {
         let (mut server, ana, _) = server_with(projectiles::module(), GameMode::Survival);
         assert_eq!(
-            server.level_mut().install(xo_gameplay::fire::module()),
+            server.level_mut().install(meow_gameplay::fire::module()),
             Ok(())
         );
         server.start();

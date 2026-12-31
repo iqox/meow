@@ -1,11 +1,11 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use xo_player::{
+use meow_player::{
     Aim, Cause, Click, Control, FIRST_PROJECTILE_ID, Impact, MAX_PROJECTILES, Module,
     PROJECTILE_LIFE_TICKS, PlayerId, Projectile, Struck,
 };
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::{SPAWN, TestServer};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Snowballs>) + Send>;
 

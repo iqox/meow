@@ -1,14 +1,14 @@
 use std::sync::mpsc::{Sender, channel};
 
-use xo_gameplay::{fire, gravity};
-use xo_player::{
+use meow_gameplay::{fire, gravity};
+use meow_player::{
     Control, Damage, Impact, MAX_SCHEDULED_BLOCKS, Module, PlayerId, Zone, ZoneRules, Zones,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_FLAG_IGNITED, AddActor, GameMode, GamePacket, METADATA_FLAGS, METADATA_FUSE,
     MetadataValue,
 };
-use xo_testing::{GROUND, TestServer};
+use meow_testing::{GROUND, TestServer};
 
 const NEAR: [i32; 3] = [2, GROUND, 2];
 const FUSE: u32 = 80;
@@ -171,7 +171,12 @@ fn a_permanent_flame_leaves_room_for_other_scheduled_blocks() {
     impl Module for Count {
         type Player = ();
 
-        fn said(&mut self, level: &mut Control<'_, Self>, _: PlayerId, line: &xo_player::ChatLine) {
+        fn said(
+            &mut self,
+            level: &mut Control<'_, Self>,
+            _: PlayerId,
+            line: &meow_player::ChatLine,
+        ) {
             if line.message == "count" {
                 let capacity = Zone::between([-32, 100, -32], [31, 140, 31])
                     .blocks()
@@ -397,17 +402,17 @@ fn a_saved_lit_tnt_resumes_its_remaining_fuse() {
     server.level_mut().request_save();
     let saved = server.level_mut().take_unsaved().unwrap();
     let mut world = server.level().world().clone();
-    let blocks = &xo_testing::catalog().unwrap().blocks;
+    let blocks = &meow_testing::catalog().unwrap().blocks;
     for snapshot in saved.columns {
         let stored = snapshot.column.to_disk(snapshot.position, blocks).unwrap();
         let records = stored
             .iter()
             .filter_map(|record| Some((record.key.as_slice(), record.value.as_deref()?)));
-        let column = xo_world::Column::from_disk(
+        let column = meow_world::Column::from_disk(
             snapshot.position,
             world.air(),
             blocks,
-            &xo_world::BlockUpgrades::default(),
+            &meow_world::BlockUpgrades::default(),
             records,
         )
         .unwrap()

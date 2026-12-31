@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use xo_config::WorldName;
-use xo_player::{Control, Module, PlayerId};
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::{SPAWN, TestServer};
+use meow_config::WorldName;
+use meow_player::{Control, Module, PlayerId};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::{SPAWN, TestServer};
 
 const PLACES: [f32; 5] = [0.5, 24.5, 70.5, 150.5, 320.5];
 const WORLDS: [&str; 2] = ["main", "arena"];

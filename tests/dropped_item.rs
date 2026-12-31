@@ -1,26 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock};
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     Control, DROPPED_ITEM_LIFE_TICKS, DROPPED_ITEM_SIZE, DroppedItem, INVENTORY_SLOTS,
     InventoryItems, Level, LevelEvent, LevelSettings, LoadedPlayer, MAX_DROPPED_ITEMS_PER_CHUNK,
     Module, PlayerId, PlayerProfile, PlayerRecord, UNLOAD_INTERVAL_TICKS, keep_last_movements,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_EVENT_STACK_SIZE, BLOCK_ACTION_PREDICT_DESTROY, BlockAction, CONTAINER_CURSOR,
     CONTAINER_HOTBAR, ContainerClose, GameMode, GamePacket, HeldItem, InventoryTransaction,
     ItemDrop, ItemStack, MoveActorAbsolute, PackResponse, PlayerAuthInput, RequestChunkRadius,
     ResourcePackClientResponse, SetActorMotion, SetLocalPlayerAsInitialised, Skin, SlotRef,
     SpawnCatalog, StackAction, StackOutcome, StackRequest, TakeItemActor,
 };
-use xo_world::{Column, UnsavedColumn, World};
+use meow_world::{Column, UnsavedColumn, World};
 
 const FLOOR: f32 = 64.0;
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     &CATALOG
 }
 
@@ -108,7 +108,7 @@ impl Server {
         let settings = LevelSettings {
             game_mode,
             position: [0.5, FLOOR, 0.5],
-            world_name: "xo".to_owned(),
+            world_name: "meow".to_owned(),
             time: 1_000,
             daylight_cycle: false,
             max_chunk_radius: 4,
@@ -846,7 +846,7 @@ fn chunks_nobody_uses_leave_memory_with_their_items() {
 }
 
 #[test]
-fn entities_xo_does_not_know_are_kept() {
+fn entities_meow_does_not_know_are_kept() {
     let mut unknown_item = dropped_entity("diamond", 1, [4.5, FLOOR, 4.5], [0.0; 3]);
     if let NbtTag::Compound(fields) = &mut unknown_item {
         let name = NbtTag::String("someone:else".to_owned());

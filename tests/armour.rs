@@ -1,5 +1,5 @@
-use xo_protocol::Armour;
-use xo_vanilla::{ARMOUR, VanillaError, armour_table, load};
+use meow_protocol::Armour;
+use meow_vanilla::{ARMOUR, VanillaError, armour_table, load};
 
 #[test]
 fn every_wearable_armour_has_its_numbers() {

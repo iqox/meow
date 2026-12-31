@@ -1,10 +1,10 @@
-use xo_gameplay::hazards;
-use xo_player::{
+use meow_gameplay::hazards;
+use meow_player::{
     Cause, Combat, Control, Effect, FULL_AIR, Module, PlaySession, PlayerControl, PlayerId,
     PlayerRecord, seconds,
 };
-use xo_protocol::{Enchantment, GameMode};
-use xo_testing::{SPAWN, TestServer, catalog};
+use meow_protocol::{Enchantment, GameMode};
+use meow_testing::{SPAWN, TestServer, catalog};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Once>, PlayerId) + Send>;
 

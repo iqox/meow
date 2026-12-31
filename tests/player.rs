@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
-use xo_player::{
+use meow_player::{
     CHUNKS_PER_TICK, ChunkView, Combat, Containers, Control, DroppedItems, INTERFACE_SLOTS,
     INVENTORY_SLOTS, MAX_CHUNKS_PER_TICK, MAX_MOVE_DISTANCE, Module, PlayOutcome, PlaySession,
     PlaySettings, PlayerId, PlayerInventory, Pose, WINDOW_ARMOUR, WINDOW_INTERFACE,
     WINDOW_INVENTORY, WINDOW_OFFHAND,
 };
-use xo_protocol::{
+use meow_protocol::{
     ABILITY_BUILD, ABILITY_FLYING, ABILITY_INVULNERABLE, ABILITY_MAY_FLY, ACTOR_FLAG_BREATHING,
     ACTOR_FLAG_CLIMB, ACTOR_FLAG_HAS_GRAVITY, BLOCK_ACTION_START_BREAK, BlockAction, BlockPalette,
     CONTAINER_ARMOUR, CONTAINER_COMBINED_HOTBAR_AND_INVENTORY, ContainerClose, ContainerSlots,
@@ -21,8 +21,8 @@ use xo_protocol::{
     MobEquipment, PlayerAuthInput, RequestChunkRadius, SlotInfo, SlotRef, SpawnCatalog,
     StackAction, StackOutcome, StackRequest, UPDATE_BLOCK_NETWORK, USE_ITEM_CLICK_AIR, UseItem,
 };
-use xo_testing::TestServer;
-use xo_world::World;
+use meow_testing::TestServer;
+use meow_world::World;
 
 const STONE: i32 = -2_144_268_767;
 const STONE_HASH: u32 = 0x8031_0e21;
@@ -54,7 +54,7 @@ impl Player {
             &mut self.world,
             &mut self.containers,
             &mut self.dropped,
-            &mut |_: [i32; 3], _: &[xo_protocol::CollisionBox]| false,
+            &mut |_: [i32; 3], _: &[meow_protocol::CollisionBox]| false,
             packet,
             out,
         )
@@ -79,7 +79,7 @@ impl Deref for Player {
 
 fn blocks() -> Arc<BlockPalette> {
     static BLOCKS: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-        Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+        Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
     });
     Arc::clone(&BLOCKS)
 }

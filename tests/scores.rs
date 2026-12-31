@@ -1,6 +1,6 @@
-use xo_player::{Cause, Control, Module, PlayerId};
-use xo_protocol::{GameMode, GamePacket, ScoreChange};
-use xo_testing::TestServer;
+use meow_player::{Cause, Control, Module, PlayerId};
+use meow_protocol::{GameMode, GamePacket, ScoreChange};
+use meow_testing::TestServer;
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Once>) + Send>;
 

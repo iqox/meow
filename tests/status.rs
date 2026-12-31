@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use xo_player::{Caller, ServerRequest};
-use xo_protocol::GameMode;
-use xo_server::{TickSummary, TickTimes, WorldStatus, uptime};
-use xo_testing::TestServer;
+use meow_player::{Caller, ServerRequest};
+use meow_protocol::GameMode;
+use meow_server::{TickSummary, TickTimes, WorldStatus, uptime};
+use meow_testing::TestServer;
 
 fn millis(number: u64) -> Duration {
     Duration::from_millis(number)

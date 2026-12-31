@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 
+use meow_player::{Control, Module, Modules, Note, PlayerId, Setup, SetupError};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::TestServer;
 use serde::Deserialize;
-use xo_player::{Control, Module, Modules, Note, PlayerId, Setup, SetupError};
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::TestServer;
 
 const DEFAULTS: &str = "welcome = \"Hello\"\nprice = 5\n[kits]\nsword = 1\n";
 

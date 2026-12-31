@@ -1,0 +1,12 @@
+[package]
+name = "meow-gameplay"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+meow-player = { path = "../meow-player" }
+meow-protocol = { path = "../meow-protocol" }
+meow-world = { path = "../meow-world" }

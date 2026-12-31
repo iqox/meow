@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
-use xo_player::{
+use meow_player::{
     CHAT_BURST, JournalEntry, Level, LevelEvent, LevelSettings, LoadedPlayer, MAX_CHAT_CHARACTERS,
     PlayerId, PlayerProfile, clean_message,
 };
-use xo_protocol::{
+use meow_protocol::{
     AuthoredText, GameMode, GamePacket, PackResponse, RequestChunkRadius,
     ResourcePackClientResponse, SetLocalPlayerAsInitialised, Skin, SpawnCatalog, Text,
 };
-use xo_world::World;
+use meow_world::World;
 
 const ANA: PlayerId = 1;
 const LUIS: PlayerId = 2;

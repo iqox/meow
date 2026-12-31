@@ -1,10 +1,10 @@
-use xo_gameplay::projectiles::{self, Projectiles};
-use xo_gameplay::with_features;
-use xo_player::{
+use meow_gameplay::projectiles::{self, Projectiles};
+use meow_gameplay::with_features;
+use meow_player::{
     Combat, Control, Feature, Module, Modules, PlaySession, PlayerId, Setup, SetupError,
 };
-use xo_protocol::{Enchantment, GameMode, INPUT_START_JUMPING};
-use xo_testing::{SPAWN, TestServer};
+use meow_protocol::{Enchantment, GameMode, INPUT_START_JUMPING};
+use meow_testing::{SPAWN, TestServer};
 
 struct Peace;
 
@@ -131,7 +131,7 @@ fn the_land_of_the_server_is_known_by_its_name() {
     let modules = Modules::default();
     let mut setup = modules.prepare().unwrap();
     with_features(modules, &mut setup, |_| false).unwrap();
-    let blocks = xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap();
+    let blocks = meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap();
     let generators = setup.take_generators().create(&blocks).unwrap();
     assert!(generators.find("terrain").is_ok());
 }

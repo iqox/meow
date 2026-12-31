@@ -1,7 +1,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use meow_protocol::{ProtocolError, Skin};
 use serde_json::{Value, json};
-use xo_protocol::{ProtocolError, Skin};
 
 fn b64(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
@@ -61,7 +61,7 @@ fn parse(value: &Value) -> Result<Skin, ProtocolError> {
 fn reads_a_short_client_locale_without_requiring_it_for_the_skin() {
     let mut data = client_data();
     assert_eq!(
-        xo_protocol::client_locale(data.to_string().as_bytes()),
+        meow_protocol::client_locale(data.to_string().as_bytes()),
         None
     );
     for (value, expected) in [
@@ -73,7 +73,7 @@ fn reads_a_short_client_locale_without_requiring_it_for_the_skin() {
     ] {
         data["LanguageCode"] = value;
         assert_eq!(
-            xo_protocol::client_locale(data.to_string().as_bytes()),
+            meow_protocol::client_locale(data.to_string().as_bytes()),
             expected
         );
         assert!(parse(&data).is_ok());

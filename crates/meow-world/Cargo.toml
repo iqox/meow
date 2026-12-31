@@ -1,0 +1,13 @@
+[package]
+name = "meow-world"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bytes = "1"
+thiserror = "2"
+meow-binary = { path = "../meow-binary" }
+meow-nbt = { path = "../meow-nbt" }
+meow-protocol = { path = "../meow-protocol" }

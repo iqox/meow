@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-`xo` is before 1.0, so only the newest version gets security fixes:
+`meow` is before 1.0, so only the newest version gets security fixes:
 
 | Version | Security fixes |
 |---|---|
-| Latest [release](https://github.com/iqox/xo/releases/latest) | Yes |
+| Latest [release](https://github.com/iqox/meow/releases/latest) | Yes |
 | `main` branch | Yes |
 | Older releases | No, please update |
 
@@ -16,10 +16,10 @@ A fix goes to `main` first, and then into a new release.
 
 Please do not open a public issue, pull request, or Discord message for a vulnerability.
 
-Report it privately through [GitHub Security Advisories](https://github.com/iqox/xo/security/advisories/new). Include:
+Report it privately through [GitHub Security Advisories](https://github.com/iqox/meow/security/advisories/new). Include:
 
 - what an attacker can do, and whether they need to be logged in
-- the version or commit of `xo`, and the operating system
+- the version or commit of `meow`, and the operating system
 - the steps, packet bytes, plugin, or code that reproduce it
 
 You will be credited in the advisory unless you prefer otherwise.

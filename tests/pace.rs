@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use xo_player::{
+use meow_player::{
     ChunkPace, INITIAL_WINDOW_BYTES, MAX_CHUNKS_PER_TICK, MAX_QUEUE_MS, MAX_WINDOW_BYTES,
     MIN_WINDOW_BYTES,
 };

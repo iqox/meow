@@ -1,4 +1,4 @@
-use xo::*;
+use meow::*;
 
 const LAMP: &str = "ruby:lamp";
 const LIT: &str = "ruby:lit";

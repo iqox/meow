@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use xo_nbt::NbtTag;
-use xo_protocol::{Enchantment, ItemStack};
+use meow_nbt::NbtTag;
+use meow_protocol::{Enchantment, ItemStack};
 
 fn item() -> ItemStack {
     ItemStack {

@@ -1,8 +1,8 @@
 use std::sync::LazyLock;
 
-use xo_nbt::NbtTag;
-use xo_player::connected_block;
-use xo_protocol::SpawnCatalog;
+use meow_nbt::NbtTag;
+use meow_player::connected_block;
+use meow_protocol::SpawnCatalog;
 
 const DOWN: u8 = 0;
 const UP: u8 = 1;
@@ -19,7 +19,7 @@ const SIDES: [(u8, &str); 4] = [
 
 fn vanilla() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     &CATALOG
 }
 

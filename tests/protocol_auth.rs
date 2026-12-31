@@ -1,11 +1,11 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
-use p384::ecdsa::signature::{Signer, Verifier};
-use p384::ecdsa::{Signature, SigningKey, VerifyingKey};
-use xo_protocol::{
+use meow_protocol::{
     AuthError, LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, public_key_spki_from_scalar,
     server_handshake_jwt,
 };
+use p384::ecdsa::signature::{Signer, Verifier};
+use p384::ecdsa::{Signature, SigningKey, VerifyingKey};
 
 const NOW: i64 = 1_800_000_000;
 const ISSUER: &str = "test-issuer";

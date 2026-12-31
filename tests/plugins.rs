@@ -3,16 +3,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use xo_config::AccessList;
-use xo_gameplay::with_features;
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_config::AccessList;
+use meow_gameplay::with_features;
+use meow_nbt::NbtTag;
+use meow_player::{
     Control, Effect, FIRST_DISPLAY_ID, FIRST_LIGHTNING_ID, FIRST_PROJECTILE_ID, FIRST_PUPPET_ID,
     Feature, Ingredient, MAX_PENDING_FORMS, MAX_PUPPETS, Menu, Module, Modules, PlayerId,
     PlayerView, Product, Recipe, Setup, SetupError, Station, UNLOAD_INTERVAL_TICKS,
 };
-use xo_plugins::{Plugin, PluginError, Plugins};
-use xo_protocol::{
+use meow_plugins::{Plugin, PluginError, Plugins};
+use meow_protocol::{
     ABILITY_MAY_FLY, ACTOR_EVENT_FIREWORK, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE,
     ANIMATE_CRITICAL_HIT, ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT,
     BLOCK_ACTION_PREDICT_DESTROY, BlockAction, BlockActorData, BossChange, CameraShake,
@@ -24,12 +24,12 @@ use xo_protocol::{
     WORLD_EVENT_PARTICLE, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
     WORLD_EVENT_STOP_THUNDER,
 };
-use xo_protocol::{
+use meow_protocol::{
     CameraInstruction, CommandParameterType, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP,
     INPUT_LOCK_MOVEMENT, MAP_SIDE, MapItemData,
 };
-use xo_server::{read_plugins, reload_plugins};
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_server::{read_plugins, reload_plugins};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 const FLOOR: [i32; 3] = [3, 63, 3];
 
@@ -47,11 +47,11 @@ fn written(name: &str, source: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let welcome = root.join("examples/welcome");
-    let kit = root.join("crates/plugin");
+    let kit = root.join("crates/meow-plugin");
     let kit = kit.to_string_lossy().replace('\\', "/");
     let manifest = std::fs::read_to_string(welcome.join("Cargo.toml")).unwrap();
     let manifest = manifest
-        .replace("../../crates/plugin", &kit)
+        .replace("../../crates/meow-plugin", &kit)
         .replace("\"welcome\"", &format!("\"{name}\""));
     let lock = std::fs::read_to_string(welcome.join("Cargo.lock")).unwrap();
     let lock = lock.replace("\"welcome\"", &format!("\"{name}\""));
@@ -126,7 +126,7 @@ fn arena_controls() -> Plugin {
     static CODE: OnceLock<Vec<u8>> = OnceLock::new();
     let code = CODE.get_or_init(|| {
         let source = r#"
-use xo::*;
+use meow::*;
 
 #[command("Reads the player's state")]
 fn arena_state(player: Player) -> String {
@@ -219,14 +219,14 @@ fn arena_plugins_read_the_live_player_and_the_state_in_a_cancelable_event() {
             complete(arena_modules, |_| true),
         )
         .unwrap();
-    let profile = |name: &str, uuid, xuid: &str| xo_player::PlayerProfile {
+    let profile = |name: &str, uuid, xuid: &str| meow_player::PlayerProfile {
         name: name.to_owned(),
         uuid,
         xuid: xuid.to_owned(),
         play_fab_id: String::new(),
         skin: Arc::default(),
     };
-    let locale = xo_protocol::client_locale(br#"{"LanguageCode":"es_MX"}"#);
+    let locale = meow_protocol::client_locale(br#"{"LanguageCode":"es_MX"}"#);
     let ana = server.join_as_with_locale(profile("Ana", [1; 16], "42"), locale);
     assert_eq!(
         server.run(ana, "/arena-state"),
@@ -238,7 +238,7 @@ fn arena_plugins_read_the_live_player_and_the_state_in_a_cancelable_event() {
     server.run(ana, "/arena-fly true true");
     assert!(server.packets(ana).iter().any(|packet| matches!(
         packet, GamePacket::UpdateAbilities(abilities)
-            if abilities.layers.iter().any(|layer| layer.values & xo_protocol::ABILITY_FLYING != 0)
+            if abilities.layers.iter().any(|layer| layer.values & meow_protocol::ABILITY_FLYING != 0)
     )));
     server.press(ana, INPUT_START_SNEAKING);
     server.run(ana, "/arena-speed");
@@ -871,7 +871,7 @@ fn a_plugin_fills_a_limited_number_of_blocks_in_one_tick() {
     assert_eq!(server.block_at([0, 64, 0]), Some("minecraft:air"));
 }
 
-const HEARING: &str = r#"use xo::*;
+const HEARING: &str = r#"use meow::*;
 
 #[event]
 fn break_block(block: Block) -> Answer {
@@ -1204,7 +1204,7 @@ fn message_formats_code() -> &'static [u8] {
     static CODE: OnceLock<Vec<u8>> = OnceLock::new();
     CODE.get_or_init(|| {
         let source = r#"
-use xo::*;
+use meow::*;
 
 #[event]
 fn join_message(player: Player) -> Option<String> {
@@ -1373,7 +1373,7 @@ fn message_formats_clean_chat_and_keep_the_first_answer() {
         [Text::System("second".to_owned())]
     );
     server.say(ana, "long");
-    let capped = Text::System("é".repeat(xo_player::MAX_CHAT_CHARACTERS));
+    let capped = Text::System("é".repeat(meow_player::MAX_CHAT_CHARACTERS));
     assert_eq!(
         speech_packets(&mut server, ben),
         std::slice::from_ref(&capped)
@@ -1496,7 +1496,7 @@ fn message_formats_use_the_game_defaults_after_a_trap_or_timeout() {
 }
 
 const ARENA: &str = r#"use std::cell::Cell;
-use xo::*;
+use meow::*;
 
 thread_local! {
     static DROPPED: Cell<u32> = const { Cell::new(0) };
@@ -1848,7 +1848,7 @@ fn start_fills_unloaded_boxes_and_is_main_world_distinguishes_worlds() {
     );
 }
 
-const CONFIGURED: &str = r#"use xo::*;
+const CONFIGURED: &str = r#"use meow::*;
 
 options! {
     "If the winner gets a prize"
@@ -2137,14 +2137,14 @@ fn untrusted_plugin_option_descriptions_are_checked() {
 
 #[test]
 fn plugin_options_files_are_created_and_kept() {
-    let root = std::env::temp_dir().join(format!("xo-plugin-opts-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("meow-plugin-opts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins_dir = root.join("plugins");
     let data_dir = root.join("plugin_data");
     std::fs::create_dir_all(&plugins_dir).unwrap();
     std::fs::write(plugins_dir.join("configured.wasm"), configured()).unwrap();
 
-    let loaded = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
+    let loaded = meow_server::read_plugins(&plugins_dir, &data_dir).unwrap();
     assert_eq!(loaded.iter().count(), 1);
     let file = data_dir.join("configured/config.toml");
     let created = std::fs::read_to_string(&file).unwrap();
@@ -2152,7 +2152,7 @@ fn plugin_options_files_are_created_and_kept() {
 
     let edited = "# owned by server\ncountdown = 42\n";
     std::fs::write(&file, edited).unwrap();
-    let reloaded = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
+    let reloaded = meow_server::read_plugins(&plugins_dir, &data_dir).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), edited);
     let mut world = server(GameMode::Creative, reloaded.iter().cloned());
     let ana = world.join("Ana");
@@ -2176,7 +2176,8 @@ fn old_options_move_to_the_folder_of_their_plugin() {
     std::fs::create_dir_all(new.join("lobby")).unwrap();
     std::fs::write(new.join("lobby/config.toml"), "present").unwrap();
     for _ in 0..2 {
-        xo_server::move_old_options(&old, &new, &[xo_gameplay::combat::COMBAT_OPTIONS]).unwrap();
+        meow_server::move_old_options(&old, &new, &[meow_gameplay::combat::COMBAT_OPTIONS])
+            .unwrap();
         let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
         assert_eq!(read(new.join("arena/config.toml")), "arena.toml");
         assert_eq!(read(new.join("lobby/config.toml")), "present");
@@ -2194,7 +2195,7 @@ fn starting_creates_the_plugins_folder() {
     let _ = std::fs::remove_dir_all(&root);
     let folder = root.join("plugins");
     for _ in 0..2 {
-        let loaded = xo_server::read_plugins(&folder, &root.join("plugin_data")).unwrap();
+        let loaded = meow_server::read_plugins(&folder, &root.join("plugin_data")).unwrap();
         assert_eq!(loaded.iter().count(), 0);
         assert!(folder.is_dir());
     }
@@ -2204,7 +2205,7 @@ fn starting_creates_the_plugins_folder() {
 #[test]
 fn unsupported_option_kind_fails_to_compile_with_clear_message() {
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugins");
-    let source = r#"use xo::*;
+    let source = r#"use meow::*;
 
 options! {
     "Not allowed"
@@ -2290,7 +2291,7 @@ fn a_plugin_that_never_reads_its_answers_is_stopped() {
     assert!(says(100).contains("stopped working"));
 }
 
-const PATIENT: &str = r#"use xo::*;
+const PATIENT: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Memory {
@@ -2364,7 +2365,7 @@ fn a_reloaded_plugin_starts_before_anything_else() {
     assert_eq!(server.run(ana, "/ready"), ["true 0"]);
 }
 
-const SAVED_A: &str = r#"use xo::*;
+const SAVED_A: &str = r#"use meow::*;
 
 static COINS: Saved<i64> = ranked("coins");
 static LIVES: Saved<i64> = saved("lives");
@@ -2535,7 +2536,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const SAVED_B: &str = r#"use xo::*;
+const SAVED_B: &str = r#"use meow::*;
 
 static COINS: Saved<i64> = ranked("coins");
 static FROM_A: Saved<i64> = saved("a:coins");
@@ -2736,12 +2737,12 @@ fn two_worlds_add_to_the_same_saved_key() {
 
 #[test]
 fn saved_data_survives_a_new_server() {
-    let path = std::env::temp_dir().join(format!("xo-plugin-saved-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("meow-plugin-saved-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     let a_plugin = plugin("a", saved_a());
     {
         let mut server = server(GameMode::Survival, [a_plugin.clone()]);
-        server.keep_data_in(xo_storage::SavedData::open(&path).unwrap());
+        server.keep_data_in(meow_storage::SavedData::open(&path).unwrap());
         let ana = server.join("Ana");
         server.messages(ana);
         assert!(server.run(ana, "/add-coins 42").is_empty());
@@ -2753,7 +2754,7 @@ fn saved_data_survives_a_new_server() {
         );
     }
     let mut server = server(GameMode::Survival, [a_plugin]);
-    server.keep_data_in(xo_storage::SavedData::open(&path).unwrap());
+    server.keep_data_in(meow_storage::SavedData::open(&path).unwrap());
     let ana = server.join("Ana");
     server.messages(ana);
     assert!(server.run(ana, "/check-saved").is_empty());
@@ -2787,15 +2788,15 @@ fn saved_data_is_written_when_nobody_waits_for_it() {
     server.tick();
     let stored = server
         .ledger()
-        .read(&[(xo_player::Owner::Server, "quiet:hits".into())])
+        .read(&[(meow_player::Owner::Server, "quiet:hits".into())])
         .unwrap();
     assert_eq!(
         stored[0].clone().unwrap().unwrap().value,
-        xo_player::DataValue::Number(5)
+        meow_player::DataValue::Number(5)
     );
 }
 
-const DUELIST: &str = r#"use xo::*;
+const DUELIST: &str = r#"use meow::*;
 
 #[command("Equips armour, effects and food")]
 fn kit_up(player: Player) {
@@ -3096,7 +3097,7 @@ fn plugin_combat_hurt_push_throw_explode_scores_and_aim_work() {
             GamePacket::SetScore(changes)
                 if changes.iter().any(|change| matches!(
                     change,
-                    ScoreChange::SetPlayer { objective: "xo_list", score: 5, .. }
+                    ScoreChange::SetPlayer { objective: "meow_list", score: 5, .. }
                 ))
         )
     }));
@@ -3220,7 +3221,7 @@ fn bad_combat_and_arena_values_from_plugins_are_ignored() {
     assert_eq!(world.player(ana).unwrap().health(), 14.0);
 }
 
-const ARSENAL: &str = r#"use xo::*;
+const ARSENAL: &str = r#"use meow::*;
 
 #[event]
 fn use_item(player: Player, item: String) {
@@ -3317,7 +3318,7 @@ fn a_plugin_makes_its_own_weapons() {
     server.ticks(20);
     server.send(
         ana,
-        GamePacket::InventoryTransaction(xo_protocol::InventoryTransaction::ReleaseItem),
+        GamePacket::InventoryTransaction(meow_protocol::InventoryTransaction::ReleaseItem),
     );
     server.ticks(10);
     assert_eq!(server.messages(ana).last().unwrap(), "arrow hit Leo");
@@ -3336,7 +3337,7 @@ fn a_plugin_makes_its_own_weapons() {
 }
 
 const GUARD: &str = r#"use std::collections::BTreeSet;
-use xo::*;
+use meow::*;
 
 #[derive(Default)]
 struct Guard {
@@ -3556,7 +3557,7 @@ fn break_block_refuses_more_than_64_positions_only_when_heard() {
     assert_eq!(plain.block_at([5, 64, -4]), Some("minecraft:air"));
 }
 
-const CUSTOM_WORLD: &str = r#"use xo::*;
+const CUSTOM_WORLD: &str = r#"use meow::*;
 
 #[event]
 fn prepare() {
@@ -3663,7 +3664,7 @@ fn prepare_adds_content_turns_off_features_and_handles_vanilla_properties() {
         .properties(log)
         .get("pillar_axis")
         .cloned();
-    assert_eq!(axis, Some(xo_player::PropertyValue::Text("x".to_owned())));
+    assert_eq!(axis, Some(meow_player::PropertyValue::Text("x".to_owned())));
 
     server.console("fill 5 64 0 5 64 0 wheat");
     server.tick();
@@ -3698,7 +3699,7 @@ fn bad_prepare_items_blocks_and_too_many_are_refused() {
     let cases = [
         (
             "bad_item_name",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_item(CustomItem::new("gem"));
@@ -3708,7 +3709,7 @@ fn prepare() {
         ),
         (
             "vanilla_item_name",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_item(CustomItem::new("minecraft:gem"));
@@ -3718,7 +3719,7 @@ fn prepare() {
         ),
         (
             "bad_item_stack",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_item(CustomItem::new("ruby:gem").max_stack(65));
@@ -3728,7 +3729,7 @@ fn prepare() {
         ),
         (
             "bad_block_name",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_block(CustomBlock::new("lamp"));
@@ -3738,7 +3739,7 @@ fn prepare() {
         ),
         (
             "bad_block_seconds",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_block(CustomBlock::new("ruby:lamp").seconds_to_break(f32::NAN));
@@ -3748,7 +3749,7 @@ fn prepare() {
         ),
         (
             "bad_block_light",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_block(CustomBlock::new("ruby:lamp").light(16));
@@ -3758,7 +3759,7 @@ fn prepare() {
         ),
         (
             "bad_block_when",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     add_block(
@@ -3772,7 +3773,7 @@ fn prepare() {
         ),
         (
             "too_many_items",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     for number in 0..1025 {
@@ -3784,7 +3785,7 @@ fn prepare() {
         ),
         (
             "too_many_blocks",
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {
     for number in 0..1025 {
@@ -3807,7 +3808,7 @@ fn prepare() {
 
 #[test]
 fn orders_outside_prepare_do_nothing_and_do_not_break_the_world() {
-    let source = r#"use xo::*;
+    let source = r#"use meow::*;
 
 #[command("Tries setup orders outside prepare")]
 fn cheat() {
@@ -3886,7 +3887,7 @@ fn bad_resource_packs_in_plugins_are_refused() {
 fn reload_refuses_prepare_and_pack_changes_and_reloads_when_unchanged() {
     let make = |name: &str, prepare_body: &str, reply: &str| {
         let source = format!(
-            r#"use xo::*;
+            r#"use meow::*;
 #[event]
 fn prepare() {{
     {prepare_body}
@@ -3899,7 +3900,7 @@ fn say_version() -> &'static str {{
         );
         build(&written(name, &source), name)
     };
-    let root = std::env::temp_dir().join(format!("xo-plugin-reload-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("meow-plugin-reload-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let plugins_dir = root.join("plugins");
     let data_dir = root.join("plugin_data");
@@ -3911,7 +3912,7 @@ fn say_version() -> &'static str {{
         "v1",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v1).unwrap();
-    let opened = xo_server::read_plugins(&plugins_dir, &data_dir).unwrap();
+    let opened = meow_server::read_plugins(&plugins_dir, &data_dir).unwrap();
 
     let v2_same = make(
         "itemed",
@@ -3919,13 +3920,13 @@ fn say_version() -> &'static str {{
         "v2",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v2_same).unwrap();
-    let reloaded = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened).unwrap();
+    let reloaded = meow_server::reload_plugins(&plugins_dir, &data_dir, &opened).unwrap();
     assert_eq!(reloaded.iter().count(), 1);
 
     let plain = build(
         &written(
             "plain_extra",
-            r#"use xo::*;
+            r#"use meow::*;
 #[command("Extra command")]
 fn extra() -> &'static str {
     "ok"
@@ -3935,7 +3936,7 @@ fn extra() -> &'static str {
         "plain_extra",
     );
     std::fs::write(plugins_dir.join("plain_extra.wasm"), &plain).unwrap();
-    assert!(xo_server::reload_plugins(&plugins_dir, &data_dir, &opened).is_ok());
+    assert!(meow_server::reload_plugins(&plugins_dir, &data_dir, &opened).is_ok());
 
     let v3_changed = make(
         "itemed",
@@ -3943,7 +3944,7 @@ fn extra() -> &'static str {
         "v3",
     );
     std::fs::write(plugins_dir.join("itemed.wasm"), &v3_changed).unwrap();
-    let err = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened)
+    let err = meow_server::reload_plugins(&plugins_dir, &data_dir, &opened)
         .err()
         .unwrap()
         .to_string();
@@ -3956,7 +3957,7 @@ fn extra() -> &'static str {
     let new_with_item = build(
         &written(
             "late_item",
-            r#"use xo::*;
+            r#"use meow::*;
 options! {
     "Note"
     note: String = "hi",
@@ -3970,7 +3971,7 @@ fn prepare() {
         "late_item",
     );
     std::fs::write(plugins_dir.join("late_item.wasm"), &new_with_item).unwrap();
-    let err = xo_server::reload_plugins(&plugins_dir, &data_dir, &opened)
+    let err = meow_server::reload_plugins(&plugins_dir, &data_dir, &opened)
         .err()
         .unwrap()
         .to_string();
@@ -3987,7 +3988,7 @@ fn prepare() {
 fn two_plugins_can_build_in_the_same_far_place() {
     let builder = |name: &str, block: &str| {
         let source = format!(
-            r#"use xo::*;
+            r#"use meow::*;
 #[command("Builds")]
 fn {name}() {{
     fill([400, 70, 400], [402, 70, 402], "{block}");
@@ -4013,7 +4014,7 @@ fn {name}() {{
     );
 }
 
-const HUNTER: &str = r#"use xo::*;
+const HUNTER: &str = r#"use meow::*;
 
 const SKIN: [u8; 64 * 64 * 4] = [0x80; 64 * 64 * 4];
 
@@ -4221,7 +4222,7 @@ fn a_bot_walks_to_the_player_and_hits_them() {
     assert!(server.player(bot_id).is_none());
 }
 
-const DYING_RULES: &str = r#"use xo::*;
+const DYING_RULES: &str = r#"use meow::*;
 
 #[event]
 fn hurt(attacker: Option<Player>) -> Answer {
@@ -4368,7 +4369,7 @@ fn hurt_and_dying_answers_change_damage_criticals_items_and_respawn() {
     assert_eq!(bot_session.inventory().held().map(|s| s.count), Some(1));
 }
 
-const OWNED_BOT: &str = r#"use xo::*;
+const OWNED_BOT: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Owned(Option<Player>);
@@ -4392,7 +4393,7 @@ fn crash_me() {
 }
 "#;
 
-const MEDDLER: &str = r#"use xo::*;
+const MEDDLER: &str = r#"use meow::*;
 
 #[command("Tries to steer, swing and remove everyone")]
 fn meddle() -> String {
@@ -4412,7 +4413,7 @@ fn meddle() -> String {
 }
 "#;
 
-const KEEPER: &str = r#"use xo::*;
+const KEEPER: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -4532,7 +4533,7 @@ fn reload_restart_and_stop_remove_a_plugins_bots() {
     assert!(server.player(FIRST_PUPPET_ID + 1).is_some());
 }
 
-const LIMITS_PLUGIN: &str = r#"use xo::*;
+const LIMITS_PLUGIN: &str = r#"use meow::*;
 
 const SKIN: [u8; 64 * 64 * 4] = [0xaa; 64 * 64 * 4];
 
@@ -4653,7 +4654,7 @@ fn endless_tick_and_untrusted_bot_wire_messages_are_handled_safely() {
     );
 }
 
-const SCENE_PLUGIN: &str = r#"use xo::*;
+const SCENE_PLUGIN: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SceneState {
@@ -4817,7 +4818,7 @@ fn chat(message: String) -> Answer {
 }
 "#;
 
-const DISPLAY_OWNER: &str = r#"use xo::*;
+const DISPLAY_OWNER: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -4830,7 +4831,7 @@ fn crash_owner() {
 }
 "#;
 
-const DISPLAY_KEEPER: &str = r#"use xo::*;
+const DISPLAY_KEEPER: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -5223,7 +5224,7 @@ fn reload_and_failure_remove_a_plugins_displays() {
     )));
 }
 
-const PLAYER_CONTROLS_PLUGIN: &str = r#"use xo::*;
+const PLAYER_CONTROLS_PLUGIN: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SavedPlayer {
@@ -5433,7 +5434,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const TRAP_OWNER: &str = r#"use xo::*;
+const TRAP_OWNER: &str = r#"use meow::*;
 
 #[command("Traps Ana from Ben")]
 fn trap(player: Player, other: Player) {
@@ -5458,7 +5459,7 @@ fn chat(message: String) -> Answer {
 }
 "#;
 
-const TRAP_OTHER: &str = r#"use xo::*;
+const TRAP_OTHER: &str = r#"use meow::*;
 
 #[command("Traps Cleo from Dan")]
 fn other_trap(player: Player, other: Player) {
@@ -5946,7 +5947,7 @@ fn reload_and_failure_restore_frozen_hidden_and_hud_only_for_that_plugin() {
     )));
 }
 
-const EXTRA_EVENTS: &str = r#"use xo::*;
+const EXTRA_EVENTS: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Watch {
@@ -6183,7 +6184,7 @@ fn jump_land_sneak_hold_broke_placed_pickup_craft_and_move_events_work() {
 
 #[test]
 fn craft_fires_for_each_result_and_unheard_events_cost_nothing() {
-    struct PairCrafter(Vec<xo_player::ItemStack>);
+    struct PairCrafter(Vec<meow_player::ItemStack>);
 
     impl Module for PairCrafter {
         type Player = ();
@@ -6215,14 +6216,14 @@ fn craft_fires_for_each_result_and_unheard_events_cost_nothing() {
             &mut self,
             _player: &mut PlayerView<'_, ()>,
             _station: Station,
-            craft: &xo_player::Craft,
-            inputs: &[xo_player::ItemStack],
-        ) -> Option<xo_player::Crafted> {
-            let xo_player::Craft::Recipe { times: 1, .. } = *craft else {
+            craft: &meow_player::Craft,
+            inputs: &[meow_player::ItemStack],
+        ) -> Option<meow_player::Crafted> {
+            let meow_player::Craft::Recipe { times: 1, .. } = *craft else {
                 return None;
             };
             let cell = inputs.iter().position(|stack| stack.count > 0)?;
-            Some(xo_player::Crafted {
+            Some(meow_player::Crafted {
                 consumed: vec![(cell, 1)],
                 results: self.0.clone(),
                 levels: 0,
@@ -6306,7 +6307,7 @@ fn craft_fires_for_each_result_and_unheard_events_cost_nothing() {
     assert_eq!(plain.messages(ben), ["ok"]);
 }
 
-const SHOP_PLUGIN: &str = r#"use xo::*;
+const SHOP_PLUGIN: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Shop {
@@ -6389,7 +6390,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const OTHER_SHOP: &str = r#"use xo::*;
+const OTHER_SHOP: &str = r#"use meow::*;
 
 #[command("Tries closing someone else's chest")]
 fn meddle_chest(player: Player) {
@@ -6604,7 +6605,7 @@ fn close_only_own_chests() {
     assert_eq!(title(&server), None);
 }
 
-const WORLD_PLUGIN: &str = r#"use xo::*;
+const WORLD_PLUGIN: &str = r#"use meow::*;
 
 #[command("Writes a sign")]
 fn sign_at(x: i32, y: i32, z: i32, text: String) {
@@ -6688,7 +6689,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const SHARED_KEEPER: &str = r#"use xo::*;
+const SHARED_KEEPER: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -6696,7 +6697,7 @@ fn start() {
 }
 "#;
 
-const EXTRA_KEEPER: &str = r#"use xo::*;
+const EXTRA_KEEPER: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -6887,7 +6888,7 @@ fn reload_releases_only_the_removed_plugins_kept_zones() {
     assert!(!server.level().world().is_loaded([800 >> 4, 800 >> 4]));
 }
 
-const WORLDS_PLUGIN: &str = r#"use xo::*;
+const WORLDS_PLUGIN: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct MatchLog {
@@ -6979,7 +6980,7 @@ fn chat(message: String) -> Answer {
 }
 "#;
 
-const WORLDS_BYSTANDER: &str = r#"use xo::*;
+const WORLDS_BYSTANDER: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Bystander {
@@ -7111,7 +7112,7 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     assert!(server.run(ana, "/world-log")[0].contains("main:from_judge"));
 }
 
-const SCENES_A: &str = r#"use xo::*;
+const SCENES_A: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SceneLog(Vec<String>);
@@ -7206,7 +7207,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const SCENES_B: &str = r#"use xo::*;
+const SCENES_B: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SceneB(Vec<String>);
@@ -7454,7 +7455,7 @@ fn scenes_play_glide_travel_follow_watch_isolate_and_release_on_reload() {
     )));
 }
 
-const REPLAY_A: &str = r#"use xo::*;
+const REPLAY_A: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Reel {
@@ -7600,7 +7601,7 @@ fn chat(message: String, reel: &mut Reel) -> Answer {
 }
 "#;
 
-const REPLAY_B: &str = r#"use xo::*;
+const REPLAY_B: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct ReelB {
@@ -7769,7 +7770,7 @@ fn replays_record_play_isolate_enforce_limits_and_clean_up_on_reload() {
     assert_ne!(reloaded.run(ben, "/b-tick"), ["none"]);
 }
 
-const MAPS_A: &str = r#"use xo::*;
+const MAPS_A: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -7820,7 +7821,7 @@ fn fill_maps() {
 }
 "#;
 
-const MAPS_B: &str = r#"use xo::*;
+const MAPS_B: &str = r#"use meow::*;
 
 #[event]
 fn start() {
@@ -7962,7 +7963,7 @@ fn start() {
     let empty_maps_a = build(
         &written(
             "maps_a_v2",
-            r#"use xo::*;
+            r#"use meow::*;
 #[command("Gives a map item")]
 fn give_map(player: Player, name: String) {
     player.give(Item::map(name));
@@ -7995,7 +7996,7 @@ fn give_map(player: Player, name: String) {
     let _ = MAP_SIDE;
 }
 
-const SIGN_PLUGIN: &str = r#"use xo::*;
+const SIGN_PLUGIN: &str = r#"use meow::*;
 
 #[event]
 fn wrote_sign(player: Player, block: Block) {
@@ -8040,7 +8041,7 @@ fn wrote_sign_fires_with_player_and_block() {
     assert_eq!(server.messages(ana), ["wrote:Ana:standing_sign:2,64,0"]);
 }
 
-const RICH_DISPLAYS_A: &str = r#"use xo::*;
+const RICH_DISPLAYS_A: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct DisplayLog {
@@ -8109,7 +8110,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const RICH_DISPLAYS_B: &str = r#"use xo::*;
+const RICH_DISPLAYS_B: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct TouchB(Vec<String>);
@@ -8251,7 +8252,7 @@ fn character_watching_labelled_displays_and_touched_work_and_isolate() {
     )));
 }
 
-const WORLD_FX_PLUGIN: &str = r#"use xo::*;
+const WORLD_FX_PLUGIN: &str = r#"use meow::*;
 
 #[command("Strikes lightning, drops items, and shows dust")]
 fn fx_run() {
@@ -8294,7 +8295,7 @@ fn fx_bad() {
 }
 "#;
 
-const FIREWORK_A: &str = r#"use xo::*;
+const FIREWORK_A: &str = r#"use meow::*;
 
 #[command("Launches a configured firework")]
 fn fw_launch() {
@@ -8345,7 +8346,7 @@ fn give_dyed(player: Player) {
 }
 "#;
 
-const FIREWORK_B: &str = r#"use xo::*;
+const FIREWORK_B: &str = r#"use meow::*;
 
 #[command("Launches one firework from B")]
 fn fw_b() {
@@ -8526,7 +8527,7 @@ fn lightning_dropped_items_dust_fireworks_and_dyed_armour_work_with_limits() {
     );
 }
 
-const EXTRA_PLAYER_A: &str = r#"use xo::*;
+const EXTRA_PLAYER_A: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SavedTarget(Option<Player>);
@@ -8621,7 +8622,7 @@ fn chat(player: Player, message: String) -> Answer {
 }
 "#;
 
-const EXTRA_PLAYER_B: &str = r#"use xo::*;
+const EXTRA_PLAYER_B: &str = r#"use meow::*;
 
 #[command("Locks jump from B")]
 fn lock_b(player: Player) {
@@ -8792,7 +8793,7 @@ fn compass_input_locks_below_name_aim_op_and_scene_zoom_shake_work() {
     server.tick();
 }
 
-const BUILDINGS_A: &str = r#"use xo::*;
+const BUILDINGS_A: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct SavedBuild {
@@ -8884,7 +8885,7 @@ fn chat(message: String) -> Answer {
 }
 "#;
 
-const BUILDINGS_B: &str = r#"use xo::*;
+const BUILDINGS_B: &str = r#"use meow::*;
 
 #[command("Copies from B")]
 fn build_b() -> String {
@@ -8997,7 +8998,7 @@ fn buildings_copy_turn_mirror_paste_forget_and_enforce_limits() {
     assert_eq!(server.block_at([0, 150, 0]), Some("minecraft:air"));
 }
 
-const CAUSES_PLUGIN: &str = r#"use xo::*;
+const CAUSES_PLUGIN: &str = r#"use meow::*;
 
 #[derive(Default)]
 struct Causes(Vec<String>);
@@ -9141,7 +9142,7 @@ fn demo_plugin_runs_new_and_existing_features() {
     assert_eq!(server.player(ana).unwrap().rotation()[1], 90.0);
 }
 
-const COPIER: &str = r#"use xo::*;
+const COPIER: &str = r#"use meow::*;
 
 #[command("Copies the same corner again and again")]
 fn copy_a_lot() -> String {
@@ -9165,7 +9166,7 @@ struct PluginFolder(PathBuf);
 
 impl PluginFolder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-plugins-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-plugins-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -9251,13 +9252,13 @@ fn a_foreign_wasm_file_in_plugins_says_it_is_not_a_plugin() {
         .to_string();
     assert!(start_err.contains("foreign.wasm"), "{start_err}");
     assert!(
-        start_err.contains("it is not a plugin: the file was not made with xo"),
+        start_err.contains("it is not a plugin: the file was not made with meow"),
         "{start_err}"
     );
     assert_eq!(reload_err, start_err);
 }
 
-const DECORATOR: &str = r#"use xo::*;
+const DECORATOR: &str = r#"use meow::*;
 
 #[command("Changes what players see and how they fight")]
 fn decorate(player: Player) {
@@ -9283,7 +9284,7 @@ fn break_down() {
 }
 "#;
 
-const REFEREE: &str = r#"use xo::*;
+const REFEREE: &str = r#"use meow::*;
 
 #[command("Sets other rules")]
 fn referee(player: Player) {
@@ -9346,11 +9347,11 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     server.packets(ana);
     assert!(server.run(ana, "/hide-boards").is_empty());
     server.ticks(2);
-    let boards = ["xo_health", "xo_list"];
+    let boards = ["meow_health", "meow_list"];
     assert_eq!(hidden_objectives(&server.packets(ana)), boards);
     assert_eq!(server.level().combat(), rules);
 
-    let all = ["xo", "xo_health", "xo_list"];
+    let all = ["meow", "meow_health", "meow_list"];
     let _ = server.run(ana, "/decorate");
     server.ticks(60);
     server.packets(ana);
@@ -9379,7 +9380,7 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     assert!(server.reload_options().is_ok());
     server.ticks(2);
     let packets = server.packets(ana);
-    assert_eq!(hidden_objectives(&packets), ["xo_list"]);
+    assert_eq!(hidden_objectives(&packets), ["meow_list"]);
     let title = |server: &TestServer| {
         let sidebar = server.player(ana).unwrap().sidebar();
         sidebar.map(|sidebar| sidebar.title().to_owned())
@@ -9392,7 +9393,10 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
     change_decorators(Vec::new());
     assert!(server.reload_options().is_ok());
     server.ticks(2);
-    assert_eq!(hidden_objectives(&server.packets(ana)), ["xo", "xo_health"]);
+    assert_eq!(
+        hidden_objectives(&server.packets(ana)),
+        ["meow", "meow_health"]
+    );
     assert_eq!(title(&server), None);
     assert!(server.player(ana).unwrap().boss_bar().is_none());
     assert_eq!(new_names(&server.packets(ben)), 2);
@@ -9400,7 +9404,7 @@ fn a_plugin_that_goes_away_leaves_no_rules_boards_or_names() {
 }
 
 const FILE_OWNER: &str = r##"use std::collections::BTreeMap;
-use xo::*;
+use meow::*;
 
 static KITS: Config = config_from("kits.yml", "# Kits of the arena\nred:\n  size: 2\n");
 static SPOTS: Config = config("spots");
@@ -9499,7 +9503,7 @@ fn a_plugin_keeps_its_own_files_and_every_world_sees_them() {
     assert_eq!(world.run(ana, "/grow red"), ["42 [\"red\"]"]);
 }
 
-const CHOOSER: &str = r##"use xo::*;
+const CHOOSER: &str = r##"use meow::*;
 
 #[derive(Choice, Debug)]
 enum Order {
@@ -9509,7 +9513,7 @@ enum Order {
 }
 
 mod shop {
-    #[derive(xo::Choice, Debug)]
+    #[derive(meow::Choice, Debug)]
     pub enum Order {
         Open,
         Close,
@@ -9618,7 +9622,7 @@ fn plugins_receive_only_valid_form_answers() {
 #[test]
 fn plugins_can_close_another_open_form() {
     let source = r#"
-use xo::*;
+use meow::*;
 
 #[command("Opens a form")]
 fn waiting(player: Player) {
@@ -9693,7 +9697,7 @@ fn plugin_item_locks_stop_drops_and_respect_slot_moves() {
             .held()
             .unwrap()
             .lock_mode(),
-        Some(xo_protocol::ItemLock::Slot)
+        Some(meow_protocol::ItemLock::Slot)
     );
     server.drop_held(ana);
     assert!(server.player(ana).unwrap().inventory().held().is_some());
@@ -9823,22 +9827,22 @@ fn plugins_can_read_the_latest_input_mode() {
     let ana = server.join("Ana");
     assert_eq!(server.run(ana, "/steer-hint"), ["Look at the marker"]);
     server.input(ana, |input| {
-        input.input_mode = Some(xo_protocol::InputMode::Touch)
+        input.input_mode = Some(meow_protocol::InputMode::Touch)
     });
     assert_eq!(server.run(ana, "/steer-hint"), ["Tap the marker"]);
     server.input(ana, |input| {
-        input.input_mode = Some(xo_protocol::InputMode::Controller)
+        input.input_mode = Some(meow_protocol::InputMode::Controller)
     });
     assert_eq!(
         server.run(ana, "/steer-hint"),
         ["Aim at the marker with the right stick"]
     );
-    let controls = xo_protocol::client_controls(br#"{"DeviceOS":13,"CurrentInputMode":2}"#);
+    let controls = meow_protocol::client_controls(br#"{"DeviceOS":13,"CurrentInputMode":2}"#);
     assert_eq!(
         controls.platform,
-        Some(xo_protocol::DevicePlatform::Console)
+        Some(meow_protocol::DevicePlatform::Console)
     );
-    assert_eq!(controls.input, Some(xo_protocol::InputMode::Touch));
+    assert_eq!(controls.input, Some(meow_protocol::InputMode::Touch));
 }
 
 #[test]

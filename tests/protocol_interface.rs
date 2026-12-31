@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use xo_protocol::{
+use meow_protocol::{
     BossChange, BossEvent, Emote, FormAnswer, FormRequest, FormResponse, GamePacket, HudElement,
     ItemCooldown, MAX_FORM_RESPONSE_BYTES, NetworkStackLatency, PlaySound, ProtocolError,
     SIDEBAR_SLOT, ScoreChange, SetDisplayObjective, SetHud, SetTitle, SpawnParticle, StopSound,

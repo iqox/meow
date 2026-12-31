@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use bytes::BytesMut;
+use meow_binary::{Reader, Writer};
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_protocol::BlockPalette;
+use meow_storage::{LevelData, Storage, StoredLand, convert};
+use meow_world::{BlockUpgrades, Column};
 use redb::{Database, DatabaseError, TableDefinition};
-use xo_binary::{Reader, Writer};
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::BlockPalette;
-use xo_storage::{LevelData, Storage, StoredLand, convert};
-use xo_world::{BlockUpgrades, Column};
 
 type Table = TableDefinition<'static, &'static [u8], &'static [u8]>;
 type Records<'a> = &'a [(&'a [u8], &'a [u8])];
@@ -22,14 +22,14 @@ const STATE_BYTE: usize = 9;
 const NEEDS_REPAIR: u8 = 2;
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-convert-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-convert-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -102,7 +102,7 @@ fn root_of(world: &Path) -> NbtTag {
     assert_eq!(reader.read_i32_le().unwrap(), 10);
     let length = usize::try_from(reader.read_i32_le().unwrap()).unwrap();
     assert_eq!(length, bytes.len() - 8);
-    let (name, root) = xo_nbt::decode(&mut reader, NbtEncoding::LittleEndian).unwrap();
+    let (name, root) = meow_nbt::decode(&mut reader, NbtEncoding::LittleEndian).unwrap();
     assert_eq!(name, "");
     root
 }
@@ -136,14 +136,14 @@ fn a_world_of_before_keeps_everything() {
     };
     assert_eq!(storage.land().unwrap(), Some(land));
     drop(storage);
-    let database = xo_leveldb::Snapshot::open(&world.join("db")).unwrap();
+    let database = meow_leveldb::Snapshot::open(&world.join("db")).unwrap();
     let mut others = BTreeMap::new();
     database
         .visit(|key, value| {
             if key.starts_with(b"xo:") || key.starts_with(b"~") {
                 others.insert(key.to_vec(), value.to_vec());
             }
-            Ok::<(), xo_leveldb::LevelDbError>(())
+            Ok::<(), meow_leveldb::LevelDbError>(())
         })
         .unwrap();
     let keys: Vec<&[u8]> = others.keys().map(Vec::as_slice).collect();
@@ -170,7 +170,7 @@ fn the_level_of_an_imported_world_keeps_its_unknown_fields() {
     writer.write_i32_le(10);
     writer.write_i32_le(0);
     let root = NbtTag::Compound(fields.into());
-    xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).unwrap();
+    meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).unwrap();
     let time = 70_i64.to_le_bytes();
     drop(write_old(
         &old,
@@ -247,7 +247,7 @@ fn a_damaged_world_is_refused_and_leaves_nothing() {
 fn a_new_world_has_what_minecraft_needs_to_open_it() {
     let folder = Folder::new("new");
     let level = LevelData {
-        name: "xo".to_owned(),
+        name: "meow".to_owned(),
         spawn: [0, -60, 0],
         layers: Vec::new(),
         time: 6_000,

@@ -2,18 +2,18 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 
 use bytes::BytesMut;
-use xo_binary::Writer;
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_player::{
+use meow_binary::Writer;
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_player::{
     Combat, Control, FIRST_DISPLAY_ID, MAX_REPLAY_BYTES, MAX_REPLAY_SPEED, MAX_REPLAY_TICKS,
     MAX_REPLAYS, Module, PlaybackId, PlayerId, PlayerProfile, RecordingId, Replay, ReplayError,
     Structure, Zone,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_EVENT_HURT, ANIMATE_SWING_ARM, Disconnect, GameMode, GamePacket, INPUT_MISSED_SWING,
     PlayerList, Skin,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 const HEADER_BYTES: usize = 37;
 
@@ -307,7 +307,7 @@ fn fence_in_water() -> Structure {
     ]);
     let mut bytes = BytesMut::new();
     let mut writer = Writer::new(&mut bytes);
-    xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &file).unwrap();
+    meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &file).unwrap();
     Structure::read(&bytes).unwrap()
 }
 

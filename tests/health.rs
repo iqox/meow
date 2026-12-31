@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{
+use meow_player::{
     Cause, Combat, Control, Damage, Death, Decision, Module, PlayerControl, PlayerId,
     PlayerProfile, PlayerView, RESPAWN_PROTECTION_TICKS, seconds,
 };
-use xo_protocol::{
+use meow_protocol::{
     Enchantment, GameMode, GamePacket, INPUT_START_JUMPING, PLAYER_EYE_HEIGHT, RESPAWN_READY,
     RESPAWN_SEARCHING, Skin, StackAction, Text,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 const BED: [f32; 3] = [20.5, 64.0, 20.5];
 

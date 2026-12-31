@@ -3,10 +3,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use xo_nbt::NbtTag;
-use xo_protocol::{GameMode, GamePacket, MetadataValue};
-use xo_testing::{TestServer, catalog};
-use xo_world::{BlockUpgrades, World};
+use meow_nbt::NbtTag;
+use meow_protocol::{GameMode, GamePacket, MetadataValue};
+use meow_testing::{TestServer, catalog};
+use meow_world::{BlockUpgrades, World};
 
 const AT: [f32; 3] = [2.5, 64.0, 0.5];
 
@@ -20,12 +20,13 @@ impl Drop for Folder {
 
 #[test]
 fn indexed_vanilla_actors_survive_a_save_and_keep_their_identity_and_extra_fields() {
-    use xo_binary::Writer;
-    use xo_nbt::NbtEncoding::LittleEndian;
-    use xo_storage::{MAX_SNAPSHOT_BYTES, Storage};
-    use xo_world::{Column, UnsavedColumn};
+    use meow_binary::Writer;
+    use meow_nbt::NbtEncoding::LittleEndian;
+    use meow_storage::{MAX_SNAPSHOT_BYTES, Storage};
+    use meow_world::{Column, UnsavedColumn};
 
-    let folder = Folder(std::env::temp_dir().join(format!("xo-mob-actors-{}", std::process::id())));
+    let folder =
+        Folder(std::env::temp_dir().join(format!("meow-mob-actors-{}", std::process::id())));
     fs::create_dir_all(&folder.0).unwrap();
     let blocks = Arc::new(catalog().unwrap().blocks.clone());
     let air = blocks.default_state("minecraft:air").unwrap();
@@ -78,13 +79,13 @@ fn indexed_vanilla_actors_survive_a_save_and_keep_their_identity_and_extra_field
         .zip([actor("minecraft:sheep", -74), actor("example:unknown", -75)])
     {
         let mut bytes = Default::default();
-        xo_nbt::encode(&mut Writer::new(&mut bytes), LittleEndian, "", &tag).unwrap();
+        meow_nbt::encode(&mut Writer::new(&mut bytes), LittleEndian, "", &tag).unwrap();
         records.push((
             [b"actorprefix".as_slice(), &key.to_le_bytes()].concat(),
             Some(bytes.to_vec()),
         ));
     }
-    let mut db = xo_leveldb::Database::open(&folder.0.join("db"), 0).unwrap();
+    let mut db = meow_leveldb::Database::open(&folder.0.join("db"), 0).unwrap();
     db.write(&records).unwrap();
     drop(db);
 
@@ -118,7 +119,7 @@ fn indexed_vanilla_actors_survive_a_save_and_keep_their_identity_and_extra_field
     storage.save(&saved.columns, &[], 0, None).unwrap();
     drop(storage);
 
-    let db = xo_leveldb::Database::open(&folder.0.join("db"), 0).unwrap();
+    let db = meow_leveldb::Database::open(&folder.0.join("db"), 0).unwrap();
     assert_eq!(db.view().get(&records[2].0).unwrap(), records[2].1);
     drop(db);
     let mut storage = open();
@@ -134,11 +135,12 @@ fn indexed_vanilla_actors_survive_a_save_and_keep_their_identity_and_extra_field
 
 #[test]
 fn an_actor_listed_in_two_columns_does_not_stop_the_save() {
-    use xo_player::UNSAVED_MOB_ID;
-    use xo_storage::Storage;
-    use xo_world::{Column, UnsavedColumn};
+    use meow_player::UNSAVED_MOB_ID;
+    use meow_storage::Storage;
+    use meow_world::{Column, UnsavedColumn};
 
-    let folder = Folder(std::env::temp_dir().join(format!("xo-mob-twice-{}", std::process::id())));
+    let folder =
+        Folder(std::env::temp_dir().join(format!("meow-mob-twice-{}", std::process::id())));
     fs::create_dir_all(&folder.0).unwrap();
     let blocks = Arc::new(catalog().unwrap().blocks.clone());
     let air = blocks.default_state("minecraft:air").unwrap();

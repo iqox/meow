@@ -1,9 +1,9 @@
-use xo_gameplay::{hunger, meals};
-use xo_player::{
+use meow_gameplay::{hunger, meals};
+use meow_player::{
     Cause, Combat, Control, Damage, Effect, Hunger, Module, PlaySession, PlayerControl, PlayerId,
 };
-use xo_protocol::{Enchantment, GameMode};
-use xo_testing::{SPAWN, TestServer};
+use meow_protocol::{Enchantment, GameMode};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut PlayerControl<'_>) + Send>;
 

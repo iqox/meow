@@ -1,7 +1,7 @@
-use xo_nbt::NbtTag;
-use xo_player::{Control, Module, PlayerId, Zone};
-use xo_protocol::{GameMode, GamePacket, INPUT_START_SNEAKING};
-use xo_testing::{GROUND, TestServer};
+use meow_nbt::NbtTag;
+use meow_player::{Control, Module, PlayerId, Zone};
+use meow_protocol::{GameMode, GamePacket, INPUT_START_SNEAKING};
+use meow_testing::{GROUND, TestServer};
 
 const CHEST: [i32; 3] = [2, GROUND + 1, 2];
 const SIGN: [i32; 3] = [4, GROUND + 1, 2];

@@ -1,0 +1,20 @@
+[package]
+name = "meow-player"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bytes = "1"
+serde = "1"
+serde_json = "1"
+thiserror = "2"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+meow-binary = { path = "../meow-binary" }
+meow-command = { path = "../meow-command" }
+meow-config = { path = "../meow-config" }
+meow-nbt = { path = "../meow-nbt" }
+meow-pack = { path = "../meow-pack" }
+meow-protocol = { path = "../meow-protocol" }
+meow-world = { path = "../meow-world" }

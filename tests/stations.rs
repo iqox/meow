@@ -1,13 +1,13 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use xo_player::{
+use meow_player::{
     AccountKey, Control, Craft, Crafted, GRID_SLOTS, Ingredient, KnownRecipe, Module, Modules,
     PlayerId, PlayerProfile, PlayerRecord, PlayerView, Product, Recipe, RecipeBook, Setup,
     SetupError, Station,
 };
-use xo_protocol::{GameMode, GamePacket, ItemStack, Skin, SlotRef, StackAction, StackRequest};
-use xo_testing::{TestServer, catalog};
+use meow_protocol::{GameMode, GamePacket, ItemStack, Skin, SlotRef, StackAction, StackRequest};
+use meow_testing::{TestServer, catalog};
 
 type TestResult = Result<(), Box<dyn Error>>;
 

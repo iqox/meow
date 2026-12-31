@@ -1,11 +1,11 @@
 use std::time::Instant;
 
-use xo_player::{Control, Module};
-use xo_protocol::{
+use meow_player::{Control, Module};
+use meow_protocol::{
     ACTOR_EVENT_DEATH, GameMode, GamePacket, InventoryTransaction, METADATA_AMBIENT_SOUND_EVENT,
     METADATA_AMBIENT_SOUND_INTERVAL, METADATA_AMBIENT_SOUND_INTERVAL_RANGE,
 };
-use xo_testing::{TestServer, catalog};
+use meow_testing::{TestServer, catalog};
 
 const AT: [f32; 3] = [2.5, 64.0, 0.5];
 
@@ -150,7 +150,7 @@ fn the_creature_table_covers_the_eggs_and_names_real_items() {
         .collect();
     let mut known = std::collections::BTreeSet::new();
     let mut missing = std::collections::BTreeSet::new();
-    for row in include_str!("../crates/player/data/mobs.txt").lines() {
+    for row in include_str!("../crates/meow-player/data/mobs.txt").lines() {
         let mut fields = row.split_ascii_whitespace();
         let name = fields.next().unwrap();
         let behavior = fields.next().unwrap();
@@ -235,7 +235,7 @@ fn a_bow_can_hit_a_creature() {
     let mut server = TestServer::new(GameMode::Creative).unwrap();
     server
         .level_mut()
-        .install(xo_gameplay::projectiles::module())
+        .install(meow_gameplay::projectiles::module())
         .unwrap();
     server.start();
     let player = server.join("Ana");
@@ -386,7 +386,7 @@ fn mob_bytes(packets: &[GamePacket], first: u64, last: u64) -> usize {
 #[test]
 #[ignore = "performance measurement"]
 fn measure_mobs() {
-    let count = std::env::var("XO_MOB_COUNT")
+    let count = std::env::var("MEOW_MOB_COUNT")
         .unwrap()
         .parse::<usize>()
         .unwrap();
@@ -430,7 +430,7 @@ fn measure_mobs() {
 }
 
 fn sample(phase: &str) {
-    if std::env::var_os("XO_MOB_MEMORY").is_some() {
+    if std::env::var_os("MEOW_MOB_MEMORY").is_some() {
         println!("{phase}");
         let mut line = String::new();
         std::io::stdin().read_line(&mut line).unwrap();

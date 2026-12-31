@@ -1,9 +1,9 @@
-use xo_player::{
+use meow_player::{
     Combat, Control, Level, MAX_PUPPETS, Module, PlayerId, PlayerProfile, Puppet, PuppetError,
     Steering, Zone,
 };
-use xo_protocol::{GameMode, GamePacket, PlayerList, Skin, Text};
-use xo_testing::{SPAWN, TestServer};
+use meow_protocol::{GameMode, GamePacket, PlayerList, Skin, Text};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = fn(&mut Control<'_, Driver>, PlayerId, u64);
 
@@ -54,7 +54,7 @@ fn server(puppet: Puppet, act: Act) -> (TestServer, PlayerId) {
     };
     assert_eq!(server.level_mut().install(driver), Ok(()));
     server.start();
-    let id = xo_player::FIRST_PUPPET_ID;
+    let id = meow_player::FIRST_PUPPET_ID;
     assert!(server.player(id).is_some());
     (server, id)
 }

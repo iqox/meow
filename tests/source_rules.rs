@@ -121,14 +121,16 @@ fn types_say_what_they_are() {
 #[test]
 fn the_core_does_not_touch_the_network() {
     for name in PURE_CRATES {
-        let path = root().join("crates").join(name).join("Cargo.toml");
+        let path = root()
+            .join(format!("crates/meow-{name}"))
+            .join("Cargo.toml");
         let text = std::fs::read_to_string(&path).unwrap();
         for dependency in IO_DEPENDENCIES {
             let uses = text.lines().any(|line| {
                 line.strip_prefix(dependency)
                     .is_some_and(|rest| rest.starts_with([' ', '.', '=']))
             });
-            assert!(!uses, "crates/{name} must not depend on {dependency}");
+            assert!(!uses, "meow-{name} must not depend on {dependency}");
         }
     }
 }

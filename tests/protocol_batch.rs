@@ -1,6 +1,6 @@
 use bytes::{Bytes, BytesMut};
-use xo_binary::{Reader, Writer};
-use xo_protocol::{
+use meow_binary::{Reader, Writer};
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, DEFAULT_MAX_PACKET_BYTES,
     MAX_PACKET_ID, MAX_SUBCLIENT_ID, PacketHeader, ProtocolError, RAKNET_BATCH_HEADER,
 };

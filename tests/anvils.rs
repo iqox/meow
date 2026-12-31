@@ -1,8 +1,8 @@
-use xo_gameplay::anvils::{self, MAX_NAME_CHARACTERS};
-use xo_player::{Control, Decision, Experience, Module, Modules, PlayerId, Terrain, Zone};
-use xo_protocol::Enchantment::*;
-use xo_protocol::{CONTAINER_TYPE_ANVIL, GameMode, GamePacket, ItemStack, SlotRef, StackAction};
-use xo_testing::{GROUND, TestServer};
+use meow_gameplay::anvils::{self, MAX_NAME_CHARACTERS};
+use meow_player::{Control, Decision, Experience, Module, Modules, PlayerId, Terrain, Zone};
+use meow_protocol::Enchantment::*;
+use meow_protocol::{CONTAINER_TYPE_ANVIL, GameMode, GamePacket, ItemStack, SlotRef, StackAction};
+use meow_testing::{GROUND, TestServer};
 
 const ANVIL: [i32; 3] = [2, GROUND + 1, 0];
 const INPUT: u8 = 0;
@@ -200,7 +200,7 @@ fn material_is_spent_item_by_item_as_the_client_does() {
     };
     let spent = [known, again].map(|source| StackAction::Consume { count: 1, source });
     actions.splice(3..3, spent);
-    let sent = xo_protocol::StackRequest {
+    let sent = meow_protocol::StackRequest {
         id: number,
         actions,
     };

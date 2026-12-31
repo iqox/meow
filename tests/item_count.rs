@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use xo_player::{ChatLine, Combat, Control, Module, PlayerId, PlayerProfile};
-use xo_protocol::{
+use meow_player::{ChatLine, Combat, Control, Module, PlayerId, PlayerProfile};
+use meow_protocol::{
     CONTAINER_CURSOR, CONTAINER_HOTBAR, CONTAINER_INVENTORY, CONTAINER_LEVEL_ENTITY,
     ContainerClose, GameMode, GamePacket, ItemInstance, Skin, SlotRef, StackAction, StackOutcome,
     StackRequest,
 };
-use xo_testing::TestServer;
+use meow_testing::TestServer;
 
 const CHEST: [i32; 3] = [2, 64, 0];
 const PLAYERS: [&str; 2] = ["Ana", "Luis"];
@@ -81,12 +81,12 @@ struct Hands {
     accepted: u32,
 }
 
-fn session(server: &TestServer, id: PlayerId) -> Option<&xo_player::PlaySession> {
+fn session(server: &TestServer, id: PlayerId) -> Option<&meow_player::PlaySession> {
     let world = server.whereabouts(id)?;
     level(server, world).player(id)
 }
 
-fn level<'a>(server: &'a TestServer, world: &str) -> &'a xo_player::Level {
+fn level<'a>(server: &'a TestServer, world: &str) -> &'a meow_player::Level {
     if world == "main" {
         server.level()
     } else {
@@ -200,7 +200,7 @@ fn play(seed: u64, steps: u32) -> [u32; 3] {
             has_chest: false,
         })
         .unwrap();
-    let arena = |level: &mut xo_player::Level| {
+    let arena = |level: &mut meow_player::Level| {
         level.install(Life {
             gives: false,
             has_chest: false,

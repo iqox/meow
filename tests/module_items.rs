@@ -1,9 +1,9 @@
-use xo_player::{ChatLine, Control, Decision, Module, PlayerId, PlayerView};
-use xo_protocol::{
+use meow_player::{ChatLine, Control, Decision, Module, PlayerId, PlayerView};
+use meow_protocol::{
     CONTAINER_CURSOR, CONTAINER_HOTBAR, ContainerClose, GameMode, GamePacket, ItemStack, SlotRef,
     StackAction, StackRequest,
 };
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 type Act = fn(&mut Control<'_, Script>, PlayerId);
 

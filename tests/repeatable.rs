@@ -4,10 +4,10 @@ use std::hash::{DefaultHasher, Hasher};
 use std::sync::Arc;
 use std::thread;
 
-use xo_gameplay::with_features;
-use xo_player::{Modules, PlayerId, PlayerProfile};
-use xo_protocol::{GameMode, GamePacket, Skin};
-use xo_testing::{GROUND, TestServer};
+use meow_gameplay::with_features;
+use meow_player::{Modules, PlayerId, PlayerProfile};
+use meow_protocol::{GameMode, GamePacket, Skin};
+use meow_testing::{GROUND, TestServer};
 
 const NAMES: [&str; 3] = ["Ana", "Ben", "Eva"];
 const FLOOR: i32 = GROUND + 1;

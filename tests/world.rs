@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use bytes::Bytes;
-use xo_protocol::LevelChunk;
-use xo_world::{MAX_Y, MIN_Y, World, WorldError};
+use meow_protocol::LevelChunk;
+use meow_world::{MAX_Y, MIN_Y, World, WorldError};
 
 const AIR: u32 = 0x1234_5678;
 const STONE: u32 = 0x8031_0e21;

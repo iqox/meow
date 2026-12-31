@@ -1,10 +1,10 @@
 use std::sync::mpsc::{Sender, channel};
 
-use xo_nbt::NbtTag;
-use xo_player::{Blast, Control, Level, LevelSettings, Module, PlayerId, Zone};
-use xo_protocol::{GameMode, GamePacket};
-use xo_testing::{SPAWN, TestServer, catalog};
-use xo_world::World;
+use meow_nbt::NbtTag;
+use meow_player::{Blast, Control, Level, LevelSettings, Module, PlayerId, Zone};
+use meow_protocol::{GameMode, GamePacket};
+use meow_testing::{SPAWN, TestServer, catalog};
+use meow_world::World;
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Once>) + Send>;
 
@@ -270,7 +270,7 @@ fn an_explosion_takes_whole_beds_and_gives_what_the_chests_held() {
     let settings = LevelSettings {
         game_mode: GameMode::Survival,
         position: SPAWN,
-        world_name: "xo".to_owned(),
+        world_name: "meow".to_owned(),
         time: 0,
         daylight_cycle: false,
         max_chunk_radius: 4,

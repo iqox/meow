@@ -1,9 +1,9 @@
-use xo_player::{
+use meow_player::{
     Cause, Combat, Control, Damage, Death, Decision, InventoryItems, Module, PlayerId, PlayerView,
     Zone, ZoneRules, Zones,
 };
-use xo_protocol::{ACTOR_EVENT_HURT, Enchantment, GameMode, GamePacket, ItemStack, Text};
-use xo_testing::{GROUND, SPAWN, TestServer};
+use meow_protocol::{ACTOR_EVENT_HURT, Enchantment, GameMode, GamePacket, ItemStack, Text};
+use meow_testing::{GROUND, SPAWN, TestServer};
 
 const NEAR: [f32; 3] = [2.5, 64.0, 0.5];
 const DELAY: u32 = 10;

@@ -1,14 +1,14 @@
 use std::sync::{Arc, Mutex};
 
-use xo_gameplay::{gravity, plants};
-use xo_player::{
+use meow_gameplay::{gravity, plants};
+use meow_player::{
     BUSY_TICKS, Control, EditError, JournalEntry, MAX_BLOCKS_PER_TICK, MAX_CHANGED_BLOCKS,
     MAX_DUE_BLOCKS_PER_TICK, MAX_FALLING_BLOCKS, MAX_SCHEDULED_BLOCKS, Module, Modules,
     UNLOAD_INTERVAL_TICKS, Zone, ZoneRules, Zones,
 };
-use xo_protocol::{BlockChange, GameMode, GamePacket, METADATA_VARIANT, MetadataValue};
-use xo_testing::{GROUND, TestServer};
-use xo_world::WorldError;
+use meow_protocol::{BlockChange, GameMode, GamePacket, METADATA_VARIANT, MetadataValue};
+use meow_testing::{GROUND, TestServer};
+use meow_world::WorldError;
 
 const PLACE: [i32; 3] = [3, GROUND + 1, 3];
 const FAR: [i32; 3] = [4_000, GROUND + 1, 4_000];

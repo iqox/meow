@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bytes::BytesMut;
-use xo_binary::Writer;
-use xo_protocol::{
+use meow_binary::Writer;
+use meow_protocol::{
     ContainerClose, ContainerOpen, ContainerSetData, ContainerSlots, CraftingData, CraftingRecipe,
     EnchantOption, Enchantment, GamePacket, HeldItem, Interact, InventoryContent, ItemInstance,
     ItemStack, MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment, ProtocolError,

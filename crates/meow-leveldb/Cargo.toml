@@ -1,0 +1,11 @@
+[package]
+name = "meow-leveldb"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+thiserror = "2"
+meow-binary = { path = "../meow-binary" }

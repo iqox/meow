@@ -5,28 +5,28 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use bytes::{Bytes, BytesMut};
-use p384::ecdsa::signature::Signer;
-use p384::ecdsa::{Signature, SigningKey};
-use str0m::channel::ChannelConfig;
-use str0m::net::{Protocol, Receive};
-use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
-use xo_binary::{Reader, Writer};
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_nethernet::{
+use meow_binary::{Reader, Writer};
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_nethernet::{
     Channel, MAX_MESSAGE_BYTES, PeerEvent, PeerSession, RELIABLE_LABEL, UNRELIABLE_LABEL,
     parse_offer, parse_request, verify_client_assertion,
 };
-use xo_protocol::{
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, GamePacket,
     HandshakePacket, Login, LoginVerifier, OIDC_AUDIENCE, OidcTokenVerifier, PROTOCOL_VERSION,
     Skin, public_key_spki_from_scalar,
 };
-use xo_raknet::{
+use meow_raknet::{
     AckKind, ConnectedPacket, Datagram, Frame, MAX_CWND, MAX_ORDER_PENDING_BYTES,
     MAX_REASSEMBLED_BYTES, OfflinePacket, Reliability, Seq24, Session, SessionEvent, SessionState,
     SplitHeader, decode_ack, decode_connected, decode_datagram, decode_offline,
     default_system_addresses, encode_ack, encode_connected, encode_datagram, encode_offline,
 };
+use p384::ecdsa::signature::Signer;
+use p384::ecdsa::{Signature, SigningKey};
+use str0m::channel::ChannelConfig;
+use str0m::net::{Protocol, Receive};
+use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
 
 const NOW: i64 = 1_800_000_000;
 const ISSUER: &str = "test-issuer";
@@ -40,7 +40,7 @@ const INPUT: &str = concat!(
     "0000010200047e010234047e0102010000803f000000400109000000000000803f0000000000",
     "0000000000803f000000000000803f",
 );
-const FACTOR: &str = "XO_HOSTILE_FACTOR";
+const FACTOR: &str = "MEOW_HOSTILE_FACTOR";
 
 struct Dice(u64);
 
@@ -173,16 +173,16 @@ fn nbt() -> NbtTag {
 fn mutated_nbt_is_read_or_refused() {
     for encoding in [NbtEncoding::LittleEndian, NbtEncoding::NetworkLittleEndian] {
         let mut bytes = BytesMut::new();
-        assert!(xo_nbt::encode(&mut Writer::new(&mut bytes), encoding, "root", &nbt()).is_ok());
+        assert!(meow_nbt::encode(&mut Writer::new(&mut bytes), encoding, "root", &nbt()).is_ok());
         attack(0x51, 60_000, vec![bytes.to_vec()], |bytes| {
-            let _ = xo_nbt::decode_stored(&mut Reader::new(bytes), encoding);
-            let _ = xo_nbt::decode_optional(&mut Reader::new(bytes), encoding);
-            let Ok((name, tag)) = xo_nbt::decode(&mut Reader::new(bytes), encoding) else {
+            let _ = meow_nbt::decode_stored(&mut Reader::new(bytes), encoding);
+            let _ = meow_nbt::decode_optional(&mut Reader::new(bytes), encoding);
+            let Ok((name, tag)) = meow_nbt::decode(&mut Reader::new(bytes), encoding) else {
                 return false;
             };
             let mut again = BytesMut::new();
             assert!(
-                xo_nbt::encode(&mut Writer::new(&mut again), encoding, &name, &tag).is_ok(),
+                meow_nbt::encode(&mut Writer::new(&mut again), encoding, &name, &tag).is_ok(),
                 "{bytes:02x?}"
             );
             true
@@ -210,7 +210,7 @@ fn game_packets() -> Vec<Vec<u8>> {
                 };
                 bytes.push(byte);
             }
-            if let Err(xo_protocol::ProtocolError::TrailingBytes { remaining }) =
+            if let Err(meow_protocol::ProtocolError::TrailingBytes { remaining }) =
                 GamePacket::decode(&bytes)
             {
                 bytes.truncate(bytes.len() - remaining);
@@ -657,7 +657,7 @@ fn mutated_signaling_is_read_or_refused() {
         let Ok(offer) = parse_offer(sdp.as_bytes()) else {
             unreachable!("the offer is valid");
         };
-        let canonical = xo_nethernet::canonical_fingerprints(&offer.fingerprints);
+        let canonical = meow_nethernet::canonical_fingerprints(&offer.fingerprints);
         let compact = signed(r#"{"alg":"ES384"}"#, canonical.as_bytes());
         let parts: Vec<&str> = compact.split('.').collect();
         let assertion = serde_json::json!({
@@ -686,12 +686,12 @@ fn mutated_signaling_is_read_or_refused() {
 
     let body = offer_with(&identity);
     let mut request = format!(
-        "POST /v1/join/42 HTTP/1.1\r\nHost: xo\r\nContent-Length: {}\r\n\r\n",
+        "POST /v1/join/42 HTTP/1.1\r\nHost: meow\r\nContent-Length: {}\r\n\r\n",
         body.len()
     )
     .into_bytes();
     request.extend_from_slice(&body);
-    let ping = b"GET /v1/join HTTP/1.1\r\nHost: xo\r\n\r\n".to_vec();
+    let ping = b"GET /v1/join HTTP/1.1\r\nHost: meow\r\n\r\n".to_vec();
     attack(0x5f, 40_000, vec![request, ping], |bytes| {
         parse_request(bytes).is_ok()
     });
@@ -809,9 +809,9 @@ fn hostile_channel_frames_are_reassembled_or_refused() {
     let mut dice = Dice::new(0x63);
     let whole = vec![0x42_u8; 25_000];
     let mut frames = Vec::new();
-    assert!(xo_nethernet::encode_segments(&whole, Channel::Reliable, &mut frames).is_ok());
+    assert!(meow_nethernet::encode_segments(&whole, Channel::Reliable, &mut frames).is_ok());
     for _ in 0..2_000 * factor() {
-        let mut reassembler = xo_nethernet::Reassembler::new();
+        let mut reassembler = meow_nethernet::Reassembler::new();
         for frame in &frames {
             let bytes = match dice.below(3) {
                 0 => dice.mutated(frame, frame),

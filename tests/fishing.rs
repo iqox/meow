@@ -1,14 +1,14 @@
-use xo_gameplay::fishing::{self, Fishing};
-use xo_gameplay::with_features;
-use xo_player::{
+use meow_gameplay::fishing::{self, Fishing};
+use meow_gameplay::with_features;
+use meow_player::{
     Control, Damage, Decision, FIRST_PROJECTILE_ID, Feature, InventoryItems, Module, Modules,
     PlaySession, PlayerId, PlayerView,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_EVENT_FISH_HOOK_BITE, Enchantment, GameMode, GamePacket, ItemStack, METADATA_OWNER,
     MetadataValue, SOUND_TOOL_BREAK,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 struct Dress(PlayerId, Option<Box<InventoryItems>>);
 
@@ -143,7 +143,7 @@ fn wait_for_bite(server: &mut TestServer, viewer: PlayerId, hook_id: u64, limit:
 
 #[test]
 fn a_hook_can_catch_fish_in_a_thin_layer_over_a_solid_floor() {
-    let catalog = xo_testing::catalog().unwrap();
+    let catalog = meow_testing::catalog().unwrap();
     let stone = catalog.blocks.default_state("minecraft:stone").unwrap();
     let air = catalog.blocks.default_state("minecraft:air").unwrap();
     let base = catalog
@@ -151,14 +151,14 @@ fn a_hook_can_catch_fish_in_a_thin_layer_over_a_solid_floor() {
         .default_state("minecraft:flowing_water")
         .unwrap();
     let mut states = catalog.blocks.state(base).unwrap().states.clone();
-    states.insert("liquid_depth".to_owned(), xo_nbt::NbtTag::Int(7));
+    states.insert("liquid_depth".to_owned(), meow_nbt::NbtTag::Int(7));
     let thin = catalog
         .blocks
         .hash("minecraft:flowing_water", &states)
         .unwrap();
     let mut layers = vec![air; 127];
     layers.push(stone);
-    let mut world = xo_world::World::flat(air, &layers);
+    let mut world = meow_world::World::flat(air, &layers);
     world.load([0, 0], world.generate([0, 0]));
     world.set([0, 64, 0], thin).unwrap();
     let mut server = TestServer::with_world(GameMode::Survival, world).unwrap();

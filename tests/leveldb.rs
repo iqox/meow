@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use flate2::Compression;
 use flate2::write::{DeflateEncoder, ZlibEncoder};
-use xo_leveldb::{
+use meow_leveldb::{
     Damage, Database, LevelDbError, MAX_BATCH_BYTES, MAX_KEY_BYTES, MAX_VALUE_BYTES, Snapshot, View,
 };
 
@@ -19,7 +19,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-leveldb-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-leveldb-{name}-{}", std::process::id()));
         assert!(fs::create_dir_all(&path).is_ok());
         Self(path)
     }

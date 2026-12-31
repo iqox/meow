@@ -2,19 +2,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bytes::BytesMut;
-use sha2::{Digest, Sha256};
-use xo_binary::Writer;
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::{
+use meow_binary::Writer;
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_protocol::{
     BlockPalette, CollisionBox, DEFAULT_MAX_STACK_SIZE, EquipmentSlot, GamePacket, ItemEntry,
     ItemStack,
 };
-use xo_vanilla::{
+use meow_vanilla::{
     BLOCK_STATES_NBT, BlockStates, COLLISION_SHAPES_NBT, EQUIPMENT_SLOTS, MAX_STACK_SIZES,
     UNKNOWN_BLOCK, UNKNOWN_BLOCK_HASH, VANILLA_ITEMS_NBT, VanillaError, block_palette,
     collision_shapes, creative_content, default_block_states, equipment_slots, item_entries, load,
     network_block_hash, stack_sizes,
 };
+use sha2::{Digest, Sha256};
 
 fn digest(packet: GamePacket) -> String {
     let mut out = BytesMut::new();
@@ -28,7 +28,7 @@ fn digest(packet: GamePacket) -> String {
 fn nbt(root: NbtTag) -> Vec<u8> {
     let mut out = BytesMut::new();
     assert_eq!(
-        xo_nbt::encode(
+        meow_nbt::encode(
             &mut Writer::new(&mut out),
             NbtEncoding::NetworkLittleEndian,
             "",
@@ -554,7 +554,7 @@ fn seeds_place_their_crop_and_the_harvest_places_nothing() {
 
 #[test]
 fn items_of_older_games_get_their_current_name() {
-    let catalog = xo_vanilla::load().unwrap_or_default();
+    let catalog = meow_vanilla::load().unwrap_or_default();
     let upgrade = |name: &str, metadata| {
         let (name, metadata) = catalog
             .item_upgrades
@@ -591,7 +591,7 @@ fn items_of_older_games_get_their_current_name() {
 
 #[test]
 fn blocks_the_client_does_not_know_are_described_to_it() {
-    let catalog = xo_vanilla::load().unwrap();
+    let catalog = meow_vanilla::load().unwrap();
     let known: BTreeSet<&str> = catalog
         .items
         .iter()

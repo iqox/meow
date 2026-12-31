@@ -4,24 +4,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use xo_player::{ChatLine, Control, Module, Modules, PlayerId, Setup, SetupError};
-use xo_protocol::{BlockPalette, GameMode, PLAINS_BIOME};
-use xo_server::{GeneratorPool, MAX_GENERATOR_THREADS, MAX_PENDING_GENERATIONS};
-use xo_storage::{Storage, StoredLand};
-use xo_testing::{GROUND, SPAWN, TestServer, catalog};
-use xo_world::{
+use meow_player::{ChatLine, Control, Module, Modules, PlayerId, Setup, SetupError};
+use meow_protocol::{BlockPalette, GameMode, PLAINS_BIOME};
+use meow_server::{GeneratorPool, MAX_GENERATOR_THREADS, MAX_PENDING_GENERATIONS};
+use meow_storage::{Storage, StoredLand};
+use meow_testing::{GROUND, SPAWN, TestServer, catalog};
+use meow_world::{
     BlockUpgrades, Column, FlatGenerator, Generator, MAX_Y, MIN_Y, UnsavedColumn, World,
 };
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-gen-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-gen-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)

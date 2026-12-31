@@ -1,24 +1,24 @@
 use std::sync::LazyLock;
 
 use bytes::BytesMut;
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     Containers, DroppedItems, InventoryItems, MAX_SIGN_CHARACTERS, PlaySession, PlaySettings,
     PlayerRecord,
 };
-use xo_protocol::{
+use meow_protocol::{
     BlockActorData, CollisionBox, GameMode, GamePacket, HeldItem, INPUT_START_SNEAKING,
     InventoryTransaction, ItemStack, MAX_BLOCK_ACTOR_DATA_BYTES, OpenSign, PlayerAuthInput,
     SpawnCatalog, USE_ITEM_BREAK_BLOCK, USE_ITEM_CLICK_BLOCK, UseItem,
 };
-use xo_world::World;
+use meow_world::World;
 
 const FLOOR: [i32; 3] = [3, 63, 3];
 const SIGN: [i32; 3] = [3, 64, 3];
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     &CATALOG
 }
 

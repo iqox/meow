@@ -2,10 +2,10 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
-use xo_player::{Modules, PlayerId};
-use xo_plugins::{Plugin, Plugins};
-use xo_protocol::{GameMode, GamePacket, ScoreChange};
-use xo_testing::{SPAWN, TestServer};
+use meow_player::{Modules, PlayerId};
+use meow_plugins::{Plugin, Plugins};
+use meow_protocol::{GameMode, GamePacket, ScoreChange};
+use meow_testing::{SPAWN, TestServer};
 
 const MIDDLE: [f32; 3] = [92.0, 121.0, 92.0];
 
@@ -155,7 +155,7 @@ fn has_score(server: &mut TestServer, id: PlayerId, expected: i32) -> bool {
                     change,
                     ScoreChange::SetPlayer {
                         unique_id,
-                        objective: "xo_list",
+                        objective: "meow_list",
                         score,
                         ..
                     } if *unique_id == target && *score == expected

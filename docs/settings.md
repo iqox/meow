@@ -10,7 +10,7 @@ Stop the server, edit the file, and start it again. If an option is misspelled o
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `name` | `"A xo server"` | Name in the server list, 1 to 64 characters |
+| `name` | `"A meow server"` | Name in the server list, 1 to 64 characters |
 | `description` | the address of the project | Second line, up to 64 characters |
 | `port` | `19132` | Port, used for TCP and UDP |
 | `listen_address` | `""` | IPv4 or IPv6 address of this computer where the server listens, or empty for every IPv4 address. `"127.0.0.1"` lets in only this computer, without the LAN list |
@@ -121,7 +121,7 @@ Players download from the server at up to 640 KiB per second, so a pack of 10 Mi
 ```
 
 - The same file must also be in the folder `packs`. The files of a pack with an address should be inside a folder of the zip.
-- For an encrypted pack, write its key of 32 characters in `base.mcpack.key`, next to the pack. xo does not encrypt packs.
+- For an encrypted pack, write its key of 32 characters in `base.mcpack.key`, next to the pack. meow does not encrypt packs.
 - When you change a pack, raise the `version` in its `manifest.json`. Players keep the old one if the version is the same.
 - A damaged pack, or a file that is not a resource pack, stops the start and says why. Folders are not packs: zip them first.
 

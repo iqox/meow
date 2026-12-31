@@ -4,14 +4,14 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use tokio::sync::{mpsc, watch};
-use tokio::time::timeout;
-use xo_nethernet::{
+use meow_nethernet::{
     HttpError, MAX_BODY_BYTES, MAX_HEADER_BYTES, NetherNetConnection, Parsed, ServerIdentity,
     ServerStatus, Signaling, SignalingRequest, TLS_HANDSHAKE_RECORD, bind, encode_response,
     parse_request, serve,
 };
-use xo_protocol::{LoginVerifier, OidcTokenVerifier};
+use meow_protocol::{LoginVerifier, OidcTokenVerifier};
+use tokio::sync::{mpsc, watch};
+use tokio::time::timeout;
 
 const MAX_CONNECTIONS_PER_IP: usize = 3;
 
@@ -49,7 +49,7 @@ fn signaling(
 
 fn status(players: u32) -> ServerStatus {
     ServerStatus {
-        name: "xo".to_owned(),
+        name: "meow".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         level: "world".to_owned(),
@@ -63,7 +63,7 @@ fn status(players: u32) -> ServerStatus {
 
 fn offer(network_id: &str, body: &[u8]) -> Vec<u8> {
     let mut request = format!(
-        "POST /v1/join/{network_id} HTTP/1.1\r\nHost: xo\r\nContent-Length: {}\r\n\r\n",
+        "POST /v1/join/{network_id} HTTP/1.1\r\nHost: meow\r\nContent-Length: {}\r\n\r\n",
         body.len()
     )
     .into_bytes();
@@ -73,7 +73,7 @@ fn offer(network_id: &str, body: &[u8]) -> Vec<u8> {
 
 #[test]
 fn parses_ping_and_offer_requests() {
-    let ping = b"GET /v1/join?x=1 HTTP/1.1\r\nHost: xo\r\n\r\n";
+    let ping = b"GET /v1/join?x=1 HTTP/1.1\r\nHost: meow\r\n\r\n";
     assert_eq!(
         parse_request(ping),
         Ok(Parsed::Request {
@@ -166,7 +166,7 @@ fn status_serializes_with_client_field_names_and_responses_are_framed() {
     let json = String::from_utf8(status(3).to_json()).unwrap();
     assert_eq!(
         json,
-        r#"{"dataVersion":7,"name":"xo","protocol":2259,"version":"1.26.70","level":"world","players":3,"maxPlayers":20,"gameType":0,"selfSignedAuth":false,"nonce":"deadbeef","editor":false,"hardcore":false,"onlineAuth":true,"transportLayer":2,"connection":4}"#
+        r#"{"dataVersion":7,"name":"meow","protocol":2259,"version":"1.26.70","level":"world","players":3,"maxPlayers":20,"gameType":0,"selfSignedAuth":false,"nonce":"deadbeef","editor":false,"hardcore":false,"onlineAuth":true,"transportLayer":2,"connection":4}"#
     );
 
     let response = String::from_utf8(encode_response(404, "text/plain", b"no")).unwrap();
@@ -195,12 +195,12 @@ async fn listener_answers_status_offers_and_garbage() {
     let (signaling, _accepted) = signaling(receiver);
     let server = tokio::spawn(serve(listener, signaling));
 
-    let reply = exchange(addr, b"GET /v1/join HTTP/1.1\r\nHost: xo\r\n\r\n").await;
+    let reply = exchange(addr, b"GET /v1/join HTTP/1.1\r\nHost: meow\r\n\r\n").await;
     assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"));
     assert!(reply.ends_with(r#""players":0,"maxPlayers":20,"gameType":0,"selfSignedAuth":false,"nonce":"deadbeef","editor":false,"hardcore":false,"onlineAuth":true,"transportLayer":2,"connection":4}"#));
 
     publisher.send_replace(status(7));
-    let reply = exchange(addr, b"GET /v1/join HTTP/1.1\r\nHost: xo\r\n\r\n").await;
+    let reply = exchange(addr, b"GET /v1/join HTTP/1.1\r\nHost: meow\r\n\r\n").await;
     assert!(reply.contains(r#""players":7"#));
 
     let reply = exchange(addr, &offer("42", b"v=0")).await;

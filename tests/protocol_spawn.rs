@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use xo_protocol::{
+use meow_protocol::{
     GameMode, GamePacket, PLAYER_EYE_HEIGHT, PackResponse, PlayStatus, PlayStatusKind,
     ProtocolError, RawPacket, RequestChunkRadius, ResourcePackClientResponse, SPAWN_CHUNK_RADIUS,
     SetLocalPlayerAsInitialised, SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings,
@@ -13,7 +13,7 @@ fn settings(max_chunk_radius: i32) -> SpawnSettings {
         pitch: 0.0,
         yaw: 0.0,
         world_spawn: [0.5, 64.0, 0.5],
-        world_name: "xo".to_owned(),
+        world_name: "meow".to_owned(),
         time: 1_000,
         daylight_cycle: false,
         max_chunk_radius,
@@ -98,7 +98,7 @@ fn walks_the_full_spawn_sequence_in_order() {
     assert_eq!(start.player_game_mode, GameMode::Creative);
     assert_eq!(start.player_position, [0.5, 64.0 + PLAYER_EYE_HEIGHT, 0.5]);
     assert_eq!(start.world_spawn, [0, 64, 0]);
-    assert_eq!(start.world_name, "xo");
+    assert_eq!(start.world_name, "meow");
     assert_eq!((start.time, start.daylight_cycle), (1_000, false));
     assert_eq!(start.game_version, "1.26.70");
     assert!(start.block_network_ids_are_hashes);
@@ -135,7 +135,7 @@ fn clamps_the_requested_radius() {
     assert_eq!(
         out.first(),
         Some(&SpawnAction::Send(GamePacket::ChunkRadiusUpdated(
-            xo_protocol::ChunkRadiusUpdated { radius: 3 }
+            meow_protocol::ChunkRadiusUpdated { radius: 3 }
         )))
     );
     assert_eq!(ids(&out).iter().filter(|id| **id == 58).count(), 29);
@@ -203,7 +203,7 @@ fn honours_the_client_maximum_radius() {
     assert_eq!(
         out.first(),
         Some(&SpawnAction::Send(GamePacket::ChunkRadiusUpdated(
-            xo_protocol::ChunkRadiusUpdated { radius: 2 }
+            meow_protocol::ChunkRadiusUpdated { radius: 2 }
         )))
     );
     assert_eq!(ids(&out).iter().filter(|id| **id == 58).count(), 13);
@@ -272,7 +272,7 @@ fn ignores_gameplay_packets_that_arrive_during_spawn() {
     let mut out = Vec::new();
     spawn.start(&mut out);
     out.clear();
-    let interact = GamePacket::Interact(xo_protocol::Interact {
+    let interact = GamePacket::Interact(meow_protocol::Interact {
         action: 4,
         target_runtime_id: 0,
         position: None,

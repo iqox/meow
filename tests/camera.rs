@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc::channel;
 
-use xo_player::{
+use meow_player::{
     CameraView, Control, Fade, InputLock, Module, Perspective, PlayerId, Scene, seconds,
 };
-use xo_protocol::{
+use meow_protocol::{
     CameraInstruction, CameraSet, CameraShake, Easing, GameMode, GamePacket, INPUT_LOCK_CAMERA,
     INPUT_LOCK_JUMP, INPUT_LOCK_MOVEMENT, ShakeKind, Text,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 const HIGH: [f32; 3] = [10.0, 80.0, 10.0];
 const SCENE_LOCKS: u32 = INPUT_LOCK_CAMERA | INPUT_LOCK_MOVEMENT;

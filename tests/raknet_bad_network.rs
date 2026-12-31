@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use bytes::{Bytes, BytesMut};
-use xo_binary::Writer;
-use xo_raknet::{
+use meow_binary::Writer;
+use meow_raknet::{
     ConnectedPacket, Datagram, Frame, MAX_CWND, MAX_DATAGRAM_WINDOW, MAX_ORDER_PENDING_BYTES,
     MAX_REASSEMBLED_BYTES, MAX_SPLITS_IN_FLIGHT, NACK_DELAY_MS, Reliability, Seq24, Session,
     SessionEvent, SessionState, default_system_addresses, encode_connected, encode_datagram,
@@ -310,8 +310,8 @@ fn a_gap_is_asked_for_once_when_its_time_comes() {
         let (outgoing, _) = session.tick(now_ms);
         outgoing
             .iter()
-            .filter_map(|bytes| xo_raknet::decode_ack(bytes).ok())
-            .filter(|ack| ack.kind == xo_raknet::AckKind::Nack)
+            .filter_map(|bytes| meow_raknet::decode_ack(bytes).ok())
+            .filter(|ack| ack.kind == meow_raknet::AckKind::Nack)
             .flat_map(|ack| ack.sequences)
             .map(Seq24::raw)
             .collect::<Vec<_>>()
@@ -348,8 +348,8 @@ fn every_gap_is_asked_for_once_when_the_numbers_start_again() {
     let (outgoing, _) = session.tick(now_ms + NACK_DELAY_MS);
     let mut asked: Vec<u32> = outgoing
         .iter()
-        .filter_map(|bytes| xo_raknet::decode_ack(bytes).ok())
-        .filter(|ack| ack.kind == xo_raknet::AckKind::Nack)
+        .filter_map(|bytes| meow_raknet::decode_ack(bytes).ok())
+        .filter(|ack| ack.kind == meow_raknet::AckKind::Nack)
         .flat_map(|ack| ack.sequences)
         .map(Seq24::raw)
         .collect();

@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use xo_leveldb::Database;
+use meow_leveldb::Database;
 
 const CACHE_BYTES: usize = 1024 * 1024;
 
@@ -10,7 +10,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("xo-crash-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("meow-crash-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         Self(path)
     }
@@ -141,7 +141,7 @@ fn records_without_the_file_that_names_them_are_never_replaced() {
 #[test]
 fn the_largest_value_can_be_read_again() {
     let folder = Folder::new("largest");
-    let mut value = vec![0_u8; xo_leveldb::MAX_VALUE_BYTES];
+    let mut value = vec![0_u8; meow_leveldb::MAX_VALUE_BYTES];
     let mut state = 1_u32;
     for byte in &mut value {
         state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

@@ -1,6 +1,6 @@
-use xo_player::{Control, Decision, Module, PlayerId, PlayerView, picked_item};
-use xo_protocol::{GameMode, GamePacket, ItemLock, StackRequest};
-use xo_testing::{TestServer, catalog};
+use meow_player::{Control, Decision, Module, PlayerId, PlayerView, picked_item};
+use meow_protocol::{GameMode, GamePacket, ItemLock, StackRequest};
+use meow_testing::{TestServer, catalog};
 
 const PLANKS: [i32; 3] = [2, 65, 0];
 const LAMP: [i32; 3] = [0, 65, 2];

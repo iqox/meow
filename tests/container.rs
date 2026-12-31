@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     CONTAINER_SLOTS, Containers, Control, DroppedItems, Level, LevelEvent, LevelSettings,
     LoadedPlayer, Module, PlaySession, PlaySettings, PlayerId, PlayerProfile,
 };
-use xo_protocol::{
+use meow_protocol::{
     BLOCK_EVENT_LID, BlockEvent, CONTAINER_BARREL, CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR,
     CONTAINER_HOTBAR, CONTAINER_LEVEL_ENTITY, CONTAINER_SHULKER_BOX, CONTAINER_TYPE_CHEST,
     CollisionBox, ContainerClose, Disconnect, GameMode, GamePacket, HeldItem, INPUT_START_SNEAKING,
@@ -15,14 +15,14 @@ use xo_protocol::{
     SOUND_CHEST_CLOSE, SOUND_CHEST_OPEN, SetLocalPlayerAsInitialised, Skin, SlotRef, SpawnCatalog,
     StackAction, StackOutcome, StackRequest, USE_ITEM_BREAK_BLOCK, USE_ITEM_CLICK_BLOCK, UseItem,
 };
-use xo_world::World;
+use meow_world::World;
 
 const CHEST: [i32; 3] = [3, 64, 3];
 const CREATED_SLOT: u8 = 50;
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
-        LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+        LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
     &CATALOG
 }
 
@@ -85,7 +85,7 @@ impl Server {
         let settings = LevelSettings {
             game_mode: GameMode::Creative,
             position: [0.5, 64.0, 0.5],
-            world_name: "xo".to_owned(),
+            world_name: "meow".to_owned(),
             time: 1_000,
             daylight_cycle: true,
             max_chunk_radius: 4,

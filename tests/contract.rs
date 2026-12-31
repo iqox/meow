@@ -1,4 +1,4 @@
-use xo_contract::{Event, read, write};
+use meow_contract::{Event, read, write};
 
 #[test]
 fn plugins_that_are_already_published_understand_the_same_bytes() {

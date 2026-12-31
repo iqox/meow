@@ -1,12 +1,12 @@
 use bytes::BytesMut;
-use xo_gameplay::paintings;
-use xo_player::{
+use meow_gameplay::paintings;
+use meow_player::{
     BlockBreak, BlockPlacement, ChatLine, Control, Decision, FIRST_PAINTING_ID,
     MAX_DROPPED_ITEMS_PER_CHUNK, MAX_PAINTINGS_PER_CHUNK, MOTIVES, Module, Modules, Motive,
     PlayerId, PlayerView, TICKS_BETWEEN_USES, Terrain, UNLOAD_INTERVAL_TICKS,
 };
-use xo_protocol::{AddPainting, GameMode, GamePacket};
-use xo_testing::{GROUND, TestServer};
+use meow_protocol::{AddPainting, GameMode, GamePacket};
+use meow_testing::{GROUND, TestServer};
 
 const LOW: i32 = GROUND + 1;
 const SOUTH: u8 = 3;

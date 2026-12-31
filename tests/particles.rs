@@ -1,12 +1,12 @@
-use serde_json::Value;
-use xo_player::{
+use meow_player::{
     Control, MAX_PARTICLE_NAME_BYTES, MAX_PARTICLE_VARIABLES, Module, Particle, PlayerId,
 };
-use xo_protocol::{
+use meow_protocol::{
     GameMode, GamePacket, SpawnParticle, WORLD_EVENT_DESTROY_BLOCK_SILENTLY, WORLD_EVENT_PARTICLE,
     WORLD_EVENT_SPLASH, WorldEvent,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
+use serde_json::Value;
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Emitter>) + Send>;
 

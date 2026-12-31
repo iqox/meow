@@ -3,15 +3,15 @@ use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, LazyLock};
 
 use bytes::{Bytes, BytesMut};
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     AccountKey, LOW_POSE_HEIGHT, Level, LevelEvent, LevelSettings, LoadedPlayer,
     MAX_BLOCK_EFFECTS_PER_TICK, MAX_BLOCK_UPDATES_PER_CHUNK, MAX_LOADING_PLAYERS, PlayerId,
     PlayerProfile, PlayerRecord, SAVE_INTERVAL_TICKS, SNEAKING_HEIGHT, STONE_BUTTON_TICKS,
     SavedPlayer, TIME_INTERVAL_TICKS, UNLOAD_INTERVAL_TICKS, UnsavedPlayer, WOODEN_BUTTON_TICKS,
     keep_last_movements,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_FLAG_SNEAKING, ACTOR_FLAG_SWIMMING, ANIMATE_SWING_ARM, BLOCK_ACTION_PREDICT_DESTROY,
     BlockAction, BlockPalette, CreativeContent, CreativeItem, DEFAULT_MAX_PACKET_BYTES,
     DISCONNECT_BAD_PACKET, DISCONNECT_LOGGED_IN_ELSEWHERE, DISCONNECT_SERVER_FULL,
@@ -24,13 +24,13 @@ use xo_protocol::{
     SpawnCatalog, StackAction, StackRequest, Text, USE_ITEM_BREAK_BLOCK, USE_ITEM_CLICK_BLOCK,
     UseItem, WORLD_EVENT_DESTROY_BLOCK, WorldEvent, WorldSound,
 };
-use xo_world::{BlockUpgrades, Column, SavedColumn, UnsavedColumn, World};
+use meow_world::{BlockUpgrades, Column, SavedColumn, UnsavedColumn, World};
 
 type Events = Vec<(PlayerId, LevelEvent)>;
 
 fn palette() -> Arc<BlockPalette> {
     static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-        Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+        Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
     });
     Arc::clone(&PALETTE)
 }
@@ -138,7 +138,7 @@ fn settings() -> LevelSettings {
     LevelSettings {
         game_mode: GameMode::Creative,
         position: [0.5, 64.0, 0.5],
-        world_name: "xo".to_owned(),
+        world_name: "meow".to_owned(),
         time: 1_000,
         daylight_cycle: true,
         max_chunk_radius: 8,
@@ -1409,7 +1409,8 @@ fn a_tick_resends_the_inventory_of_the_rejected_player_only() {
 }
 
 fn solid_level() -> Server {
-    let Ok(collision) = xo_vanilla::collision_shapes(xo_vanilla::COLLISION_SHAPES_NBT, &palette())
+    let Ok(collision) =
+        meow_vanilla::collision_shapes(meow_vanilla::COLLISION_SHAPES_NBT, &palette())
     else {
         unreachable!("the collision shapes must decode");
     };
@@ -1890,7 +1891,7 @@ fn button(name: &str, is_pressed: i8) -> u32 {
         .and_then(|block| blocks.state(block))
         .map(|state| state.states.clone())
         .unwrap_or_default();
-    let pressed = xo_nbt::NbtTag::Byte(is_pressed);
+    let pressed = meow_nbt::NbtTag::Byte(is_pressed);
     states.insert("button_pressed_bit".to_owned(), pressed);
     let found = blocks.hash(&name, &states);
     assert!(found.is_some(), "{name} is not in the palette");
@@ -2059,7 +2060,7 @@ fn without_connections(column: &Column, position: [i32; 2]) -> Column {
 #[test]
 fn fences_of_an_older_game_connect_once_their_neighbours_are_loaded() {
     let fence = block("minecraft:oak_fence");
-    let catalog = xo_vanilla::load().unwrap_or_default();
+    let catalog = meow_vanilla::load().unwrap_or_default();
     let mut level = Server::new(world(), catalog, settings());
     let mut out = Vec::new();
     level.0.join(1, profile(1), &mut out);
@@ -2188,7 +2189,7 @@ fn closing_saves_the_time_and_can_be_repeated() {
 #[test]
 fn a_new_time_is_saved_even_when_nothing_else_changed() {
     let mut level = level();
-    let commands = xo_player::vanilla_commands();
+    let commands = meow_player::vanilla_commands();
     assert!(
         commands
             .map(|commands| level.0.set_commands(commands))

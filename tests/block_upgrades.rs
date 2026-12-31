@@ -2,18 +2,19 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use bytes::BytesMut;
-use xo_binary::Writer;
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::BlockPalette;
-use xo_world::{BLOCK_STATE_VERSION, BlockUpgrades, UpgradeError};
+use meow_binary::Writer;
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_protocol::BlockPalette;
+use meow_world::{BLOCK_STATE_VERSION, BlockUpgrades, UpgradeError};
 
 type States = BTreeMap<String, NbtTag>;
 
-static PALETTE: LazyLock<BlockPalette> =
-    LazyLock::new(|| xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default());
+static PALETTE: LazyLock<BlockPalette> = LazyLock::new(|| {
+    meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()
+});
 
 static UPGRADES: LazyLock<BlockUpgrades> = LazyLock::new(|| {
-    let upgrades = BlockUpgrades::decode(xo_vanilla::BLOCK_UPGRADES_NBT);
+    let upgrades = BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT);
     assert!(upgrades.is_ok());
     upgrades.unwrap_or_default()
 });
@@ -41,7 +42,7 @@ fn encode(root: &NbtTag) -> Vec<u8> {
     let mut bytes = BytesMut::new();
     let mut writer = Writer::new(&mut bytes);
     assert_eq!(
-        xo_nbt::encode(&mut writer, NbtEncoding::NetworkLittleEndian, "", root),
+        meow_nbt::encode(&mut writer, NbtEncoding::NetworkLittleEndian, "", root),
         Ok(())
     );
     bytes.to_vec()

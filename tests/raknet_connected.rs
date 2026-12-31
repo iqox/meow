@@ -1,8 +1,8 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use bytes::{Bytes, BytesMut};
-use xo_binary::Writer;
-use xo_raknet::{
+use meow_binary::Writer;
+use meow_raknet::{
     AckKind, AckPacket, ConnectedPacket, Datagram, Frame, MAX_ACK_SEQUENCES,
     MAX_FRAMES_PER_DATAGRAM, MAX_MTU, MAX_ORDER_CHANNELS, MAX_SENT_SPLIT_PARTS, MAX_SPLIT_PARTS,
     MIN_MTU, RakNetError, Reliability, SEQ24_MASK, Seq24, SplitHeader, decode_ack,

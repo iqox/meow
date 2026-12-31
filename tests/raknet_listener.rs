@@ -2,28 +2,28 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use bytes::{Bytes, BytesMut};
-use tokio::net::UdpSocket;
-use tokio::time::{sleep, timeout};
-use xo_binary::Writer;
-use xo_protocol::{BatchCodec, BatchLimits, BatchMode, Disconnect, HandshakePacket};
-use xo_raknet::{
+use meow_binary::Writer;
+use meow_protocol::{BatchCodec, BatchLimits, BatchMode, Disconnect, HandshakePacket};
+use meow_raknet::{
     AckKind, COOKIE_ROTATION_MS, ConnectedPacket, CookieJar, DATAGRAM_VALID_FLAG, Datagram, Frame,
     ListenerConfig, MAX_ORDER_PENDING_BYTES, OfflinePacket, RAKNET_MAGIC, RAKNET_PROTOCOL_VERSION,
     RATE_WINDOW_MS, RakNetListener, Reassembler, Reliability, Seq24, ServerAdvertisement,
     SplitHeader, decode_connected, decode_datagram, decode_offline, default_system_addresses,
     encode_ack, encode_connected, encode_datagram, encode_offline, split_payload,
 };
-use xo_server::{LONGEST_FAREWELL, wait_until_delivered};
+use meow_server::{LONGEST_FAREWELL, wait_until_delivered};
+use tokio::net::UdpSocket;
+use tokio::time::{sleep, timeout};
 
 fn sample_advertisement(online: u32) -> ServerAdvertisement {
     ServerAdvertisement {
-        motd: "xo test".to_owned(),
+        motd: "meow test".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         online_players: online,
         max_players: 10,
         server_guid: 42_4242,
-        sub_motd: "xo".to_owned(),
+        sub_motd: "meow".to_owned(),
         gamemode: "Survival".to_owned(),
         port_v4: 19132,
         port_v6: 19133,

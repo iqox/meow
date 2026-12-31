@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
-use xo_protocol::{DropCondition, DropCount, SpawnCatalog, Tool, ToolKind};
-use xo_vanilla::{BLOCK_DROPS, BLOCK_MINING, TOOLS, VanillaError, load, mining_table};
+use meow_protocol::{DropCondition, DropCount, SpawnCatalog, Tool, ToolKind};
+use meow_vanilla::{BLOCK_DROPS, BLOCK_MINING, TOOLS, VanillaError, load, mining_table};
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: OnceLock<SpawnCatalog> = OnceLock::new();

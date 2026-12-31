@@ -14,7 +14,7 @@ The server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs witho
 - Choose the messages for joining, leaving, and dying, and how the chat looks, with `join_message`, `leave_message`, `death_message`, and `chat_format`.
 - Forms with text, sliders, switches, and lists. Items with descriptions, or locked in their place. Fog for each player, and the device each one plays on.
 - `player.title` accepts a subtitle: `player.title(Title::new("Go!").subtitle("Good luck"))`.
-- `xo new` adds suggestions of every event for VS Code, Sublime Text, and RustRover, and mistakes in the name of an event suggest the right one.
+- `meow new` adds suggestions of every event for VS Code, Sublime Text, and RustRover, and mistakes in the name of an event suggest the right one.
 
 **Closer to the game**
 
@@ -26,6 +26,6 @@ Type `backup now`, stop the server, and replace the program. Creatures are on ev
 
 Compiled plugins still work without changes. Plugins that use the new functions need this version of the server.
 
-If you come from v0.1.1 or older, read the [notes of v0.2.0](https://github.com/iqox/xo/releases/tag/v0.2.0) first: the settings file and the saved data of plugins changed.
+If you come from v0.1.1 or older, read the [notes of v0.2.0](https://github.com/iqox/meow/releases/tag/v0.2.0) first: the settings file and the saved data of plugins changed.
 
 Check your download with `SHA256SUMS`. License: MIT.

@@ -2,17 +2,17 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use bytes::BytesMut;
-use xo_binary::{Reader, Writer};
-use xo_config::WorldName;
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_player::{
+use meow_binary::{Reader, Writer};
+use meow_config::WorldName;
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_player::{
     ARMOUR_SLOTS, AccountKey, ActiveEffect, Effect, Experience, FULL_AIR, Home, Hunger,
     INVENTORY_SLOTS, InventoryItems, MAX_FIRE_TICKS, PlaySession, PlaySettings, PlayerInventory,
     PlayerProfile, PlayerRecord, RecordError,
 };
-use xo_protocol::{GameMode, ItemStack, Skin, SpawnCatalog};
+use meow_protocol::{GameMode, ItemStack, Skin, SpawnCatalog};
 
-static CATALOG: LazyLock<SpawnCatalog> = LazyLock::new(|| xo_vanilla::load().unwrap_or_default());
+static CATALOG: LazyLock<SpawnCatalog> = LazyLock::new(|| meow_vanilla::load().unwrap_or_default());
 
 fn stack(name: &str, count: u16) -> ItemStack {
     let id = CATALOG
@@ -79,14 +79,14 @@ fn load(bytes: &[u8]) -> Result<PlayerRecord, RecordError> {
 
 fn edited(edit: impl FnOnce(&mut NbtTag)) -> Result<PlayerRecord, RecordError> {
     let bytes = save(&record());
-    let Ok((_, mut root)) = xo_nbt::decode(&mut Reader::new(&bytes), NbtEncoding::LittleEndian)
+    let Ok((_, mut root)) = meow_nbt::decode(&mut Reader::new(&bytes), NbtEncoding::LittleEndian)
     else {
         unreachable!("the record must be NBT");
     };
     edit(&mut root);
     let mut out = BytesMut::new();
     let encoding = NbtEncoding::LittleEndian;
-    assert!(xo_nbt::encode(&mut Writer::new(&mut out), encoding, "", &root).is_ok());
+    assert!(meow_nbt::encode(&mut Writer::new(&mut out), encoding, "", &root).is_ok());
     load(&out)
 }
 

@@ -1,10 +1,10 @@
 use bytes::Bytes;
-use xo_binary::Reader;
-use xo_nbt::NbtEncoding;
-use xo_nethernet::{parse_offer, parse_request};
-use xo_protocol::{GameMode, GamePacket, HandshakePacket, ProtocolError, Skin};
-use xo_raknet::{decode_ack, decode_connected, decode_datagram, decode_offline};
-use xo_testing::TestServer;
+use meow_binary::Reader;
+use meow_nbt::NbtEncoding;
+use meow_nethernet::{parse_offer, parse_request};
+use meow_protocol::{GameMode, GamePacket, HandshakePacket, ProtocolError, Skin};
+use meow_raknet::{decode_ack, decode_connected, decode_datagram, decode_offline};
+use meow_testing::TestServer;
 
 const CLIENT_PACKETS: [u8; 17] = [
     8, 69, 113, 33, 31, 34, 47, 147, 56, 144, 36, 45, 9, 77, 30, 101, 115,
@@ -72,9 +72,9 @@ fn no_reader_breaks_with_hostile_bytes() {
     for _ in 0..60_000 {
         let bytes = dice.bytes(80);
         for encoding in [NbtEncoding::LittleEndian, NbtEncoding::NetworkLittleEndian] {
-            let _ = xo_nbt::decode(&mut Reader::new(&bytes), encoding);
+            let _ = meow_nbt::decode(&mut Reader::new(&bytes), encoding);
             let compound = [&[10, 0, 0], bytes.as_slice()].concat();
-            let _ = xo_nbt::decode(&mut Reader::new(&compound), encoding);
+            let _ = meow_nbt::decode(&mut Reader::new(&compound), encoding);
         }
         let _ = decode_ack(&bytes);
         let _ = decode_connected(&bytes);

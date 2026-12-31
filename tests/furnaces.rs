@@ -1,17 +1,17 @@
 use std::error::Error;
 
-use xo_config::WorldName;
-use xo_gameplay::{experience, furnaces};
-use xo_player::{
+use meow_config::WorldName;
+use meow_gameplay::{experience, furnaces};
+use meow_player::{
     ChatLine, Control, Furnace, Module, Modules, PlayerId, Station, UNLOAD_INTERVAL_TICKS,
 };
-use xo_protocol::{
+use meow_protocol::{
     CONTAINER_BLAST_FURNACE_INGREDIENT, CONTAINER_FURNACE_FUEL, CONTAINER_FURNACE_INGREDIENT,
     CONTAINER_FURNACE_RESULT, CONTAINER_LEVEL_ENTITY, CONTAINER_SMOKER_INGREDIENT,
     CONTAINER_TYPE_BLAST_FURNACE, CONTAINER_TYPE_SMOKER, GameMode, GamePacket, ItemStack, SlotRef,
     StackAction,
 };
-use xo_testing::{GROUND, TestServer};
+use meow_testing::{GROUND, TestServer};
 
 type TestResult = Result<(), Box<dyn Error>>;
 

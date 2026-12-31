@@ -2,20 +2,21 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
 
 use bytes::BytesMut;
-use xo_binary::{Reader, Writer};
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_protocol::{BlockPalette, SUB_CHUNKS_PER_COLUMN};
-use xo_world::{
+use meow_binary::{Reader, Writer};
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_protocol::{BlockPalette, SUB_CHUNKS_PER_COLUMN};
+use meow_world::{
     BLOCK_STATE_VERSION, BlockUpgrades, CHUNK_VERSION, Column, DiskError, DiskRecord,
     MAX_UNKNOWN_STATE_BYTES, MAX_Y, MIN_Y, OLDEST_CHUNK_VERSION, World, WorldError, column_prefix,
     visible_block_data,
 };
 
-static PALETTE: LazyLock<BlockPalette> =
-    LazyLock::new(|| xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default());
+static PALETTE: LazyLock<BlockPalette> = LazyLock::new(|| {
+    meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()
+});
 
 static UPGRADES: LazyLock<BlockUpgrades> =
-    LazyLock::new(|| BlockUpgrades::decode(xo_vanilla::BLOCK_UPGRADES_NBT).unwrap_or_default());
+    LazyLock::new(|| BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT).unwrap_or_default());
 
 const HERE: [i32; 2] = [-3, 70_000];
 
@@ -28,9 +29,9 @@ fn air() -> u32 {
 }
 
 fn every_state() -> Vec<u32> {
-    let mut reader = Reader::new(xo_vanilla::BLOCK_STATES_NBT);
+    let mut reader = Reader::new(meow_vanilla::BLOCK_STATES_NBT);
     let mut hashes = Vec::new();
-    while let Ok((_, state)) = xo_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian) {
+    while let Ok((_, state)) = meow_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian) {
         let name = state.get("name").and_then(NbtTag::as_str);
         let states = state.get("states").and_then(NbtTag::as_compound);
         if let (Some(name), Some(states)) = (name, states) {
@@ -272,7 +273,7 @@ fn endless_unknown_states_are_refused() {
         );
         let mut bytes = BytesMut::new();
         let mut writer = Writer::new(&mut bytes);
-        assert!(xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
+        assert!(meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
         bytes
     };
     let with_states = |count: usize| {
@@ -305,7 +306,7 @@ fn a_palette_with_leftovers_is_read() {
         );
         let mut bytes = BytesMut::new();
         let mut writer = Writer::new(&mut bytes);
-        assert!(xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
+        assert!(meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", &root).is_ok());
         bytes
     };
     let column = with_sub_chunk(|bytes| {
@@ -635,7 +636,7 @@ fn data_record(stored: &[NbtTag]) -> DiskRecord {
     let mut bytes = BytesMut::new();
     for data in stored {
         let mut writer = Writer::new(&mut bytes);
-        assert!(xo_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", data).is_ok());
+        assert!(meow_nbt::encode(&mut writer, NbtEncoding::LittleEndian, "", data).is_ok());
     }
     DiskRecord {
         key: [&column_prefix(HERE)[..], &[0x31]].concat(),
@@ -650,7 +651,7 @@ fn stored_data(column: &Column) -> Vec<NbtTag> {
     let bytes = bytes.unwrap_or_default();
     let mut reader = Reader::new(&bytes);
     let mut found = Vec::new();
-    while let Ok((_, data)) = xo_nbt::decode(&mut reader, NbtEncoding::LittleEndian) {
+    while let Ok((_, data)) = meow_nbt::decode(&mut reader, NbtEncoding::LittleEndian) {
         found.push(data);
     }
     found
@@ -767,7 +768,7 @@ fn clients_do_not_see_what_a_closed_chest_holds() {
     let Some(tail) = after.strip_prefix(&before[..]) else {
         unreachable!("the data follows the blocks");
     };
-    let decoded = xo_nbt::decode(&mut Reader::new(tail), NbtEncoding::NetworkLittleEndian);
+    let decoded = meow_nbt::decode(&mut Reader::new(tail), NbtEncoding::NetworkLittleEndian);
     assert_eq!(decoded.ok(), Some((String::new(), visible)));
 
     let sign = data(

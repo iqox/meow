@@ -1,15 +1,15 @@
-use xo_gameplay::beds;
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_gameplay::beds;
+use meow_nbt::NbtTag;
+use meow_player::{
     Combat, Control, Decision, Module, Modules, PlayerId, PlayerView, TICKS_BETWEEN_USES, Terrain,
     UNLOAD_INTERVAL_TICKS, Zone, ZoneRules, Zones,
 };
-use xo_protocol::{
+use meow_protocol::{
     ANIMATE_WAKE_UP, ActorMetadata, BlockAction, GameMode, GamePacket, INPUT_START_SNEAKING,
     ItemStack, METADATA_BED_POSITION, METADATA_PLAYER_FLAGS, MetadataValue, PLAYER_ACTION_RESPAWN,
     PLAYER_ACTION_STOP_SLEEPING, PlayerAction,
 };
-use xo_testing::{GROUND, SPAWN, TestServer, catalog};
+use meow_testing::{GROUND, SPAWN, TestServer, catalog};
 
 const FOOT: [i32; 3] = [2, GROUND + 1, 1];
 const HEAD: [i32; 3] = [2, GROUND + 1, 2];
@@ -252,7 +252,7 @@ fn everyone_sees_who_sleeps_and_who_wakes() {
 #[test]
 fn a_low_ceiling_does_not_hurt_who_sleeps_under_it() {
     let modules = Modules::default().with(|| Gift).with(beds::module);
-    let modules = modules.with(xo_gameplay::hazards::module);
+    let modules = modules.with(meow_gameplay::hazards::module);
     let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
     server.start();
     let ana = server.join("Ana");
@@ -440,7 +440,7 @@ fn the_night_passes_when_everyone_sleeps() {
     assert_eq!(bed_of(&server, ana), None);
     let time = server.level().time();
     assert!((24_000..24_100).contains(&time), "{time}");
-    assert_eq!(server.level().weather(), xo_player::Weather::Clear);
+    assert_eq!(server.level().weather(), meow_player::Weather::Clear);
     assert!(server.player(leo).is_some());
 }
 
@@ -584,6 +584,6 @@ fn the_bed_and_the_home_survive_a_restart() {
     let record = server.stored(&account).unwrap().clone();
     assert_eq!(record.home.as_ref().unwrap().bed, Some(HEAD));
     let bytes = record.to_disk(catalog().unwrap()).unwrap();
-    let read = xo_player::PlayerRecord::from_disk(&bytes, catalog().unwrap());
+    let read = meow_player::PlayerRecord::from_disk(&bytes, catalog().unwrap());
     assert_eq!(read.unwrap().home, record.home);
 }

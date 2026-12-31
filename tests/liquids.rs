@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use xo_gameplay::liquids;
-use xo_nbt::NbtTag;
-use xo_player::{Control, MAX_SCHEDULED_BLOCKS, Module, PlayerId, Zone, ZoneRules, Zones};
-use xo_protocol::GameMode;
-use xo_testing::{GROUND, TestServer, catalog};
+use meow_gameplay::liquids;
+use meow_nbt::NbtTag;
+use meow_player::{Control, MAX_SCHEDULED_BLOCKS, Module, PlayerId, Zone, ZoneRules, Zones};
+use meow_protocol::GameMode;
+use meow_testing::{GROUND, TestServer, catalog};
 
 type Job = Box<dyn FnOnce(&mut Control<'_, Harness>) + Send>;
 
@@ -338,7 +338,7 @@ fn water_drops_the_plant_when_it_washes_a_filled_pot() {
     let air = block("minecraft:air");
     let mut layers = vec![air; 127];
     layers.push(block("minecraft:stone"));
-    let mut world = xo_world::World::flat(air, &layers);
+    let mut world = meow_world::World::flat(air, &layers);
     world.load([0, 0], world.generate([0, 0]));
     let pot = [3, GROUND + 1, 0];
     world.set(pot, block("minecraft:flower_pot")).unwrap();

@@ -1,12 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use xo_command::{Access, Argument, Call, Command, CommandSetError, Parameter, ParameterKind};
-use xo_player::{
+use meow_command::{Access, Argument, Call, Command, CommandSetError, Parameter, ParameterKind};
+use meow_player::{
     Caller, ChatLine, Control, Decision, JournalEntry, Module, Modules, PlayerId, PlayerView, Reply,
 };
-use xo_protocol::{GameMode, GamePacket, RawPacket, Text};
-use xo_testing::{GROUND, TestServer};
+use meow_protocol::{GameMode, GamePacket, RawPacket, Text};
+use meow_testing::{GROUND, TestServer};
 
 fn server() -> TestServer {
     match TestServer::new(GameMode::Creative) {

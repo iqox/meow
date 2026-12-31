@@ -2,15 +2,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use xo_plugins::Plugin;
-use xo_workshop::{WorkshopError, build_plugin, create_plugin};
+use meow_plugins::Plugin;
+use meow_workshop::{WorkshopError, build_plugin, create_plugin};
 
 struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
         let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("xo-workshop-{name}-{}", std::process::id()));
+            .join(format!("meow-workshop-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -64,11 +64,11 @@ fn a_plugin_needs_a_plain_name() {
 
 fn use_local_kit(manifest: &Path) {
     let text = fs::read_to_string(manifest).unwrap();
-    let kit = concat!(env!("CARGO_MANIFEST_DIR"), "/crates/plugin").replace('\\', "/");
+    let kit = concat!(env!("CARGO_MANIFEST_DIR"), "/crates/meow-plugin").replace('\\', "/");
     let text: Vec<String> = text
         .lines()
-        .map(|line| match line.starts_with("xo = ") {
-            true => format!("xo = {{ package = \"xo-plugin\", path = \"{kit}\" }}"),
+        .map(|line| match line.starts_with("meow = ") {
+            true => format!("meow = {{ package = \"meow-plugin\", path = \"{kit}\" }}"),
             false => line.to_owned(),
         })
         .collect();
@@ -82,14 +82,14 @@ fn every_event_snippet_matches_the_guide_and_builds() {
     use_local_kit(&made.join("Cargo.toml"));
 
     let snippets: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(made.join(".vscode/xo.code-snippets")).unwrap())
+        serde_json::from_str(&fs::read_to_string(made.join(".vscode/meow.code-snippets")).unwrap())
             .unwrap();
     let sublime: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(made.join("editors/xo.sublime-completions")).unwrap(),
+        &fs::read_to_string(made.join("editors/meow.sublime-completions")).unwrap(),
     )
     .unwrap();
-    let mut source = String::from("#![allow(unused_variables)]\nuse xo::*;\n");
-    let host = include_str!("../crates/plugins/src/plugin.rs");
+    let mut source = String::from("#![allow(unused_variables)]\nuse meow::*;\n");
+    let host = include_str!("../crates/meow-plugins/src/plugin.rs");
     let (_, events) = host.split_once("const EVENTS:").unwrap();
     let (events, _) = events.split_once("];").unwrap();
     let names = std::iter::once("prepare").chain(events.split('"').skip(1).step_by(2));
@@ -169,7 +169,7 @@ fn the_event_macro_points_out_typos_and_lists_parameters() {
     use_local_kit(&manifest);
     fs::write(
         made.join("src/lib.rs"),
-        "use xo::*;\n#[event] fn jion() {}\n#[event] fn hurt(damage: f32) {}\n#[event] fn tick(extra: f32) {}",
+        "use meow::*;\n#[event] fn jion() {}\n#[event] fn hurt(damage: f32) {}\n#[event] fn tick(extra: f32) {}",
     )
     .unwrap();
     let checked = Command::new(env!("CARGO"))
@@ -194,7 +194,7 @@ fn the_event_macro_points_out_typos_and_lists_parameters() {
 }
 
 #[test]
-fn the_standalone_template_matches_xo_new_when_both_are_present() {
+fn the_standalone_template_matches_meow_new_when_both_are_present() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let template = root.join("../xo-plugin-template");
     if !template.is_dir() {
@@ -212,15 +212,15 @@ fn the_standalone_template_matches_xo_new_when_both_are_present() {
         ".gitignore",
         "README.md",
         ".vscode/extensions.json",
-        ".vscode/xo.code-snippets",
+        ".vscode/meow.code-snippets",
         "editors/README.md",
-        "editors/xo.sublime-completions",
-        "editors/xo.xml",
+        "editors/meow.sublime-completions",
+        "editors/meow.xml",
         "src/lib.rs",
     ] {
         assert!(
             read(&made, path) == read(&template, path),
-            "{path} differs from xo new"
+            "{path} differs from meow new"
         );
     }
 }

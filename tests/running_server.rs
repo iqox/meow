@@ -18,7 +18,7 @@ impl RunningServer {
     }
 
     fn start_with(name: &str, prepare: impl FnOnce(&Path)) -> Self {
-        let folder = std::env::temp_dir().join(format!("xo-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("meow-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let settings = format!(
             "[server]\nport = {}\nlisten_address = \"127.0.0.1\"\nxbox_auth = false\n",
@@ -29,7 +29,7 @@ impl RunningServer {
         let open_to_all = std::fs::Permissions::from_mode(0o644);
         std::fs::set_permissions(folder.join("access.toml"), open_to_all).unwrap();
         prepare(&folder);
-        let mut process = Command::new(env!("CARGO_BIN_EXE_xo"))
+        let mut process = Command::new(env!("CARGO_BIN_EXE_meow"))
             .current_dir(&folder)
             .env("RUST_LOG", "info")
             .stdin(Stdio::piped())

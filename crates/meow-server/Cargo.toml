@@ -1,0 +1,27 @@
+[package]
+name = "meow-server"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bytes = "1"
+getrandom = { version = "0.3", features = ["std"] }
+time = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+meow-auth = { path = "../meow-auth" }
+meow-command = { path = "../meow-command" }
+meow-config = { path = "../meow-config" }
+meow-gameplay = { path = "../meow-gameplay" }
+meow-nethernet = { path = "../meow-nethernet" }
+meow-pack = { path = "../meow-pack" }
+meow-player = { path = "../meow-player" }
+meow-plugins = { path = "../meow-plugins" }
+meow-protocol = { path = "../meow-protocol" }
+meow-raknet = { path = "../meow-raknet" }
+meow-storage = { path = "../meow-storage" }
+meow-vanilla = { path = "../meow-vanilla" }
+meow-world = { path = "../meow-world" }

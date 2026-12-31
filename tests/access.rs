@@ -1,4 +1,4 @@
-use xo_config::{AccessList, BannedPlayer, ListedPlayer, MAX_LISTED_PLAYERS};
+use meow_config::{AccessList, BannedPlayer, ListedPlayer, MAX_LISTED_PLAYERS};
 
 fn player(xuid: Option<&str>, name: &str) -> ListedPlayer {
     ListedPlayer {

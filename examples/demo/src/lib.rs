@@ -1,4 +1,4 @@
-use xo::*;
+use meow::*;
 
 static COINS: Saved<i64> = ranked("coins");
 

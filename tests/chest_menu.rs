@@ -1,12 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use xo_nbt::NbtTag;
-use xo_player::{ChatLine, ChestMenu, Control, Module, PlayerId, Rows};
-use xo_protocol::{
+use meow_nbt::NbtTag;
+use meow_player::{ChatLine, ChestMenu, Control, Module, PlayerId, Rows};
+use meow_protocol::{
     CONTAINER_LEVEL_ENTITY, ContainerClose, GameMode, GamePacket, NetworkStackLatency, SlotRef,
     StackAction, StackRequest,
 };
-use xo_testing::TestServer;
+use meow_testing::TestServer;
 
 type Log = Arc<Mutex<Vec<String>>>;
 

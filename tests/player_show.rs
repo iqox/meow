@@ -1,9 +1,9 @@
-use xo_player::{Control, Module, PlayerId};
-use xo_protocol::{
+use meow_player::{Control, Module, PlayerId};
+use meow_protocol::{
     GameMode, GamePacket, METADATA_NAME, METADATA_TEXT_BELOW_NAME, MOVE_MODE_RESET,
     MOVE_MODE_TELEPORT, MetadataValue, MovePlayer, PlayerList,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Once>) + Send>;
 

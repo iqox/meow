@@ -19,10 +19,10 @@ fn every_rust_example_in_the_plugin_guide_builds_and_loads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("guide");
     let kit = root
-        .join("crates/plugin")
+        .join("crates/meow-plugin")
         .to_string_lossy()
         .replace('\\', "/");
-    let manifest = read("examples/welcome/Cargo.toml").replace("../../crates/plugin", &kit);
+    let manifest = read("examples/welcome/Cargo.toml").replace("../../crates/meow-plugin", &kit);
     let lock = read("examples/welcome/Cargo.lock");
     let mut lines = guide.lines().enumerate();
     let mut examples = 0;
@@ -81,7 +81,7 @@ fn every_rust_example_in_the_plugin_guide_builds_and_loads() {
         );
         let code =
             std::fs::read(target.join(format!("wasm32-wasip1/release/{name}.wasm"))).unwrap();
-        let loaded = xo_plugins::Plugin::load(&name.replace('_', "-"), &code);
+        let loaded = meow_plugins::Plugin::load(&name.replace('_', "-"), &code);
         assert!(
             loaded.is_ok(),
             "plugins.md:{}: {:?}",
@@ -94,7 +94,7 @@ fn every_rust_example_in_the_plugin_guide_builds_and_loads() {
 
 #[test]
 fn the_guide_names_every_event_of_a_plugin() {
-    let source = read("crates/plugins/src/plugin.rs");
+    let source = read("crates/meow-plugins/src/plugin.rs");
     let guide = read("docs/plugins.md");
     let (_, events) = source.split_once("const EVENTS:").unwrap();
     let (events, _) = events.split_once("];").unwrap();
@@ -110,11 +110,11 @@ fn the_guide_names_every_event_of_a_plugin() {
 
 #[test]
 fn the_guide_lists_every_command() {
-    let commands = xo_player::vanilla_commands().unwrap();
+    let commands = meow_player::vanilla_commands().unwrap();
     let page = read("docs/commands.md");
     let known = words(&page);
     let missing: Vec<&str> = commands
-        .commands(xo_command::Access::Operator)
+        .commands(meow_command::Access::Operator)
         .map(|command| command.name)
         .filter(|name| !known.contains(name))
         .collect();
@@ -124,7 +124,7 @@ fn the_guide_lists_every_command() {
 #[test]
 fn the_guide_explains_every_setting() {
     let sources =
-        ["options.rs", "server.rs"].map(|file| read(&format!("crates/config/src/{file}")));
+        ["options.rs", "server.rs"].map(|file| read(&format!("crates/meow-config/src/{file}")));
     let guide = read("docs/settings.md");
     let known: BTreeSet<&str> = guide.split('`').skip(1).step_by(2).collect();
     let fields = sources

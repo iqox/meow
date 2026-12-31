@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{
+use meow_player::{
     BlockBreak, BlockPlacement, ChatLine, Decision, JournalEntry, Module, PlayerProfile,
     PlayerView, Terrain,
 };
-use xo_protocol::{GameMode, ItemStack, StackRequest};
-use xo_testing::{GROUND, TestServer};
+use meow_protocol::{GameMode, ItemStack, StackRequest};
+use meow_testing::{GROUND, TestServer};
 
 const FLOOR: [i32; 3] = [2, GROUND, 2];
 const ABOVE: [i32; 3] = [2, GROUND + 1, 2];

@@ -1,4 +1,4 @@
-use xo_nethernet::{
+use meow_nethernet::{
     Channel, FrameError, MAX_MESSAGE_BYTES, MAX_SEGMENT_PAYLOAD, MAX_SEGMENTS, Reassembler,
     encode_segments,
 };

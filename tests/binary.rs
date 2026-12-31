@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use xo_binary::{DecodeError, EncodeError, Reader, Writer};
+use meow_binary::{DecodeError, EncodeError, Reader, Writer};
 
 #[test]
 fn roundtrip_fixed_primitives() {
@@ -89,7 +89,7 @@ fn roundtrip_strings_and_byte_arrays() {
     let mut buf = BytesMut::new();
     let mut w = Writer::new(&mut buf);
     w.write_str("").unwrap();
-    w.write_str("xo server").unwrap();
+    w.write_str("meow server").unwrap();
     w.write_str_u16_le("piedra").unwrap();
     w.write_byte_array(&[1, 2, 3, 4]).unwrap();
     assert_eq!(w.as_slice().len(), w.len());
@@ -97,7 +97,7 @@ fn roundtrip_strings_and_byte_arrays() {
 
     let mut r = Reader::new(&buf);
     assert_eq!(r.read_str(16).unwrap(), "");
-    assert_eq!(r.read_str(16).unwrap(), "xo server");
+    assert_eq!(r.read_str(16).unwrap(), "meow server");
     assert_eq!(r.read_str_u16_le(16).unwrap(), "piedra");
     assert_eq!(r.read_byte_array(16).unwrap(), &[1, 2, 3, 4]);
     assert!(r.is_empty());

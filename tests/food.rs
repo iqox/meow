@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use xo_player::{
+use meow_player::{
     Cause, Combat, Control, Experience, FULL_FOOD, HIGHEST_LEVEL, Hunger, Module, PlayerControl,
     PlayerId, PlayerProfile, PlayerRecord,
 };
-use xo_protocol::{
+use meow_protocol::{
     GameMode, GamePacket, INPUT_START_SPRINTING, InventoryTransaction, Skin, StackAction,
 };
-use xo_testing::TestServer;
+use meow_testing::TestServer;
 
 type Act = Box<dyn FnOnce(&mut PlayerControl<'_>) + Send>;
 

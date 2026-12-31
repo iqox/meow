@@ -1,0 +1,12 @@
+[package]
+name = "meow-config"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toml = { version = "0.8", default-features = false, features = ["parse"] }
+meow-protocol = { path = "../meow-protocol" }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bytes::BytesMut;
-use xo_protocol::{
+use meow_protocol::{
     ABILITY_ALL, ABILITY_LAYER_BASE, ANIMATE_SWING_ARM, AbilityLayer, ActorMetadata, AddPlayer,
     Animate, BLOCK_EVENT_LID, BlockEvent, GameMode, GamePacket, HeldItemUpdate, InventorySlot,
     ItemInstance, ItemStack, METADATA_FLAGS_TWO, METADATA_NAME, METADATA_PLAYER_FLAGS,

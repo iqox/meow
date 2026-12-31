@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use xo_command::{
+use meow_command::{
     Access, Argument, Command, CommandError, CommandSet, CommandSetError, Coordinate, Parameter,
     ParameterKind, Target,
 };
-use xo_protocol::CommandParameterType;
+use meow_protocol::CommandParameterType;
 
 const MODES: ParameterKind = ParameterKind::Choice {
     name: "Mode",

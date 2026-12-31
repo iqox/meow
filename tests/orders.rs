@@ -2,22 +2,22 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use xo_command::CommandSet;
-use xo_config::AccessList;
-use xo_player::{
+use meow_command::CommandSet;
+use meow_config::AccessList;
+use meow_player::{
     CHAT_BURST, COMMAND_BURST, JournalEntry, Level, LevelEvent, LevelSettings, LoadedPlayer,
     MAX_CHAT_CHARACTERS, PlayerId, PlayerProfile, PlayerRecord, Zone, vanilla_commands,
 };
-use xo_protocol::{
+use meow_protocol::{
     ABILITY_BUILD, ABILITY_FLYING, ABILITY_INSTANT_BUILD, ABILITY_MAY_FLY, ABILITY_NO_CLIP,
     ABILITY_OPERATOR_COMMANDS, AuthoredText, CommandOrigin, CommandParameterType, CommandRequest,
     DISCONNECT_KICKED, Disconnect, GameMode, GamePacket, INPUT_STOP_FLYING, PLAYER_EYE_HEIGHT,
     PackResponse, PlayerAuthInput, RequestChunkRadius, ResourcePackClientResponse,
     SetLocalPlayerAsInitialised, SetTitle, Skin, SpawnCatalog, Text,
 };
-use xo_world::World;
+use meow_world::World;
 
-static CATALOG: LazyLock<SpawnCatalog> = LazyLock::new(|| match xo_vanilla::load() {
+static CATALOG: LazyLock<SpawnCatalog> = LazyLock::new(|| match meow_vanilla::load() {
     Ok(catalog) => catalog,
     Err(err) => unreachable!("{err}"),
 });

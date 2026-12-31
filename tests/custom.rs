@@ -3,16 +3,16 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_nbt::NbtTag;
+use meow_player::{
     CustomBlock, CustomItem, Harvest, MAX_CUSTOM_BLOCKS, MAX_CUSTOM_ITEMS, MiningConditions,
     Module, Modules, PlayerRecord, Setup, SetupError, drops_of, progress_per_tick,
 };
-use xo_plugins::{Plugin, Plugins};
-use xo_protocol::{GameMode, SpawnCatalog};
-use xo_testing::{GROUND, TestServer, catalog};
-use xo_vanilla::network_block_hash;
-use xo_world::{BlockUpgrades, Column, DiskRecord};
+use meow_plugins::{Plugin, Plugins};
+use meow_protocol::{GameMode, SpawnCatalog};
+use meow_testing::{GROUND, TestServer, catalog};
+use meow_vanilla::network_block_hash;
+use meow_world::{BlockUpgrades, Column, DiskRecord};
 
 const GEM: &str = "ruby:gem";
 
@@ -318,7 +318,7 @@ fn saved(column: &Column, catalog: &SpawnCatalog) -> Vec<DiskRecord> {
 
 fn loaded(records: &[DiskRecord], catalog: &SpawnCatalog) -> Column {
     let air = catalog.blocks.default_state("minecraft:air").unwrap();
-    let upgrades = BlockUpgrades::decode(xo_vanilla::BLOCK_UPGRADES_NBT).unwrap();
+    let upgrades = BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT).unwrap();
     let records = records
         .iter()
         .filter_map(|record| Some((record.key.as_slice(), record.value.as_deref()?)));

@@ -1,14 +1,14 @@
-use xo_gameplay::frames;
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_gameplay::frames;
+use meow_nbt::NbtTag;
+use meow_player::{
     BlockBreak, Control, Decision, INVENTORY_SLOTS, MAX_DROPPED_ITEMS_PER_CHUNK, Module, Modules,
     PlayerId, PlayerView, TICKS_BETWEEN_USES, Terrain, UNLOAD_INTERVAL_TICKS,
 };
-use xo_protocol::{
+use meow_protocol::{
     BLOCK_ACTION_PREDICT_DESTROY, BlockAction, GameMode, GamePacket, INPUT_START_SNEAKING,
     WORLD_EVENT_FRAME_TURNED,
 };
-use xo_testing::{GROUND, TestServer};
+use meow_testing::{GROUND, TestServer};
 
 const WALL: [i32; 3] = [2, GROUND + 2, 3];
 const FRAME: [i32; 3] = [2, GROUND + 2, 2];
@@ -19,7 +19,7 @@ struct Orders;
 impl Module for Orders {
     type Player = ();
 
-    fn said(&mut self, level: &mut Control<'_, Self>, _: PlayerId, line: &xo_player::ChatLine) {
+    fn said(&mut self, level: &mut Control<'_, Self>, _: PlayerId, line: &meow_player::ChatLine) {
         let sword = level.item("diamond_sword", 1).unwrap();
         for _ in 0..MAX_DROPPED_ITEMS_PER_CHUNK {
             if line.message == "crowd" {
@@ -34,9 +34,9 @@ struct Gallery;
 impl Module for Gallery {
     type Player = ();
 
-    fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, line: &xo_player::ChatLine) {
+    fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, line: &meow_player::ChatLine) {
         let colour = if line.message == "red" { 255 } else { 100 };
-        let picture = xo_player::MapPicture::from_rgba(1, 1, &[colour, 0, 0, 255]).unwrap();
+        let picture = meow_player::MapPicture::from_rgba(1, 1, &[colour, 0, 0, 255]).unwrap();
         assert!(level.draw_map("picture", picture));
         if line.message == "red" {
             let map = level.map_item("picture").unwrap();
@@ -423,12 +423,12 @@ fn a_frame_comes_back_from_the_disk() {
 }
 
 #[test]
-fn an_item_xo_does_not_know_stays_in_its_frame() {
-    let catalog = xo_testing::catalog().unwrap();
+fn an_item_meow_does_not_know_stays_in_its_frame() {
+    let catalog = meow_testing::catalog().unwrap();
     let state = |name: &str| catalog.blocks.default_state(name).unwrap();
     let mut layers = vec![state("minecraft:air"); 127];
     layers.push(state("minecraft:stone"));
-    let mut world = xo_world::World::flat(state("minecraft:air"), &layers);
+    let mut world = meow_world::World::flat(state("minecraft:air"), &layers);
     world.load([0, 0], world.generate([0, 0]));
     let mut states = catalog
         .blocks
@@ -482,7 +482,7 @@ fn a_box_in_a_frame_does_not_tell_what_it_holds() {
     let tag = NbtTag::Compound([("Items".to_owned(), list)].into());
     let item = NbtTag::Compound([("tag".to_owned(), tag)].into());
     let data = NbtTag::Compound([("Item".to_owned(), item)].into());
-    let seen = xo_world::visible_block_data(&data);
+    let seen = meow_world::visible_block_data(&data);
     let tag = seen.get("Item").and_then(|item| item.get("tag")).unwrap();
     assert!(tag.get("Items").is_none());
 }

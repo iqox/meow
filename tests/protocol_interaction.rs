@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use xo_protocol::{
+use meow_protocol::{
     BlockAction, BlockChange, GamePacket, HeldItem, InventoryTransaction, ItemDrop,
     MAX_INPUT_FLAGS, MOVE_MODE_RESET, MOVE_MODE_TELEPORT, MovePlayer, PlayerAuthInput,
     ProtocolError, SlotRef, StackAction, StackRequest, UPDATE_BLOCK_NETWORK, UpdateBlock,
@@ -148,7 +148,7 @@ fn decodes_player_auth_input_from_gophertunnel_bytes() {
         "0000000000803f000000000000803f",
     ));
     let expected = PlayerAuthInput {
-        input_mode: Some(xo_protocol::InputMode::KeyboardAndMouse),
+        input_mode: Some(meow_protocol::InputMode::KeyboardAndMouse),
         flags: (1 << 34) | (1 << 35) | (1 << 36),
         pitch: 10.0,
         yaw: 20.0,

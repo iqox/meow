@@ -1,6 +1,6 @@
 use bytes::{BufMut, Bytes, BytesMut};
-use xo_binary::{DecodeError, EncodeError, Writer};
-use xo_protocol::{
+use meow_binary::{DecodeError, EncodeError, Writer};
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, Disconnect, GAME_VERSION,
     HandshakePacket, ID_CLIENT_TO_SERVER_HANDSHAKE, ID_DISCONNECT, ID_LOGIN, ID_NETWORK_SETTINGS,
     ID_PLAY_STATUS, ID_REQUEST_NETWORK_SETTINGS, ID_SERVER_TO_CLIENT_HANDSHAKE, Login,

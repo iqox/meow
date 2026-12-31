@@ -1,13 +1,13 @@
-use xo_gameplay::enchanting;
-use xo_player::{
+use meow_gameplay::enchanting;
+use meow_player::{
     Control, Experience, Module, Modules, PlayerId, PlayerRecord, enchantment_fits,
     enchantment_rivals, highest_enchantment_level,
 };
-use xo_protocol::{
+use meow_protocol::{
     CONTAINER_TYPE_ENCHANTING_TABLE, EnchantOption, Enchantment, GameMode, GamePacket, ItemStack,
     SlotRef, StackAction,
 };
-use xo_testing::{GROUND, SPAWN, TestServer, catalog};
+use meow_testing::{GROUND, SPAWN, TestServer, catalog};
 
 const TABLE: [i32; 3] = [3, GROUND + 1, 0];
 const ITEM: u8 = 0;
@@ -246,7 +246,7 @@ fn the_result_can_go_back_to_its_own_slot() {
         ..server.grid_slot(id, ITEM)
     };
     let actions = request(&server, id, options[0].id, to);
-    let sent = xo_protocol::StackRequest {
+    let sent = meow_protocol::StackRequest {
         id: number,
         actions,
     };
@@ -275,7 +275,7 @@ fn lapis_is_spent_item_by_item_as_the_client_does() {
     };
     actions.extend([known, again, again].map(|source| StackAction::Consume { count: 1, source }));
     actions.push(place);
-    let sent = xo_protocol::StackRequest {
+    let sent = meow_protocol::StackRequest {
         id: number,
         actions,
     };

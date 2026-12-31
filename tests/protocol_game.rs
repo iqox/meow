@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
-use xo_protocol::{
+use meow_protocol::{
     BiomeDefinition, ChunkRadiusUpdated, GameMode, GamePacket, ID_START_GAME, LevelChunk,
     NetworkChunkPublisherUpdate, PackResponse, PlayStatus, PlayStatusKind, ProtocolError,
     RawPacket, RequestChunkRadius, ResourcePackClientResponse, ResourcePackStack,

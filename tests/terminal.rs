@@ -18,14 +18,14 @@ fn free_port() -> u16 {
 
 #[test]
 fn a_terminal_that_stops_reading_does_not_stop_the_server() {
-    let folder = std::env::temp_dir().join(format!("xo-terminal-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("meow-terminal-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let port = free_port();
     let settings = format!(
         "[server]\nport = {port}\nlisten_address = \"127.0.0.1\"\nxbox_auth = false\nlan = false\n"
     );
     std::fs::write(folder.join("config.toml"), settings).unwrap();
-    let mut server = Command::new(env!("CARGO_BIN_EXE_xo"))
+    let mut server = Command::new(env!("CARGO_BIN_EXE_meow"))
         .current_dir(&folder)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -2,13 +2,13 @@ use std::process::Command;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
-use xo_gameplay::terrain;
-use xo_player::Modules;
-use xo_protocol::{BlockPalette, GameMode};
-use xo_server::GeneratorPool;
-use xo_storage::{Storage, StoredLand};
-use xo_testing::{TestServer, catalog};
-use xo_world::{BlockUpgrades, Column, Generator, MAX_Y, MIN_Y, World};
+use meow_gameplay::terrain;
+use meow_player::Modules;
+use meow_protocol::{BlockPalette, GameMode};
+use meow_server::GeneratorPool;
+use meow_storage::{Storage, StoredLand};
+use meow_testing::{TestServer, catalog};
+use meow_world::{BlockUpgrades, Column, Generator, MAX_Y, MIN_Y, World};
 
 const SEEDS: [u64; 4] = [0, 1, 1234, u64::MAX];
 const FOREST: u32 = 4;
@@ -17,7 +17,7 @@ const STEEPEST_STEP: u32 = 12;
 const SLOWEST_COLUMN: Duration = Duration::from_millis(250);
 
 static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
+    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
 });
 
 static TERRAIN: LazyLock<Arc<dyn Generator>> = LazyLock::new(|| {
@@ -206,7 +206,7 @@ fn a_player_joins_and_nothing_is_saved_until_it_changes() {
 }
 
 fn first_words(name: &str, settings: &str, stored: Option<&str>) -> String {
-    let folder = std::env::temp_dir().join(format!("xo-land-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("meow-land-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("config.toml"), settings).unwrap();
@@ -223,7 +223,7 @@ fn first_words(name: &str, settings: &str, stored: Option<&str>) -> String {
         };
         storage.keep_land(&land).unwrap();
     }
-    let output = Command::new(env!("CARGO_BIN_EXE_xo"))
+    let output = Command::new(env!("CARGO_BIN_EXE_meow"))
         .current_dir(&folder)
         .env("RUST_LOG", "info")
         .output()

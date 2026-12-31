@@ -1,13 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use xo_gameplay::{anvils, crafting, enchanting, frames, furnaces};
-use xo_nbt::NbtTag;
-use xo_player::{
+use meow_gameplay::{anvils, crafting, enchanting, frames, furnaces};
+use meow_nbt::NbtTag;
+use meow_player::{
     Control, Experience, Module, Modules, PlayerId, PlayerProfile, PlayerRecord, Station,
     WINDOW_ARMOUR, WINDOW_INTERFACE, WINDOW_INVENTORY, WINDOW_OFFHAND,
 };
-use xo_protocol::{
+use meow_protocol::{
     CONTAINER_ANVIL_INPUT, CONTAINER_ANVIL_MATERIAL, CONTAINER_ARMOUR, CONTAINER_BARREL,
     CONTAINER_COMBINED_HOTBAR_AND_INVENTORY, CONTAINER_CRAFTING_INPUT, CONTAINER_CURSOR,
     CONTAINER_ENCHANTING_INPUT, CONTAINER_ENCHANTING_MATERIAL, CONTAINER_FURNACE_FUEL,
@@ -15,7 +15,7 @@ use xo_protocol::{
     CONTAINER_LEVEL_ENTITY, CONTAINER_OFFHAND, CONTAINER_SHULKER_BOX, GameMode, GamePacket,
     ItemInstance, ItemStack, Skin, SlotRef, StackAction, StackOutcome, StackRequest,
 };
-use xo_testing::{GROUND, TestServer, catalog};
+use meow_testing::{GROUND, TestServer, catalog};
 
 const FLOOR: i32 = GROUND + 1;
 const BLOCKS: [([i32; 3], &str); 9] = [

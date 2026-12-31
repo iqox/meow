@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{ChatLine, Control, Module, Modules, Note, PlayerId, PlayerProfile};
-use xo_protocol::{GameMode, GamePacket, Text};
-use xo_testing::TestServer;
+use meow_player::{ChatLine, Control, Module, Modules, Note, PlayerId, PlayerProfile};
+use meow_protocol::{GameMode, GamePacket, Text};
+use meow_testing::TestServer;
 
 type Log = Arc<Mutex<Vec<String>>>;
 

@@ -7,13 +7,13 @@ fn a_port_in_use_is_explained() {
     let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
     let port = udp.local_addr().unwrap().port();
     let _tcp = TcpListener::bind(("127.0.0.1", port));
-    let folder = std::env::temp_dir().join(format!("xo-port-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("meow-port-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let settings = format!(
         "[server]\nport = {port}\nlisten_address = \"127.0.0.1\"\nlan = false\nxbox_auth = false\n"
     );
     std::fs::write(folder.join("config.toml"), settings).unwrap();
-    let ended = Command::new(env!("CARGO_BIN_EXE_xo"))
+    let ended = Command::new(env!("CARGO_BIN_EXE_meow"))
         .current_dir(&folder)
         .stdin(Stdio::null())
         .output()
@@ -26,12 +26,12 @@ fn a_port_in_use_is_explained() {
 }
 
 fn start_with_old_files(name: &str, old: &str, settings: &str) -> (PathBuf, String) {
-    let folder = std::env::temp_dir().join(format!("xo-old-{name}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("meow-old-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(old), settings).unwrap();
     std::fs::write(folder.join("world.redb"), "not a world").unwrap();
-    let ended = Command::new(env!("CARGO_BIN_EXE_xo"))
+    let ended = Command::new(env!("CARGO_BIN_EXE_meow"))
         .current_dir(&folder)
         .stdin(Stdio::null())
         .output()

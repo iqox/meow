@@ -2,15 +2,15 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use meow_auth::{
+    KeyError, MAX_JWKS_KEYS, MAX_RESPONSE_BYTES, OidcKeySet, OidcKeys, RefresherConfig,
+    parse_discovery, parse_openid_configuration, spawn_key_refresher,
+};
+use meow_protocol::OidcTokenVerifier;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
-use xo_auth::{
-    KeyError, MAX_JWKS_KEYS, MAX_RESPONSE_BYTES, OidcKeySet, OidcKeys, RefresherConfig,
-    parse_discovery, parse_openid_configuration, spawn_key_refresher,
-};
-use xo_protocol::OidcTokenVerifier;
 
 const MESSAGE: &[u8] = b"xo-auth-test-message";
 const KEY_A_N: &str = "w8omZ_kLOzHOuPdZ8h4w5LY00JyW1FHtNnRvZVRUbhKKRVYnyYf3dewckyciIZqcQJ1UbrAwce_UdPbHa9ZzV67nk8uNprsKNqixc5n2wruG5Eoj7xxTsJVSUHD482FujAeLbFbeXnh8-_h2m-ucaUXSBFGONE5OGiFLHnhjBc-02VbhOLmCMnzlKitx5hksiad0xPeSb5gTRWA8GZeWATTqvqS1PwQSg7sji732F1gsxgg9uytylXY2RUuSi2H7XdjddcgIuaR9cNeoq25gYrGIUHd8gaaPNLCIlLnydJ2rCy8D370p_AaKynV3BPb2iSna08oOhdY2ET1Zo6kc5w";

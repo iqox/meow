@@ -2,13 +2,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use str0m::channel::ChannelConfig;
-use str0m::net::Protocol;
-use str0m::{Candidate, RtcConfig};
-use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, watch};
-use tokio::time::timeout;
-use xo_nethernet::{
+use meow_nethernet::{
     AcknowledgementPacket, DISCOVERY_VERSION, Discovery, DiscoveryAction, DiscoveryError,
     DiscoveryPacket, ID_REQUEST_PACKET, LAN_CONNECTION_TYPE, LanConfig, LanSockets,
     MAX_ANSWERS_PER_ADDRESS_PER_SECOND, MAX_ANSWERS_PER_SECOND, MAX_DECLARED_MESSAGE_DATA,
@@ -17,7 +11,13 @@ use xo_nethernet::{
     SERVER_DATA_VERSION, ServerData, ServerIdentity, ServerStatus, Signal, SignalKind, Signaling,
     marshal_discovery, marshal_discovery_with_version, serve_lan, unmarshal_discovery,
 };
-use xo_protocol::{LoginVerifier, OidcTokenVerifier};
+use meow_protocol::{LoginVerifier, OidcTokenVerifier};
+use str0m::channel::ChannelConfig;
+use str0m::net::Protocol;
+use str0m::{Candidate, RtcConfig};
+use tokio::net::UdpSocket;
+use tokio::sync::{mpsc, watch};
+use tokio::time::timeout;
 
 struct FakeOidc;
 
@@ -37,7 +37,7 @@ fn addr(last_octet: u8, port: u16) -> SocketAddr {
 
 fn sample_server_data() -> ServerData {
     ServerData {
-        server_name: "A xo server".to_owned(),
+        server_name: "A meow server".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         level_name: "world".to_owned(),
@@ -620,7 +620,7 @@ async fn lan_edge_binds_reusable_port_answers_status_and_negotiates_offer() {
     let mut scalar = [0_u8; 48];
     scalar[47] = 7;
     let (status_tx, status_rx) = watch::channel(ServerStatus {
-        name: "xo-lan".to_owned(),
+        name: "meow-lan".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         level: "world".to_owned(),
@@ -667,7 +667,7 @@ async fn lan_edge_binds_reusable_port_answers_status_and_negotiates_offer() {
         unreachable!("{packet:?}");
     };
     let data = ServerData::decode(&application_data).unwrap();
-    assert_eq!(data.server_name, "xo-lan");
+    assert_eq!(data.server_name, "meow-lan");
     assert_eq!(data.player_count, 0);
     assert_eq!(data.max_player_count, 20);
     assert!(!data.accepts_self_signed_auth);

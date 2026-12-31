@@ -1,21 +1,21 @@
 use std::error::Error;
 use std::sync::Arc;
 
-use xo_gameplay::crafting;
-use xo_player::{
+use meow_gameplay::crafting;
+use meow_player::{
     AccountKey, InventoryItems, KnownIngredient, Modules, PlayerId, PlayerProfile, PlayerRecord,
     RecipeBook, Station,
 };
-use xo_protocol::{
+use meow_protocol::{
     CONTAINER_TYPE_CRAFTING_TABLE, GameMode, GamePacket, ItemStack, Skin, SlotRef, StackAction,
     StackRequest,
 };
-use xo_testing::{GROUND, SPAWN, TestServer, catalog};
+use meow_testing::{GROUND, SPAWN, TestServer, catalog};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
 const TABLE: [i32; 3] = [2, GROUND + 1, 0];
-const TAGS: &str = include_str!("../crates/gameplay/data/tags.txt");
+const TAGS: &str = include_str!("../crates/meow-gameplay/data/tags.txt");
 const SAMPLED: usize = 17;
 
 fn server() -> Result<TestServer, Box<dyn Error>> {
@@ -135,12 +135,12 @@ fn official_firework_recipes_keep_the_rocket_charge() -> TestResult {
     let fireworks = stack.nbt.as_deref().and_then(|tag| tag.get("Fireworks"));
     assert_eq!(
         fireworks.and_then(|tag| tag.get("Flight")),
-        Some(&xo_nbt::NbtTag::Byte(1))
+        Some(&meow_nbt::NbtTag::Byte(1))
     );
     assert_eq!(
         fireworks
             .and_then(|tag| tag.get("Explosions"))
-            .and_then(xo_nbt::NbtTag::as_list),
+            .and_then(meow_nbt::NbtTag::as_list),
         Some([].as_slice())
     );
     let source = server.inventory_slot(id, 20);
@@ -179,10 +179,10 @@ fn official_firework_recipes_keep_the_rocket_charge() -> TestResult {
         .and_then(|stack| stack.nbt.as_deref())
         .and_then(|tag| tag.get("Fireworks"))
         .and_then(|tag| tag.get("Explosions"))
-        .and_then(xo_nbt::NbtTag::as_list)
+        .and_then(meow_nbt::NbtTag::as_list)
         .and_then(|tags| tags.first())
         .and_then(|tag| tag.get("FireworkColor"));
-    assert_eq!(color, Some(&xo_nbt::NbtTag::ByteArray(vec![1])));
+    assert_eq!(color, Some(&meow_nbt::NbtTag::ByteArray(vec![1])));
     Ok(())
 }
 

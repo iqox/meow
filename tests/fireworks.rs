@@ -1,14 +1,14 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use bytes::BytesMut;
-use xo_player::{
+use meow_player::{
     Burst, BurstShape, Combat, Control, Dye, FIRST_PROJECTILE_ID, Firework, Impact,
     MAX_BURST_COLOURS, MAX_FIREWORK_BURSTS, MAX_FIREWORK_FLIGHT, MAX_PROJECTILES, Module, PlayerId,
 };
-use xo_protocol::{
+use meow_protocol::{
     ACTOR_EVENT_FIREWORK, GameMode, GamePacket, METADATA_FIREWORK, MetadataValue, PlaySound,
 };
-use xo_testing::{SPAWN, TestServer};
+use meow_testing::{SPAWN, TestServer};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Pyrotechnics>) + Send>;
 

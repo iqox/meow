@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::channel;
 
 use bytes::{BufMut, BytesMut};
-use xo_binary::{DecodeError, Reader, Writer};
-use xo_player::{Control, Level, LevelSettings, MAX_MAP_PICTURES, MapPicture, Module, PlayerId};
-use xo_protocol::{
+use meow_binary::{DecodeError, Reader, Writer};
+use meow_player::{Control, Level, LevelSettings, MAX_MAP_PICTURES, MapPicture, Module, PlayerId};
+use meow_protocol::{
     DISCONNECT_KICKED, Disconnect, GameMode, GamePacket, ID_CLIENTBOUND_MAP_ITEM_DATA,
     ID_MAP_INFO_REQUEST, MAP_SIDE, MAX_CLIENT_MAP_PIXELS, MapItemData, PacketHeader, ProtocolError,
 };
-use xo_testing::{TestServer, catalog};
-use xo_world::{MIN_Y, World};
+use meow_testing::{TestServer, catalog};
+use meow_world::{MIN_Y, World};
 
 type Act = Box<dyn FnOnce(&mut Control<'_, Gallery>) + Send>;
 
@@ -60,7 +60,7 @@ fn map_packets(packets: Vec<GamePacket>) -> Vec<MapItemData> {
         .collect()
 }
 
-fn map_id_of(stack: &xo_protocol::ItemStack) -> i64 {
+fn map_id_of(stack: &meow_protocol::ItemStack) -> i64 {
     stack
         .nbt
         .as_deref()

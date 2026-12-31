@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bytes::{Bytes, BytesMut};
-use xo_binary::Reader;
-use xo_gameplay::terrain;
-use xo_player::Modules;
-use xo_protocol::{
+use meow_binary::Reader;
+use meow_gameplay::terrain;
+use meow_player::Modules;
+use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, ChunkCache, ClientCacheBlobStatus,
     CompressionAlgorithm, GamePacket, LevelChunk, PacketHeader, ProtocolError,
 };
-use xo_server::CACHED_CHUNKS_PER_BATCH;
-use xo_world::World;
+use meow_server::CACHED_CHUNKS_PER_BATCH;
+use meow_world::World;
 
 fn packet(packet: GamePacket) -> Bytes {
     let mut raw = BytesMut::new();
@@ -301,7 +301,7 @@ fn visit(chunks: &[LevelChunk], cache: &mut ChunkCache, known: &mut BTreeSet<u64
 
 #[test]
 fn measure_first_visit_and_return_with_compression() {
-    let palette = xo_vanilla::block_palette(xo_vanilla::BLOCK_STATES_NBT).unwrap();
+    let palette = meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap();
     let block = |name| palette.default_state(name).unwrap();
     let air = block("minecraft:air");
     let dirt = block("minecraft:dirt");

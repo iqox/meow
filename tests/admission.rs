@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
-use xo_config::{AccessList, BannedPlayer, ListedPlayer, MAX_LISTED_PLAYERS};
-use xo_player::{
+use meow_config::{AccessList, BannedPlayer, ListedPlayer, MAX_LISTED_PLAYERS};
+use meow_player::{
     LISTED_PLAYERS_SHOWN, Level, LevelEvent, LevelSettings, MAX_RECENT_PLAYERS, PlayerId,
     PlayerProfile, vanilla_commands,
 };
-use xo_protocol::{
+use meow_protocol::{
     DISCONNECT_KICKED, DISCONNECT_NOT_ALLOWED, Disconnect, GameMode, Skin, SpawnCatalog,
 };
-use xo_world::World;
+use meow_world::World;
 
 const NEEDS_ACCOUNTS: &str = "This needs xbox_auth = true, because names are not verified";
 

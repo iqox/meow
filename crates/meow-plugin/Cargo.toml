@@ -1,0 +1,14 @@
+[package]
+name = "meow-plugin"
+version.workspace = true
+license = "MIT"
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "meow_plugin"
+
+[dependencies]
+serde = "1"
+meow-contract = { path = "../meow-contract" }
+meow-plugin-macros = { path = "../meow-plugin-macros" }

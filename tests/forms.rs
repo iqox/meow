@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use xo_player::{
+use meow_player::{
     Answers, BUSY_CLIENT_PATIENCE_TICKS, ChatLine, Confirm, Control, MAX_PENDING_FORMS, Menu,
     Module, PlayerId, Question, Questions,
 };
-use xo_protocol::{FormAnswer, FormResponse, GameMode, GamePacket};
-use xo_testing::TestServer;
+use meow_protocol::{FormAnswer, FormResponse, GameMode, GamePacket};
+use meow_testing::TestServer;
 
 type Log = Arc<Mutex<Vec<String>>>;
 

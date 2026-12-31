@@ -1,8 +1,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use bytes::BytesMut;
-use xo_binary::{Reader, Writer};
-use xo_raknet::{
+use meow_binary::{Reader, Writer};
+use meow_raknet::{
     IPV4_WIRE_LEN, IPV6_WIRE_LEN, MAX_MTU, MAX_PONG_DATA_LEN, MIN_MTU, OfflinePacket, RAKNET_MAGIC,
     RAKNET_PROTOCOL_VERSION, RakNetError, ServerAdvertisement, decode_offline, encode_offline,
     read_address, write_address,
@@ -63,7 +63,7 @@ fn rejects_unknown_address_version() {
 #[test]
 fn server_advertisement_sanitizes_semicolons_and_keeps_field_9_one() {
     let ad = ServerAdvertisement {
-        motd: "xo;alpha".to_owned(),
+        motd: "meow;alpha".to_owned(),
         protocol: 2259,
         version: "1.26.70".to_owned(),
         online_players: 3,
@@ -77,7 +77,7 @@ fn server_advertisement_sanitizes_semicolons_and_keeps_field_9_one() {
 
     assert_eq!(
         ad.format(),
-        "MCPE;xo alpha;2259;1.26.70;3;50;987654321;sub name;Creative Mode;1;19132;19133;0;0;"
+        "MCPE;meow alpha;2259;1.26.70;3;50;987654321;sub name;Creative Mode;1;19132;19133;0;0;"
     );
 }
 
@@ -92,7 +92,7 @@ fn roundtrip_all_offline_packets() {
         OfflinePacket::UnconnectedPong {
             ping_time: 123_456,
             server_guid: 777,
-            data: "MCPE;xo;2259;1.26.70;0;10;777;xo;Survival;1;19132;19133;0;0;".to_owned(),
+            data: "MCPE;meow;2259;1.26.70;0;10;777;meow;Survival;1;19132;19133;0;0;".to_owned(),
         },
         OfflinePacket::OpenConnectionRequest1 {
             protocol_version: RAKNET_PROTOCOL_VERSION,

@@ -2,16 +2,16 @@ use std::collections::BTreeMap;
 use std::sync::mpsc;
 
 use bytes::BytesMut;
-use xo_binary::{Reader, Writer};
-use xo_command::{Access, Call, Command};
-use xo_nbt::{NbtEncoding, NbtTag};
-use xo_player::{
+use meow_binary::{Reader, Writer};
+use meow_command::{Access, Call, Command};
+use meow_nbt::{NbtEncoding, NbtTag};
+use meow_player::{
     Caller, Control, EditError, MAX_FILLED_BLOCKS, MAX_STRUCTURE_BYTES, MAX_STRUCTURE_PALETTE,
     Mirror, Module, Reply, Structure, StructureError, Zone,
 };
-use xo_protocol::{BlockPalette, GameMode};
-use xo_testing::{TestServer, catalog};
-use xo_world::{MAX_Y, MIN_Y, WorldError};
+use meow_protocol::{BlockPalette, GameMode};
+use meow_testing::{TestServer, catalog};
+use meow_world::{MAX_Y, MIN_Y, WorldError};
 
 enum Order {
     Build(Vec<([i32; 3], u32)>),
@@ -246,7 +246,7 @@ fn compound<const N: usize>(fields: [(&str, NbtTag); N]) -> NbtTag {
 
 fn encode_nbt(root: &NbtTag) -> Vec<u8> {
     let mut bytes = BytesMut::new();
-    xo_nbt::encode(
+    meow_nbt::encode(
         &mut Writer::new(&mut bytes),
         NbtEncoding::LittleEndian,
         "",
@@ -307,7 +307,7 @@ fn round_trip_keeps_blocks_directions_chests_signs_and_second_layer() {
     let bytes = structure.write().unwrap();
     let decoded = Structure::read(&bytes).unwrap();
     assert_eq!(decoded, structure);
-    let read = xo_nbt::decode_stored(&mut Reader::new(&bytes), NbtEncoding::LittleEndian);
+    let read = meow_nbt::decode_stored(&mut Reader::new(&bytes), NbtEncoding::LittleEndian);
     let (_, root) = read.unwrap();
     let chest = [
         "structure",
