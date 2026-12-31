@@ -502,7 +502,7 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
   and `show_scores_in_list("Duels won")` shows scores in the player list.
   `set_combat(None)`, `hide_health_below_names()`, and `hide_scores_in_list()`
   undo them, and so does removing the plugin.
-- `is_main_world()` returns `true` in the main world and `false` in other worlds.
+- `is_default_world()` returns `true` in the default world and `false` in other worlds.
 - `Position` can be built from both `[f32; 3]` and `[i32; 3]`, so
   `player.teleport([4, 64, 4])` works directly, and
   `player.teleport_facing(position, 0.0, 90.0)` also sets where they look.

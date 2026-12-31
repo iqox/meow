@@ -27,7 +27,7 @@ impl Module for Shop {
 
     fn started(&mut self, level: &mut Control<'_, Self>) {
         self.price = level.options();
-        if !level.name().is_main() {
+        if !level.name().is_default() {
             level.notify("world", self.price.clone());
         }
     }

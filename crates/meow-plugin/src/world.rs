@@ -253,8 +253,8 @@ pub fn world_name() -> String {
 }
 
 #[must_use]
-pub fn is_main_world() -> bool {
-    matches!(ask(Question::IsMainWorld), Reply::Bool(true))
+pub fn is_default_world() -> bool {
+    matches!(ask(Question::IsDefaultWorld), Reply::Bool(true))
 }
 
 pub fn explode(position: impl Into<Position>, power: impl Into<f64>) {

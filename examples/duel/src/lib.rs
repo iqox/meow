@@ -24,7 +24,7 @@ struct Duel {
 
 #[event]
 fn start() {
-    if !is_main_world() {
+    if !is_default_world() {
         return;
     }
     set_combat(
@@ -47,8 +47,8 @@ fn join(player: Player) {
 
 #[command("Waits for a rival, or leaves the queue")]
 fn duel(player: Player, game: &mut Duel) -> Result<Option<&'static str>, &'static str> {
-    if !is_main_world() {
-        return Err("Duels are played in the main world");
+    if !is_default_world() {
+        return Err("Duels are played in the default world");
     }
     if game.fighters.is_some() {
         return Err("Wait for the end of this duel");
@@ -71,7 +71,7 @@ fn hurt(player: Player, attacker: Option<Player>, game: &mut Duel) -> Answer {
     let is_right = attacker.is_none_or(|attacker| {
         game.countdown.is_none() && is_fighter(game, player) && is_fighter(game, attacker)
     });
-    allow_if(is_right || !is_main_world())
+    allow_if(is_right || !is_default_world())
 }
 
 #[event]

@@ -87,7 +87,7 @@ The server creates these files in the folder you run it from:
 | `config.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
 | `plugin_data` | One folder for each plugin: its options in `config.toml` and what it saves, such as coins, in `saved`. Edit the options and type `reload`; stop the server before you edit what is in `saved`. |
-| `worlds` | The worlds, one Minecraft folder for each. `world` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
+| `worlds` | The worlds, one Minecraft folder for each. `world` is the default one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
 | `logs` | What the terminal shows, one file for each day in UTC. The last 14 days are kept. They hold names and addresses of players, so do not publish them. |
@@ -112,16 +112,16 @@ An operator, or the terminal without the `/`, can open more worlds while the ser
 | `/world list` | Shows the open worlds and their players |
 | `/world create <name>` | Makes a flat world in the folder `worlds` |
 | `/world tp <name> [player]` | Sends you, or another player, to a world |
-| `/world unload <name>` | Saves and closes a world, and sends its players to the main one |
+| `/world unload <name>` | Saves and closes a world, and sends its players to the default one |
 | `/world load <name>` | Opens a world that was closed |
 
-A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it can be visited and unloaded, but never loaded or saved. Unloading a world leaves its copies open. The main world is called `main`. Players keep their items when they change world, and return to the one they left when they join again. The worlds of the folder are opened every time the server starts.
+A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it can be visited and unloaded, but never loaded or saved. Unloading a world leaves its copies open. The default world is called `default`. Players keep their items when they change world, and return to the one they left when they join again. The worlds of the folder are opened every time the server starts.
 
 ### Backups
 
 While it runs, the server copies every world, `access.toml`, the settings in `config.toml`, and the `.toml`, `.json`, `.yml`, and `.yaml` files of `plugin_data` into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `config.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
 
-The game does not stop meanwhile. The players and the main world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
+The game does not stop meanwhile. The players and the default world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
 
 To restore a backup:
 
@@ -131,7 +131,7 @@ To restore a backup:
 4. If you lost your settings too, copy `config.toml` of the backup.
 5. Start the server.
 
-To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the main one, and what the plugins save is in `plugin_data`.
+To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the default one, and what the plugins save is in `plugin_data`.
 
 Old backups are removed by themselves, but never the last copy of a world that newer backups do not have, nor files that you put there. The key `nethernet_identity.key` and the folders `plugins` and `packs` are not copied. The backups are on the same disk as the worlds, so copy them to another computer from time to time.
 
@@ -143,7 +143,7 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `meow` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Creatures, player inventories, and other dimensions are kept but not used.
+The original is only read. The copy becomes the default world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `meow` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Creatures, player inventories, and other dimensions are kept but not used.
 
 ### Settings
 

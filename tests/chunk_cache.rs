@@ -32,7 +32,7 @@ impl Generator for Hills {
                     let block = match top - y {
                         0 => self.grass,
                         1..=3 => self.dirt,
-                        _ => match dice >> 58 {
+                        _ => match dice >> 61 {
                             0 => self.ores[0],
                             1 => self.ores[1],
                             _ => self.stone,

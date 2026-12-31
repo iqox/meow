@@ -52,8 +52,8 @@ pub enum ConfigError {
     InvalidWorldName(String),
     #[error("the world \"{0}\" is written twice")]
     RepeatedWorld(String),
-    #[error("the world \"main\" is the one in `[world]`, choose another name in `[[worlds]]`")]
-    MainWorldName,
+    #[error("the world \"world\" is the one in `[world]`, choose another name in `[[worlds]]`")]
+    DefaultWorldName,
     #[error("the XUID \"{0}\" is not the number of an Xbox account")]
     InvalidXuid(String),
     #[error("the player with {player} is written twice in `{list}`")]

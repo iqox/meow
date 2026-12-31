@@ -50,7 +50,7 @@ fn the_status_is_read_at_a_glance() {
     };
     assert_eq!(
         world.describe("world"),
-        "main: 3 players, 441 columns, no ticks yet"
+        "world: 3 players, 441 columns, no ticks yet"
     );
     world.ticks = Some(TickSummary {
         per_second: 19.96,
@@ -59,7 +59,7 @@ fn the_status_is_read_at_a_glance() {
     });
     assert_eq!(
         world.describe("world"),
-        "main: 3 players, 441 columns, 20.0 ticks per second, tick 1.25 ms, worst 12.00 ms"
+        "world: 3 players, 441 columns, 20.0 ticks per second, tick 1.25 ms, worst 12.00 ms"
     );
     assert_eq!(uptime(Duration::from_secs(93_784)), "1 d 2 h 3 min");
 }

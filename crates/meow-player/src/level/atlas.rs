@@ -24,8 +24,8 @@ const ALREADY_OPEN: Phrase = plain("The world {} is already open");
 const BUSY: Phrase = plain("The world {} is still opening or closing");
 const TOO_MANY: Phrase = plain("Too many worlds are open, {} cannot be opened");
 const NOT_OPEN: Phrase = plain("The world {} is not open");
-const MAIN_STAYS: Phrase = plain("The world {} stays open while the server runs");
-const CLOSING: Phrase = plain("Closing the world {}, its players go to the main world");
+const DEFAULT_STAYS: Phrase = plain("The world {} stays open while the server runs");
+const CLOSING: Phrase = plain("Closing the world {}, its players go to the default world");
 const SENT: Phrase = plain("Sent {} to the world {}");
 const ALREADY_THERE: Phrase = plain("{} is already in the world {}");
 const NOT_READY: Phrase = plain("{} cannot be sent to another world yet");
@@ -116,7 +116,7 @@ pub(super) struct Atlas {
 impl Default for Atlas {
     fn default() -> Self {
         Self {
-            name: WorldName::main(),
+            name: WorldName::default_world(),
             open: BTreeSet::new(),
             opening: BTreeMap::new(),
             closing: BTreeSet::new(),
@@ -307,10 +307,10 @@ impl Level {
         if is_busy {
             return Err(Reply::failure(BUSY, text));
         }
-        let is_open = name.is_main() || self.atlas.open.contains(&name);
+        let is_open = name.is_default() || self.atlas.open.contains(&name);
         if is_unloading {
-            if name.is_main() {
-                return Err(Reply::failure(MAIN_STAYS, text));
+            if name.is_default() {
+                return Err(Reply::failure(DEFAULT_STAYS, text));
             }
             if !is_open {
                 return Err(Reply::failure(NOT_OPEN, text));
@@ -337,7 +337,7 @@ impl Level {
         target: &Target,
     ) -> Result<Vec<Reply>, Reply> {
         let world = self.world_named(name, true)?;
-        if !world.is_main() && !self.atlas.open.contains(&world) {
+        if !world.is_default() && !self.atlas.open.contains(&world) {
             return Err(Reply::failure(NOT_OPEN, [world.to_string()]));
         }
         let targets = self.targets_anywhere(caller, target)?;

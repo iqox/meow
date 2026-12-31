@@ -988,7 +988,7 @@ pub enum Question {
     World,
     GameMode(PlayerNumber),
     HeldItem(PlayerNumber),
-    IsMainWorld,
+    IsDefaultWorld,
     Options,
     TakeItem(PlayerNumber, String, u32),
     CountItem(PlayerNumber, String),

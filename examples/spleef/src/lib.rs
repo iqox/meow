@@ -31,15 +31,15 @@ struct Match {
 
 #[event]
 fn start() {
-    if is_main_world() {
+    if is_default_world() {
         build_floor();
     }
 }
 
 #[command("Joins the next match of Spleef")]
 fn spleef(player: Player, game: &mut Match) -> Result<(), &'static str> {
-    if !is_main_world() {
-        return Err("Spleef is played in the main world");
+    if !is_default_world() {
+        return Err("Spleef is played in the default world");
     }
     if game.is_playing || game.players.contains(&player) {
         return Err("Wait for the next match");
@@ -97,7 +97,7 @@ fn count(game: &mut Match) {
 
 #[event]
 fn break_block(player: Player, block: Block, game: &mut Match) -> Answer {
-    if !is_main_world() {
+    if !is_default_world() {
         return allow();
     }
     match (is_floor(block.position()), game.players.contains(&player)) {

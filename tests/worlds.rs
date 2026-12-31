@@ -178,7 +178,7 @@ fn a_player_goes_to_another_world_with_its_items_and_back() {
     assert_eq!(server.whereabouts(ana), Some("arena"));
     assert_eq!(
         taken(&log),
-        ["main sent 1", "main left 1", "arena joined 1"]
+        ["world sent 1", "world left 1", "arena joined 1"]
     );
     assert!(server.level().player(ana).is_none());
     assert_eq!((count(&server, ana), position(&server, ana)), (40, SPAWN));
@@ -551,11 +551,11 @@ fn a_closed_world_returns_its_players() {
     let closing = server.console("world unload arena");
     assert_eq!(
         closing,
-        ["Closing the world arena, its players go to the main world"]
+        ["Closing the world arena, its players go to the default world"]
     );
     assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(count(&server, ana), 3);
-    assert_eq!(taken(&log), ["arena left 1", "main joined 1"]);
+    assert_eq!(taken(&log), ["arena left 1", "world joined 1"]);
     assert_eq!(
         server.console("world load arena"),
         ["The world arena is still opening or closing"]
@@ -568,7 +568,7 @@ fn a_closed_world_returns_its_players() {
         ["The world arena is not open"]
     );
     assert_eq!(
-        server.console("world unload main"),
+        server.console("world unload world"),
         ["The world world stays open while the server runs"]
     );
 }
@@ -757,11 +757,11 @@ fn a_module_cannot_send_players_to_a_world_that_is_not_open() {
         go(&mut server, ana, world);
         assert_eq!(server.whereabouts(ana), Some("world"));
     }
-    assert_eq!(taken(&log), ["main kept 1"; 3]);
+    assert_eq!(taken(&log), ["world kept 1"; 3]);
 }
 
 #[test]
-fn a_stored_world_that_refuses_lets_the_player_into_the_main_one() {
+fn a_stored_world_that_refuses_lets_the_player_into_the_default_one() {
     let (mut server, log) = server();
     let closed = Guide {
         refuses: true,
@@ -827,7 +827,7 @@ fn the_console_can_read_every_reply_about_worlds() {
         lines,
         [
             "There are 3 worlds:",
-            "main: 0 players",
+            "world: 0 players",
             "arena: 0 players",
             "mine: 0 players"
         ]

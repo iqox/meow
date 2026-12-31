@@ -284,11 +284,11 @@ fn slot(container: u8, slot: u8) -> SlotRef {
 
 impl Shop {
     fn new(seed: u64) -> Self {
-        let main = modules().with(move || Purse {
+        let default = modules().with(move || Purse {
             given: BTreeSet::new(),
             is_full: seed % 2 == 1,
         });
-        let mut server = TestServer::with_modules(GameMode::Survival, &main).unwrap();
+        let mut server = TestServer::with_modules(GameMode::Survival, &default).unwrap();
         server
             .add_world_with("arena", GameMode::Survival, |level| {
                 modules().install_in(level)

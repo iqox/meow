@@ -109,7 +109,7 @@ impl Level {
         self.has_room_for_copy()?;
         let copy = self.copies.numbers.name_copy(&template);
         self.copies.ask(copy.clone());
-        if self.is_main() {
+        if self.is_default() {
             self.order_copy(copy.clone(), self.atlas.name.clone());
         } else {
             self.atlas.reports.push(Report::OpenCopy(copy.clone()));
@@ -122,7 +122,7 @@ impl Level {
             return false;
         };
         self.copies.asked.remove(&copy);
-        if self.is_main() {
+        if self.is_default() {
             self.end_copy(&copy);
         } else {
             self.atlas.reports.push(Report::CloseCopy(copy));
@@ -131,8 +131,8 @@ impl Level {
     }
 
     pub(super) fn world_called(&self, name: &str) -> Option<WorldName> {
-        let main = WorldName::main();
-        let mut known = [&main, &self.atlas.name]
+        let default = WorldName::default_world();
+        let mut known = [&default, &self.atlas.name]
             .into_iter()
             .chain(&self.atlas.open)
             .chain(self.copies.asked.keys())
@@ -142,7 +142,7 @@ impl Level {
 
     fn copy_count(&self) -> usize {
         let worlds = self.atlas.open.iter().chain(&self.atlas.closing);
-        let opening = if self.is_main() {
+        let opening = if self.is_default() {
             self.copies.ordered.len()
         } else {
             self.copies.asked.len()
@@ -169,7 +169,7 @@ impl Level {
         let Some(template) = copy.template() else {
             return;
         };
-        let is_open = template.is_main() || self.atlas.open.contains(&template);
+        let is_open = template.is_default() || self.atlas.open.contains(&template);
         let is_opening = self.atlas.opening.contains_key(&template);
         let refusal = if let Err(err) = self.has_room_for_copy() {
             Some(err.to_string())
@@ -296,7 +296,7 @@ impl Level {
     }
 
     pub(super) fn close_empty_copies(&mut self) {
-        if !self.is_main() || !self.ticks.is_multiple_of(TICKS_PER_SECOND.into()) {
+        if !self.is_default() || !self.ticks.is_multiple_of(TICKS_PER_SECOND.into()) {
             return;
         }
         let used: BTreeSet<&WorldName> =

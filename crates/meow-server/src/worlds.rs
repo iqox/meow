@@ -77,8 +77,12 @@ impl WorldOpener {
         &self.catalog
     }
 
-    pub(crate) fn open_main(&self) -> Result<OpenWorld, io::Error> {
-        self.open_named(WorldName::main(), &self.config.world_folder, CACHE_BYTES)
+    pub(crate) fn open_default(&self) -> Result<OpenWorld, io::Error> {
+        self.open_named(
+            WorldName::default_world(),
+            &self.config.world_folder,
+            CACHE_BYTES,
+        )
     }
 
     pub(crate) fn open_known(&self) -> Result<Vec<OpenWorld>, io::Error> {
@@ -236,7 +240,7 @@ impl WorldOpener {
         known: &StoredLand,
         layers: Option<&[String]>,
     ) -> Result<(StoredLand, Arc<dyn Generator>), io::Error> {
-        let LandConfig { generator, seed } = if name.is_main() {
+        let LandConfig { generator, seed } = if name.is_default() {
             self.config.land.clone()
         } else {
             let configured = self.configured(name);

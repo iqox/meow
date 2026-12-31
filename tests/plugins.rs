@@ -265,7 +265,7 @@ fn arena_plugins_read_the_live_player_and_the_state_in_a_cancelable_event() {
         server.run(ana, "/arena-state"),
         ["false:false:false:xuid:42:es_MX"]
     );
-    server.run(ana, "/arena-move main");
+    server.run(ana, "/arena-move world");
     server.tick();
     assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(
@@ -1517,7 +1517,7 @@ struct Arena {
 
 #[event]
 fn start() {
-    if is_main_world() {
+    if is_default_world() {
         fill([32, 120, 32], [47, 120, 47], "snow");
         set_block([50, 120, 50], "gold_block");
     }
@@ -1525,7 +1525,7 @@ fn start() {
 
 #[event]
 fn chat(player: Player) -> Answer {
-    player.message(format!("judge_main:{}", is_main_world()));
+    player.message(format!("judge_default:{}", is_default_world()));
     allow()
 }
 
@@ -1582,9 +1582,9 @@ fn bad_menu(player: Player, kind: String) {
 fn arena_state(arena: &mut Arena) -> String {
     let dropped = DROPPED.with(Cell::get);
     format!(
-        "entered:{} dropped:{dropped} main:{}",
+        "entered:{} dropped:{dropped} default:{}",
         arena.entered,
-        is_main_world()
+        is_default_world()
     )
 }
 
@@ -1643,7 +1643,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     assert_eq!(server.messages(ana), ["plain"]);
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:0 dropped:1 main:true"]
+        ["entered:0 dropped:1 default:true"]
     );
 
     server.ticks(20);
@@ -1652,7 +1652,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     assert_eq!(server.messages(ana), ["entered:1"]);
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:2 main:true"]
+        ["entered:1 dropped:2 default:true"]
     );
 
     server.ticks(20);
@@ -1662,7 +1662,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     assert_eq!(server.messages(ana), ["closure"]);
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:3 main:true"]
+        ["entered:1 dropped:3 default:true"]
     );
 
     server.ticks(20);
@@ -1671,7 +1671,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     assert!(server.messages(ana).is_empty());
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:4 main:true"]
+        ["entered:1 dropped:4 default:true"]
     );
 
     server.ticks(20);
@@ -1679,7 +1679,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     server.close_form(ana);
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:5 main:true"]
+        ["entered:1 dropped:5 default:true"]
     );
 
     server.ticks(20);
@@ -1688,7 +1688,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     assert_eq!(server.form(ana).unwrap()["title"], "Second");
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:6 main:true"]
+        ["entered:1 dropped:6 default:true"]
     );
     assert!(!server.press_button(ana, "Play"));
     assert!(server.press_button(ana, "Fresh"));
@@ -1701,7 +1701,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     server.tick();
     assert_eq!(
         server.run(ben, "/arena-state"),
-        ["entered:1 dropped:7 main:true"]
+        ["entered:1 dropped:7 default:true"]
     );
 
     for kind in ["buttons", "title", "text", "button", "image"] {
@@ -1712,7 +1712,7 @@ fn menus_run_each_button_change_state_replace_close_and_drop_on_leave() {
     server.ticks(3);
     assert_eq!(
         server.run(ben, "/arena-state"),
-        ["entered:1 dropped:7 main:true"]
+        ["entered:1 dropped:7 default:true"]
     );
 }
 
@@ -1742,7 +1742,7 @@ fn a_replaced_plugin_ignores_answers_to_its_previous_menu() {
     assert!(server.messages(ana).is_empty());
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:0 dropped:0 main:true"]
+        ["entered:0 dropped:0 default:true"]
     );
 
     assert!(server.run(ana, "/menu").is_empty());
@@ -1750,7 +1750,7 @@ fn a_replaced_plugin_ignores_answers_to_its_previous_menu() {
     assert_eq!(server.messages(ana), ["entered:1"]);
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:1 dropped:1 main:true"]
+        ["entered:1 dropped:1 default:true"]
     );
 }
 
@@ -1783,16 +1783,16 @@ fn a_refused_menu_delivers_the_closed_answer_to_the_plugin() {
     assert_eq!(server.form(ana).unwrap()["title"], "Busy");
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:0 dropped:1 main:true"]
+        ["entered:0 dropped:1 default:true"]
     );
 }
 
 #[test]
-fn start_fills_unloaded_boxes_and_is_main_world_distinguishes_worlds() {
+fn start_fills_unloaded_boxes_and_is_default_world_distinguishes_worlds() {
     let plugins: Plugins = [plugin("arena", arena())].into_iter().collect();
-    let main_modules = plugins.clone().add_to(Modules::default());
+    let default_modules = plugins.clone().add_to(Modules::default());
     let mut server =
-        match TestServer::with_modules(GameMode::Survival, &complete(main_modules, |_| true)) {
+        match TestServer::with_modules(GameMode::Survival, &complete(default_modules, |_| true)) {
             Ok(server) => server,
             Err(err) => unreachable!("{err}"),
         };
@@ -1824,19 +1824,7 @@ fn start_fills_unloaded_boxes_and_is_main_world_distinguishes_worlds() {
     server.tick();
     assert_eq!(
         server.run(ana, "/arena-state"),
-        ["entered:0 dropped:0 main:true"]
-    );
-    server.messages(ana);
-    server.say(ana, "hello");
-    server.tick();
-    assert!(server.messages(ana).contains(&"judge_main:true".to_owned()));
-
-    server.console("world tp sky Ana");
-    server.ticks(5);
-    assert_eq!(server.whereabouts(ana), Some("sky"));
-    assert_eq!(
-        server.run(ana, "/arena-state"),
-        ["entered:0 dropped:0 main:false"]
+        ["entered:0 dropped:0 default:true"]
     );
     server.messages(ana);
     server.say(ana, "hello");
@@ -1844,7 +1832,23 @@ fn start_fills_unloaded_boxes_and_is_main_world_distinguishes_worlds() {
     assert!(
         server
             .messages(ana)
-            .contains(&"judge_main:false".to_owned())
+            .contains(&"judge_default:true".to_owned())
+    );
+
+    server.console("world tp sky Ana");
+    server.ticks(5);
+    assert_eq!(server.whereabouts(ana), Some("sky"));
+    assert_eq!(
+        server.run(ana, "/arena-state"),
+        ["entered:0 dropped:0 default:false"]
+    );
+    server.messages(ana);
+    server.say(ana, "hello");
+    server.tick();
+    assert!(
+        server
+            .messages(ana)
+            .contains(&"judge_default:false".to_owned())
     );
 }
 
@@ -2707,9 +2711,9 @@ fn saved_data_limits_at_128_and_drops_answers_after_restart() {
 #[test]
 fn two_worlds_add_to_the_same_saved_key() {
     let a_plugin = plugin("a", saved_a());
-    let main_modules = Plugins::from_iter([a_plugin.clone()]).add_to(Modules::default());
+    let default_modules = Plugins::from_iter([a_plugin.clone()]).add_to(Modules::default());
     let mut server =
-        TestServer::with_modules(GameMode::Survival, &complete(main_modules, |_| true)).unwrap();
+        TestServer::with_modules(GameMode::Survival, &complete(default_modules, |_| true)).unwrap();
     let sky_modules = Plugins::from_iter([a_plugin]).add_to(Modules::default());
     assert!(
         server
@@ -7028,9 +7032,9 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
         plugin("worlds", worlds_plugin()),
         plugin("bystander", worlds_bystander()),
     ]);
-    let main_modules = plugins.clone().add_to(Modules::default());
+    let default_modules = plugins.clone().add_to(Modules::default());
     let mut server =
-        TestServer::with_modules(GameMode::Survival, &complete(main_modules, |_| true)).unwrap();
+        TestServer::with_modules(GameMode::Survival, &complete(default_modules, |_| true)).unwrap();
     server
         .add_template(
             "arena",
@@ -7050,7 +7054,7 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     server.tick();
     server.messages(ana);
 
-    assert_eq!(server.run(ana, "/check-copy"), ["main:false"]);
+    assert_eq!(server.run(ana, "/check-copy"), ["world:false"]);
 
     let reply = server.run(ana, "/start-copy arena");
     assert_eq!(reply, ["arena#1"]);
@@ -7060,13 +7064,13 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     assert!(
         server
             .messages(ana)
-            .contains(&"copy_join:true:main:kit:archer".to_owned())
+            .contains(&"copy_join:true:world:kit:archer".to_owned())
     );
     assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
 
     server.ticks(60);
     assert!(server.run(ana, "/send-word world won:Ana").is_empty());
-    assert!(server.run(ana, "/end-copy main").is_empty());
+    assert!(server.run(ana, "/end-copy world").is_empty());
     assert!(server.run(ana, "/end-copy arena").is_empty());
     server.ticks(2);
     assert!(server.world("arena#1").is_some());
@@ -7098,17 +7102,17 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     assert_eq!(server.run(ana, "/ask-copy bad!"), ["none"]);
     assert_eq!(server.run(ana, "/flood-worlds"), ["8"]);
     server.tick();
-    let main_log = server.run(ana, "/world-log");
-    assert!(main_log[0].contains("main:m63"), "{main_log:?}");
-    assert!(!main_log[0].contains("main:m64"), "{main_log:?}");
-    assert!(!main_log[0].contains("xxxx"), "{main_log:?}");
+    let default_log = server.run(ana, "/world-log");
+    assert!(default_log[0].contains("world:m63"), "{default_log:?}");
+    assert!(!default_log[0].contains("world:m64"), "{default_log:?}");
+    assert!(!default_log[0].contains("xxxx"), "{default_log:?}");
 
     server.ticks(60);
     server.messages(ana);
     server.say(ana, "judge_worlds");
     assert_eq!(server.messages(ana), ["judge:false:false"]);
     server.tick();
-    assert!(server.run(ana, "/world-log")[0].contains("main:from_judge"));
+    assert!(server.run(ana, "/world-log")[0].contains("world:from_judge"));
 }
 
 const SCENES_A: &str = r#"use meow::*;

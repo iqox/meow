@@ -12,7 +12,7 @@ use meow_protocol::{
 };
 use meow_storage::Storage;
 use meow_testing::{GROUND, TestServer, catalog};
-use meow_world::{BlockUpgrades, Column, UnsavedColumn, World};
+use meow_world::{BlockUpgrades, Column, UnsavedColumn};
 
 const STEPS: usize = 100;
 

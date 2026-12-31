@@ -158,7 +158,7 @@ impl PlayerRecord {
             let mode = self.game_mode.map(|mode| NbtTag::Int(mode.to_wire()));
             let effects = self.effects.iter().map(write_effect).collect();
             let effects = (!self.effects.is_empty()).then_some(NbtTag::List(effects));
-            let world = self.world.as_ref().filter(|world| !world.is_main());
+            let world = self.world.as_ref().filter(|world| !world.is_default());
             let world = world.map(|world| NbtTag::String(world.to_string()));
             let home = self.home.as_ref().map(|home| {
                 let bed = home.bed.unwrap_or_default().map(NbtTag::Int).to_vec();

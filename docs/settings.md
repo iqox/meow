@@ -28,7 +28,7 @@ Keep `xbox_auth = true`. With `false` anyone can join under any name, and there 
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `folder` | `"worlds/world"` | Folder with the main world and the players. Write it with `/` |
+| `folder` | `"worlds/world"` | Folder with the default world and the players. Write it with `/` |
 | `game_mode` | `"creative"` | `"creative"`, `"survival"`, `"adventure"`, or `"spectator"` |
 | `generator` | the one the world had, or `"flat"` | What makes the land nobody has changed yet. meow only brings `"flat"` |
 | `seed` | the one the world had, or `0` | Whole number that decides the shape of the land. `"flat"` does not use it |
@@ -39,7 +39,7 @@ The server does not start if there is no generator with that name. See [the land
 
 ## [[worlds]]
 
-One block for each extra world that needs its own folder, game mode, or land. A world without `generator` does not take the one of the main world. See [worlds and copies](worlds.md).
+One block for each extra world that needs its own folder, game mode, or land. A world without `generator` does not take the one of the default world. See [worlds and copies](worlds.md).
 
 ```toml
 [[worlds]]

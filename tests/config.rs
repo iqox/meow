@@ -356,7 +356,7 @@ fn names(source: &str) -> Vec<String> {
 }
 
 #[test]
-fn other_worlds_use_the_mode_of_the_main_one_unless_they_have_their_own() {
+fn other_worlds_use_the_mode_of_the_default_one_unless_they_have_their_own() {
     let source = r#"
         [world]
         game_mode = "adventure"
@@ -399,14 +399,14 @@ fn a_world_name_cannot_leave_its_folder_or_name_a_device() {
 }
 
 #[test]
-fn a_world_cannot_be_written_twice_or_be_the_main_one() {
+fn a_world_cannot_be_written_twice_or_be_the_default_one() {
     let world = |name: &str| format!("[[worlds]]\nname = \"{name}\"\n");
     assert_eq!(names(&world("arena")), ["arena"]);
     let twice = world("arena") + &world("arena");
     let error = ServerConfig::parse(&twice).err();
     assert_eq!(error, Some(ConfigError::RepeatedWorld("arena".to_owned())));
     let error = ServerConfig::parse(&world("world")).err();
-    assert_eq!(error, Some(ConfigError::MainWorldName));
+    assert_eq!(error, Some(ConfigError::DefaultWorldName));
 }
 
 #[test]
@@ -414,7 +414,7 @@ fn each_world_has_its_folder_and_the_files_of_before_name_one() {
     let config = parse(
         r#"
         [world]
-        file = "main.redb"
+        file = "default.redb"
         [[worlds]]
         name = "arena"
         file = "maps/arena.redb"
@@ -431,7 +431,10 @@ fn each_world_has_its_folder_and_the_files_of_before_name_one() {
         let found = name.as_ref().map(|name| config.folder_of(name));
         assert_eq!(found.ok(), Some(PathBuf::from(folder)));
     }
-    assert_eq!(config.folder_of(&WorldName::main()), Path::new("main"));
+    assert_eq!(
+        config.folder_of(&WorldName::default_world()),
+        Path::new("default")
+    );
 }
 
 #[test]

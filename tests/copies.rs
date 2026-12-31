@@ -656,7 +656,7 @@ fn the_name_of_a_copy_cannot_be_made_by_a_player() {
     let closing = server.console("world unload arena#1");
     assert_eq!(
         closing,
-        ["Closing the world arena#1, its players go to the main world"]
+        ["Closing the world arena#1, its players go to the default world"]
     );
     assert_eq!(server.whereabouts(ana), Some("world"));
 }
@@ -670,12 +670,12 @@ fn a_copy_stays_open_when_its_world_is_closed() {
     let closing = server.console("world unload arena");
     assert_eq!(
         closing,
-        ["Closing the world arena, its players go to the main world"]
+        ["Closing the world arena, its players go to the default world"]
     );
     taken(&log);
     server.say(luis, "open arena");
     server.ticks(5);
-    assert!(taken(&log).contains(&"main lost arena#2: the world it copies is closing".to_owned()));
+    assert!(taken(&log).contains(&"world lost arena#2: the world it copies is closing".to_owned()));
     server.close_world("arena");
     server.ticks(20);
     assert_eq!(server.whereabouts(luis), Some("world"));
@@ -742,13 +742,13 @@ fn a_copy_starts_at_the_time_of_its_world() {
 }
 
 #[test]
-fn the_main_world_can_be_copied() {
+fn the_default_world_can_be_copied() {
     let log = Log::default();
     let Ok(mut server) = TestServer::new(GameMode::Creative) else {
         unreachable!("the game data is valid");
     };
     let wrong = server.add_template("world", GameMode::Survival, hosts(&log));
-    assert!(matches!(wrong, Err(TestError::MainGameMode)));
+    assert!(matches!(wrong, Err(TestError::DefaultGameMode)));
     let added = server.add_template("world", GameMode::Creative, hosts(&log));
     assert!(added.is_ok());
     let ana = server.join("Ana");
@@ -757,14 +757,14 @@ fn the_main_world_can_be_copied() {
     server.break_block(ana, BLOCK);
     assert_eq!(block(Some(server.level())), air);
     server.console("time set 13000");
-    order(&mut server, ana, "play main");
-    assert_eq!(server.whereabouts(ana), Some("main#1"));
-    assert_eq!(block(server.world("main#1")), air);
-    assert_eq!(server.world("main#1").map(Level::time), Some(13_000));
+    order(&mut server, ana, "play world");
+    assert_eq!(server.whereabouts(ana), Some("world#1"));
+    assert_eq!(block(server.world("world#1")), air);
+    assert_eq!(server.world("world#1").map(Level::time), Some(13_000));
     let other = [3, GROUND, 2];
     server.break_block(ana, other);
     let at = |level: Option<&Level>| level.and_then(|level| level.world().block(other));
-    assert_eq!(at(server.world("main#1")), air);
+    assert_eq!(at(server.world("world#1")), air);
     assert_ne!(at(Some(server.level())), air);
     order(&mut server, ana, "end");
     assert_eq!(server.whereabouts(ana), Some("world"));
@@ -797,7 +797,7 @@ fn a_copy_of_a_closed_world_opens_it_first() {
                 level.refuse_world(&name, "it does not exist", out);
             });
             server.ticks(20);
-            assert!(taken(&log).contains(&"main lost nowhere#2: it does not exist".to_owned()));
+            assert!(taken(&log).contains(&"world lost nowhere#2: it does not exist".to_owned()));
             assert_eq!(server.whereabouts(ana), Some("world"));
         }
     }

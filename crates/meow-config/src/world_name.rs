@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use crate::error::ConfigError;
 
 pub const WORLD_NAME_CHARACTERS: RangeInclusive<usize> = 1..=32;
-const MAIN: &str = "world";
+const DEFAULT: &str = "world";
 const COPY_MARK: char = '#';
 const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
 const NUMBERED_DEVICES: [&str; 2] = ["com", "lpt"];
@@ -14,8 +14,8 @@ pub struct WorldName(String);
 
 impl WorldName {
     #[must_use]
-    pub fn main() -> Self {
-        Self(MAIN.to_owned())
+    pub fn default_world() -> Self {
+        Self(DEFAULT.to_owned())
     }
 
     pub fn parse(name: &str) -> Result<Self, ConfigError> {
@@ -46,8 +46,8 @@ impl WorldName {
     }
 
     #[must_use]
-    pub fn is_main(&self) -> bool {
-        self.0 == MAIN
+    pub fn is_default(&self) -> bool {
+        self.0 == DEFAULT
     }
 
     #[must_use]

@@ -428,7 +428,7 @@ pub(crate) fn answer(
             .and_then(|player| player.inventory().held())
             .and_then(|stack| item_data(stack, shared.item_name(stack)))
             .map(Reply::Item),
-        Question::IsMainWorld => Some(Reply::Bool(shared.name().is_main())),
+        Question::IsDefaultWorld => Some(Reply::Bool(shared.name().is_default())),
         Question::Options
         | Question::ReadConfig(_)
         | Question::HasConfig(_)

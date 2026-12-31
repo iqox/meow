@@ -116,7 +116,10 @@ impl Module for Desk {
     type Player = ();
 
     fn heard(&mut self, level: &mut Control<'_, Self>, heard: &Note) {
-        if let Some(id) = heard.read::<PlayerId>().filter(|_| level.name().is_main()) {
+        if let Some(id) = heard
+            .read::<PlayerId>()
+            .filter(|_| level.name().is_default())
+        {
             level.tell(*id, "Your match is ready");
             assert!(level.send_player(*id, "mine"));
         }
@@ -181,8 +184,8 @@ fn a_note_reaches_the_modules_of_the_world_it_names() {
     taken(&log);
     order(&mut server, ana, "kit arena");
     assert_eq!(taken(&log), ["known true", "arena heard sword from world"]);
-    order(&mut server, ana, "kit main");
-    assert_eq!(taken(&log), ["known true", "main heard sword from world"]);
+    order(&mut server, ana, "kit world");
+    assert_eq!(taken(&log), ["known true", "world heard sword from world"]);
     for name in ["kit nowhere", "kit arena#9", "kit"] {
         order(&mut server, ana, name);
         assert_eq!(taken(&log), ["known false"]);
@@ -198,8 +201,9 @@ fn a_note_for_everyone_is_heard_once_in_each_world() {
     order(&mut server, ana, "all");
     let mut heard = taken(&log);
     heard.sort_unstable();
-    let from_main = ["arena", "world", "mine"].map(|world| format!("{world} heard bow from world"));
-    assert_eq!(heard, from_main);
+    let from_default =
+        ["arena", "mine", "world"].map(|world| format!("{world} heard bow from world"));
+    assert_eq!(heard, from_default);
 
     server.console("world tp arena Ana");
     server.ticks(2);
@@ -208,7 +212,7 @@ fn a_note_for_everyone_is_heard_once_in_each_world() {
     let mut heard = taken(&log);
     heard.sort_unstable();
     let from_arena =
-        ["arena", "world", "mine"].map(|world| format!("{world} heard bow from arena"));
+        ["arena", "mine", "world"].map(|world| format!("{world} heard bow from arena"));
     assert_eq!(heard, from_arena);
 }
 
@@ -250,7 +254,7 @@ fn a_world_that_closes_can_still_tell_its_result() {
         .iter()
         .filter(|line| line.contains("prizes"))
         .collect();
-    assert_eq!(prizes, ["main prizes 5", "main prizes 12"]);
+    assert_eq!(prizes, ["world prizes 5", "world prizes 12"]);
     assert_eq!(server.whereabouts(ana), Some("world"));
 }
 
@@ -272,7 +276,7 @@ fn a_module_that_answers_itself_does_not_stop_its_world() {
 }
 
 #[test]
-fn the_main_world_can_tell_and_send_players_that_are_elsewhere() {
+fn the_default_world_can_tell_and_send_players_that_are_elsewhere() {
     let mut server = server(|| Modules::default().with(|| Desk));
     let ana = server.join("Ana");
     order(&mut server, ana, "arena");
@@ -286,7 +290,7 @@ fn the_main_world_can_tell_and_send_players_that_are_elsewhere() {
 }
 
 #[test]
-fn the_main_world_can_send_a_player_that_is_elsewhere_to_a_new_copy() {
+fn the_default_world_can_send_a_player_that_is_elsewhere_to_a_new_copy() {
     let mut server = server(|| Modules::default().with(|| Desk));
     let ana = server.join("Ana");
     order(&mut server, ana, "enter");

@@ -41,8 +41,8 @@ pub enum TestError {
     WorldName(#[from] ConfigError),
     #[error("the game commands are not valid: {0}")]
     Commands(#[from] CommandSetError),
-    #[error("the main world already has another game mode")]
-    MainGameMode,
+    #[error("the default world already has another game mode")]
+    DefaultGameMode,
     #[error(transparent)]
     Setup(#[from] SetupError),
 }
@@ -199,12 +199,12 @@ impl TestServer {
         modules: Modules,
     ) -> Result<(), TestError> {
         let known = WorldName::parse(name)?;
-        if !known.is_main() {
+        if !known.is_default() {
             self.add_world_with(name, game_mode, |level| modules.install_in(level))?;
         } else if game_mode == self.game_mode {
             modules.install_in(&mut self.level)?;
         } else {
-            return Err(TestError::MainGameMode);
+            return Err(TestError::DefaultGameMode);
         }
         self.templates.insert(known, (game_mode, modules));
         Ok(())
@@ -223,8 +223,8 @@ impl TestServer {
     }
 
     fn copy_level(&mut self, copy: &WorldName) -> Result<Level, String> {
-        let template = copy.template().unwrap_or_else(WorldName::main);
-        let world = (!template.is_main()).then_some(&template);
+        let template = copy.template().unwrap_or_else(WorldName::default_world);
+        let world = (!template.is_default()).then_some(&template);
         self.save_world(world);
         let original = world.map_or(Some(&self.level), |name| self.worlds.get(name));
         let original = original.ok_or("the world it copies is not open")?;
@@ -563,7 +563,7 @@ impl TestServer {
         let Some(unsaved) = unsaved else {
             return;
         };
-        let name = world.cloned().unwrap_or_else(WorldName::main);
+        let name = world.cloned().unwrap_or_else(WorldName::default_world);
         let disk = self.disk.entry(name).or_default();
         let columns: Vec<_> = unsaved.columns.iter().map(UnsavedColumn::saved).collect();
         let players: Vec<_> = unsaved.players.iter().map(UnsavedPlayer::saved).collect();

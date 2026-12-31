@@ -152,6 +152,6 @@ fn other_worlds_have_no_spleef() {
     server.console("world tp sky Ana");
     server.ticks(5);
     assert_eq!(server.whereabouts(ana), Some("sky"));
-    let refusal = "Spleef is played in the main world";
+    let refusal = "Spleef is played in the default world";
     assert_eq!(server.run(ana, "/spleef"), [refusal]);
 }

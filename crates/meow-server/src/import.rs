@@ -29,7 +29,7 @@ impl WorldToImport {
             return Err(usage());
         };
         let parse = |name: &str| WorldName::parse(name).map_err(io::Error::other);
-        let name = name.map_or(Ok(WorldName::main()), |name| {
+        let name = name.map_or(Ok(WorldName::default_world()), |name| {
             parse(name.to_str().unwrap_or_default())
         })?;
         Ok(Some(Self {

@@ -48,7 +48,7 @@ pub(crate) struct RunningPlugin {
     sandbox: Option<Sandbox>,
     start: u64,
     world: String,
-    is_main_world: bool,
+    is_default_world: bool,
     is_copy: bool,
     time: i64,
     must_start: bool,
@@ -129,7 +129,7 @@ struct Acting<'a, 'b> {
 
 struct Judging<'a> {
     world: &'a str,
-    is_main_world: bool,
+    is_default_world: bool,
     is_copy: bool,
     cause: &'static str,
     time: i64,
@@ -202,7 +202,7 @@ impl Server for Judging<'_> {
             Question::World => Some(Told::Text(self.world.to_owned())),
             Question::GameMode(id) => seen(id).map(|seen| Told::GameMode(seen.game_mode)),
             Question::HeldItem(id) => seen(id).and_then(|seen| seen.held.clone()).map(Told::Item),
-            Question::IsMainWorld => Some(Told::Bool(self.is_main_world)),
+            Question::IsDefaultWorld => Some(Told::Bool(self.is_default_world)),
             Question::TakeItem(..) | Question::IsCoolingDown(..) => Some(Told::Bool(false)),
             Question::CountItem(..) => Some(Told::Count(0)),
             Question::LookDirection(id) => {
@@ -244,7 +244,7 @@ impl RunningPlugin {
             sandbox: None,
             start: 0,
             world: String::new(),
-            is_main_world: false,
+            is_default_world: false,
             is_copy: false,
             time: 0,
             must_start: true,
@@ -267,7 +267,7 @@ impl RunningPlugin {
         item_names: &Arc<BTreeMap<i32, String>>,
     ) {
         self.world = level.name().to_string();
-        self.is_main_world = level.name().is_main();
+        self.is_default_world = level.name().is_default();
         self.is_copy = level.name().is_copy();
         self.time = level.time();
         self.item_names = Arc::clone(item_names);
@@ -376,7 +376,7 @@ impl RunningPlugin {
         }
         self.must_start = false;
         self.world = level.name().to_string();
-        self.is_main_world = level.name().is_main();
+        self.is_default_world = level.name().is_default();
         self.is_copy = level.name().is_copy();
         self.time = level.time();
         self.tell(level, "start", Event::Start);
@@ -590,7 +590,7 @@ impl RunningPlugin {
         let code = Arc::clone(&self.code);
         let mut judging = Judging {
             world: &world,
-            is_main_world: self.is_main_world,
+            is_default_world: self.is_default_world,
             is_copy: self.is_copy,
             time: self.time,
             cause: self.ledger.cause,

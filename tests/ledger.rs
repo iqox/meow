@@ -178,7 +178,7 @@ fn a_replacement_notices_a_value_that_was_removed_and_written_again() {
 #[test]
 fn what_is_too_large_or_badly_named_never_reaches_a_ledger() {
     let one = &player(1);
-    let copy = Owner::World(WorldName::main().copy(1));
+    let copy = Owner::World(WorldName::default_world().copy(1));
     let nobody = Owner::Player(AccountKey::Xuid(String::new()));
     let many = |steps| (0..steps).fold(Change::new(), |change, _| change.add(one, &COINS, 1));
     assert!(many(MAX_CHANGE_STEPS).steps().is_ok());
@@ -513,7 +513,7 @@ impl Module for Bank {
     type Player = ();
 
     fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
-        if !level.name().is_main() {
+        if !level.name().is_default() {
             let owner = level.account(id).unwrap();
             level.read(&owner, &COINS, |bank, _, found| {
                 bank.tell(Event::Read(found));
@@ -522,7 +522,7 @@ impl Module for Bank {
     }
 
     fn left(&mut self, level: &mut Control<'_, Self>, _: PlayerId, profile: &PlayerProfile) {
-        if level.name().is_main() {
+        if level.name().is_default() {
             self.add(level, &Owner::Player(profile.account()), 7);
         }
     }

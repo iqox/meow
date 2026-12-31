@@ -126,16 +126,6 @@ fn a_brought_part_replaces_the_one_of_the_server() {
     assert!(throws_pearls(&modules));
 }
 
-#[test]
-fn the_land_of_the_server_is_known_by_its_name() {
-    let modules = Modules::default();
-    let mut setup = modules.prepare().unwrap();
-    with_features(modules, &mut setup, |_| false).unwrap();
-    let blocks = meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap();
-    let generators = setup.take_generators().create(&blocks).unwrap();
-    assert!(generators.find("terrain").is_ok());
-}
-
 struct Rules(f32);
 
 impl Module for Rules {

@@ -13,7 +13,7 @@ impl Level {
     pub(super) fn notify(&mut self, world: &WorldName, note: Note) {
         if *world == self.atlas.name {
             self.receive_notes(vec![note]);
-        } else if self.is_main() {
+        } else if self.is_default() {
             self.post.entry(world.clone()).or_default().push(note);
         } else {
             self.ask_to_notify(Some(world), note);
@@ -21,7 +21,7 @@ impl Level {
     }
 
     pub(super) fn notify_all(&mut self, note: Note) {
-        if self.is_main() {
+        if self.is_default() {
             for world in &self.atlas.open {
                 if *world != note.from {
                     let notes = self.post.entry(world.clone()).or_default();

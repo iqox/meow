@@ -142,7 +142,7 @@ pub(crate) struct Hub {
     pub(crate) open_worlds: mpsc::Sender<()>,
 }
 
-struct MainRole {
+struct DefaultRole {
     hub: Hub,
     worlds: BTreeMap<WorldName, OtherWorld>,
     routes: BTreeMap<PlayerId, watch::Sender<Route>>,
@@ -150,11 +150,11 @@ struct MainRole {
 }
 
 struct OtherRole {
-    main: mpsc::Sender<LevelCommand>,
+    default: mpsc::Sender<LevelCommand>,
 }
 
 enum Role {
-    Main(MainRole),
+    Default(DefaultRole),
     Other(OtherRole),
 }
 
@@ -182,25 +182,25 @@ struct StorageLink {
     thread: std::thread::JoinHandle<()>,
 }
 
-pub(crate) fn start_main(
-    main: OpenWorld,
+pub(crate) fn start_default(
+    default: OpenWorld,
     others: Vec<OpenWorld>,
     hub: Hub,
     commands: mpsc::Receiver<LevelCommand>,
 ) -> Result<oneshot::Receiver<()>, io::Error> {
-    let OpenWorld { level, storage } = main;
+    let OpenWorld { level, storage } = default;
     let seed = level.world().seed();
     let generator = Arc::clone(level.world().generator());
     let link = start_storage(storage, seed, generator, &hub.opener, &hub.generators)?;
     let ledger = hub.ledger.clone();
     let options = hub.options.clone();
-    let role = MainRole {
+    let role = DefaultRole {
         hub,
         worlds: BTreeMap::new(),
         routes: BTreeMap::new(),
         gives_up_at: None,
     };
-    let mut task = LevelTask::new(level, Role::Main(role), link.requests, ledger, options);
+    let mut task = LevelTask::new(level, Role::Default(role), link.requests, ledger, options);
     for world in others {
         task.add_world(world)?;
     }
@@ -292,8 +292,10 @@ fn start_other(world: OpenWorld, hub: &Hub) -> Result<OtherWorld, io::Error> {
     let link = start_storage(storage, seed, generator, &hub.opener, &hub.generators)?;
     let (orders, received_orders) = mpsc::channel(WORLD_ORDERS);
     let (commands, received) = mpsc::channel(LEVEL_COMMANDS);
-    let main = hub.commands.clone();
-    let role = OtherRole { main: main.clone() };
+    let default = hub.commands.clone();
+    let role = OtherRole {
+        default: default.clone(),
+    };
     let task = LevelTask::new(
         level,
         Role::Other(role),
@@ -310,7 +312,7 @@ fn start_other(world: OpenWorld, hub: &Hub) -> Result<OtherWorld, io::Error> {
             tracing::error!(world = %name, "the world stopped before it was saved");
         }
         drop(still_open);
-        let _ = main.send(LevelCommand::Ended(name)).await;
+        let _ = default.send(LevelCommand::Ended(name)).await;
     });
     Ok(OtherWorld { orders, commands })
 }
@@ -347,9 +349,10 @@ impl LevelTask {
     fn add_world(&mut self, mut world: OpenWorld) -> Result<(), io::Error> {
         self.level.introduce(&mut world.level);
         let name = world.level.name().clone();
-        if let Role::Main(main) = &mut self.role {
-            main.worlds
-                .insert(name.clone(), start_other(world, &main.hub)?);
+        if let Role::Default(default) = &mut self.role {
+            default
+                .worlds
+                .insert(name.clone(), start_other(world, &default.hub)?);
             self.level.add_world(name, &mut self.out);
         }
         Ok(())
@@ -363,7 +366,7 @@ impl LevelTask {
     ) {
         let mut ticker = interval(TICK_INTERVAL);
         ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        let is_main = matches!(self.role, Role::Main(_));
+        let is_default = matches!(self.role, Role::Default(_));
         self.level.start(&mut self.out);
         loop {
             let mut ticked_at = None;
@@ -384,7 +387,7 @@ impl LevelTask {
                     let options = self.options.borrow_and_update().clone();
                     self.level.change_options(options, &mut self.out);
                 }
-                order = orders.recv(), if !is_main && !self.is_closing => {
+                order = orders.recv(), if !is_default && !self.is_closing => {
                     self.follow(order);
                 }
                 command = commands.recv(), if !self.is_closing => {
@@ -490,15 +493,15 @@ impl LevelTask {
                 events,
                 route,
             }) => {
-                let Role::Main(main) = &mut self.role else {
+                let Role::Default(default) = &mut self.role else {
                     return;
                 };
-                if main.gives_up_at.is_some() {
+                if default.gives_up_at.is_some() {
                     let mut events = events;
                     events.send(LevelEvent::Kick(server_closed()));
                     return;
                 }
-                main.routes.insert(id, route);
+                default.routes.insert(id, route);
                 self.players.insert(id, events);
                 level.join_with_client(id, *profile, locale, controls, out);
             }
@@ -506,8 +509,8 @@ impl LevelTask {
             Some(LevelCommand::Latency { id, latency }) => level.set_ping(id, latency),
             Some(LevelCommand::Leave { id }) => {
                 self.players.remove(&id);
-                if let Role::Main(main) = &mut self.role {
-                    main.routes.remove(&id);
+                if let Role::Default(default) = &mut self.role {
+                    default.routes.remove(&id);
                 }
                 level.leave(id, out);
             }
@@ -533,7 +536,7 @@ impl LevelTask {
                 events,
             }) => self.hear(&world, report, events),
             Some(LevelCommand::Opened { name, world }) => {
-                if matches!(&self.role, Role::Main(main) if main.gives_up_at.is_some()) {
+                if matches!(&self.role, Role::Default(default) if default.gives_up_at.is_some()) {
                     return;
                 }
                 let opened = world.and_then(|world| self.add_world(*world));
@@ -562,8 +565,8 @@ impl LevelTask {
         with_copies: bool,
     ) -> Answers<T> {
         let mut answers = Answers::new();
-        if let Role::Main(main) = &self.role {
-            let worlds = main.worlds.iter();
+        if let Role::Default(default) = &self.role {
+            let worlds = default.worlds.iter();
             let worlds = worlds.filter(|(name, _)| with_copies || !name.is_copy());
             for (name, world) in worlds {
                 let (sender, answer) = oneshot::channel();
@@ -581,8 +584,8 @@ impl LevelTask {
         let report = match (report, events) {
             (Report::Returned(traveller), Some(events)) => {
                 self.players.insert(traveller.id, events);
-                if let Role::Main(main) = &mut self.role
-                    && let Some(route) = main.routes.get(&traveller.id)
+                if let Role::Default(default) = &mut self.role
+                    && let Some(route) = default.routes.get(&traveller.id)
                 {
                     route.send_replace(None);
                 }
@@ -605,11 +608,11 @@ impl LevelTask {
 
     fn close(&mut self) {
         let has_worlds = self.level.has_other_worlds();
-        if let Role::Main(main) = &mut self.role
-            && main.gives_up_at.is_none()
+        if let Role::Default(default) = &mut self.role
+            && default.gives_up_at.is_none()
             && has_worlds
         {
-            main.gives_up_at = Some(Instant::now() + CLOSING_WORLDS_GRACE);
+            default.gives_up_at = Some(Instant::now() + CLOSING_WORLDS_GRACE);
             self.level.close_worlds(&server_closed());
             self.level.request_save();
             return;
@@ -619,8 +622,8 @@ impl LevelTask {
     }
 
     fn forget_world(&mut self, name: &WorldName) {
-        if let Role::Main(main) = &mut self.role {
-            main.worlds.remove(name);
+        if let Role::Default(default) = &mut self.role {
+            default.worlds.remove(name);
         }
         self.level.forget_world(name, &mut self.out);
     }
@@ -637,8 +640,8 @@ impl LevelTask {
             let world = self.level.name();
             tracing::warn!(%world, ?elapsed, players, "level tick took too long");
         }
-        if let Role::Main(main) = &self.role
-            && let Some(gives_up_at) = main.gives_up_at
+        if let Role::Default(default) = &self.role
+            && let Some(gives_up_at) = default.gives_up_at
         {
             let is_late = gives_up_at <= Instant::now();
             if is_late {
@@ -655,10 +658,10 @@ impl LevelTask {
         loop {
             self.send_events();
             self.ask_ledger();
-            if matches!(self.role, Role::Main(_)) {
+            if matches!(self.role, Role::Default(_)) {
                 self.dispatch();
             } else {
-                self.tell_main().await;
+                self.tell_default().await;
             }
             if self.out.is_empty() {
                 return;
@@ -697,18 +700,18 @@ impl LevelTask {
     }
 
     fn send_order(&mut self, world: &WorldName, order: Order, events: Option<Events>) {
-        let Role::Main(main) = &mut self.role else {
+        let Role::Default(default) = &mut self.role else {
             return;
         };
         let instruction = Instruction::Follow { order, events };
-        let unsent = match main.worlds.get(world) {
+        let unsent = match default.worlds.get(world) {
             Some(other) => match other.orders.try_send(instruction) {
                 Ok(()) => return,
                 Err(TrySendError::Full(unsent) | TrySendError::Closed(unsent)) => unsent,
             },
             None => instruction,
         };
-        if main.worlds.remove(world).is_some() {
+        if default.worlds.remove(world).is_some() {
             tracing::error!(%world, "the world does not answer, closing it");
             self.level.lose_world(world);
         }
@@ -728,17 +731,21 @@ impl LevelTask {
 
     fn dispatch(&mut self) {
         if let Some(changed) = self.level.take_changed_access()
-            && let Role::Main(main) = &self.role
+            && let Role::Default(default) = &self.role
         {
-            main.hub.access.send_replace(changed);
+            default.hub.access.send_replace(changed);
         }
         for dispatch in self.level.take_dispatches() {
             match dispatch {
                 Dispatch::Open { name, is_new } => self.open_world(name, is_new),
                 Dispatch::Copy(name) => self.copy_world(name),
                 Dispatch::Ask(caller, request) => {
-                    if let Role::Main(main) = &self.role
-                        && main.hub.requests.try_send((Some(caller), request)).is_err()
+                    if let Role::Default(default) = &self.role
+                        && default
+                            .hub
+                            .requests
+                            .try_send((Some(caller), request))
+                            .is_err()
                     {
                         tracing::warn!(?request, "too many requests, ignoring this one");
                     }
@@ -750,9 +757,9 @@ impl LevelTask {
                             .hear_from(&world, Report::Left(id), &mut self.out);
                         continue;
                     };
-                    if let Role::Main(main) = &self.role
-                        && let Some(other) = main.worlds.get(&world)
-                        && let Some(route) = main.routes.get(&id)
+                    if let Role::Default(default) = &self.role
+                        && let Some(other) = default.worlds.get(&world)
+                        && let Some(route) = default.routes.get(&id)
                     {
                         route.send_replace(Some(other.commands.clone()));
                     }
@@ -764,11 +771,11 @@ impl LevelTask {
     }
 
     fn open_world(&self, name: WorldName, is_new: bool) {
-        let Role::Main(main) = &self.role else {
+        let Role::Default(default) = &self.role else {
             return;
         };
-        let opener = Arc::clone(&main.hub.opener);
-        let commands = main.hub.commands.clone();
+        let opener = Arc::clone(&default.hub.opener);
+        let commands = default.hub.commands.clone();
         tokio::spawn(async move {
             let opened = name.clone();
             let world = spawn_blocking(move || opener.open(&opened, is_new)).await;
@@ -780,18 +787,18 @@ impl LevelTask {
     fn copy_world(&mut self, name: WorldName) {
         let (borrower, loan) = oneshot::channel();
         let template = name.template();
-        if template.as_ref().is_some_and(WorldName::is_main) {
+        if template.as_ref().is_some_and(WorldName::is_default) {
             self.lend(borrower);
-        } else if let Role::Main(main) = &self.role
-            && let Some(other) = template.and_then(|template| main.worlds.get(&template))
+        } else if let Role::Default(default) = &self.role
+            && let Some(other) = template.and_then(|template| default.worlds.get(&template))
         {
             let _ = other.orders.try_send(Instruction::Lend(borrower));
         }
-        let Role::Main(main) = &self.role else {
+        let Role::Default(default) = &self.role else {
             return;
         };
-        let opener = Arc::clone(&main.hub.opener);
-        let commands = main.hub.commands.clone();
+        let opener = Arc::clone(&default.hub.opener);
+        let commands = default.hub.commands.clone();
         tokio::spawn(async move {
             let copy = name.clone();
             let world = match loan.await {
@@ -807,7 +814,7 @@ impl LevelTask {
         });
     }
 
-    async fn tell_main(&mut self) {
+    async fn tell_default(&mut self) {
         let reports = self.level.take_reports();
         let Role::Other(other) = &self.role else {
             return;
@@ -827,7 +834,7 @@ impl LevelTask {
                 report,
                 events,
             };
-            if other.main.send(hear).await.is_err() {
+            if other.default.send(hear).await.is_err() {
                 return;
             }
         }
@@ -860,11 +867,12 @@ impl LevelTask {
         }
         let has_stopped = self.level.take_stop();
         let players = u32::try_from(self.level.len()).unwrap_or(u32::MAX);
-        if let Role::Main(main) = &self.role {
+        if let Role::Default(default) = &self.role {
             if has_stopped {
-                let _ = main.hub.stop.try_send(());
+                let _ = default.hub.stop.try_send(());
             }
-            main.hub
+            default
+                .hub
                 .online
                 .send_if_modified(|shown| std::mem::replace(shown, players) != players);
         }

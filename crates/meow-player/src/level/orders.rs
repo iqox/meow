@@ -179,7 +179,7 @@ impl Level {
     }
 
     pub(super) fn ask_to_stop(&mut self) {
-        if self.is_main() {
+        if self.is_default() {
             self.stop_requested = true;
         } else {
             self.atlas.reports.push(Report::Stopped);
@@ -246,7 +246,7 @@ impl Level {
             vec![Reply::failure(Phrase::TOO_FAST, [])]
         } else {
             match self.ask(id, Attempt::Run(&request.line)) {
-                Decision::Allow if self.asks_main(id, &request.line) => {
+                Decision::Allow if self.asks_default(id, &request.line) => {
                     let asked = Report::Asked(id, Box::new(request));
                     return self.atlas.reports.push(asked);
                 }
@@ -272,8 +272,8 @@ impl Level {
         push_packets(id, packets, out);
     }
 
-    fn asks_main(&self, id: PlayerId, line: &str) -> bool {
-        if self.is_main() {
+    fn asks_default(&self, id: PlayerId, line: &str) -> bool {
+        if self.is_default() {
             return false;
         }
         let Some(member) = self.members.get(&id) else {

@@ -107,8 +107,8 @@ impl Default for GameplayConfig {
 }
 
 pub const WORLDS_FOLDER: &str = "worlds";
-pub const MAIN_WORLD_FOLDER: &str = "worlds/world";
-pub const OLD_MAIN_WORLD_FOLDER: &str = "worlds/main";
+pub const DEFAULT_WORLD_FOLDER: &str = "worlds/world";
+pub const OLD_DEFAULT_WORLD_FOLDER: &str = "worlds/main";
 pub const OLD_WORLD_EXTENSION: &str = "redb";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -139,7 +139,7 @@ pub struct ServerConfig {
 impl ServerConfig {
     #[must_use]
     pub fn folder_of(&self, name: &WorldName) -> PathBuf {
-        if name.is_main() {
+        if name.is_default() {
             return self.world_folder.clone();
         }
         let configured = self.worlds.iter().find(|world| world.name == *name);
@@ -177,7 +177,7 @@ impl ServerConfig {
         if world.folder.is_empty() {
             return Err(ConfigError::NoWorldFolder);
         }
-        let main_mode = game_mode(world.game_mode)?;
+        let default_mode = game_mode(world.game_mode)?;
         let port = number("server.port", server.port, &PORTS)?;
         Ok(Self {
             name: text("server.name", server.name, &NAME_CHARACTERS)?,
@@ -200,9 +200,9 @@ impl ServerConfig {
             )?,
             max_copies: number("server.max_copies", server.max_copies, &COPIES)?,
             world_folder: world_folder(world.folder),
-            game_mode: main_mode,
+            game_mode: default_mode,
             land: land(world.generator, world.seed)?,
-            worlds: other_worlds(worlds, main_mode)?,
+            worlds: other_worlds(worlds, default_mode)?,
             gameplay,
             max_chunk_radius: number(
                 "view.max_chunk_radius",
@@ -243,13 +243,13 @@ fn read_options(source: &str) -> Result<Options, ConfigError> {
 
 fn other_worlds(
     options: Vec<OtherWorldOptions>,
-    main_mode: GameMode,
+    default_mode: GameMode,
 ) -> Result<Vec<WorldConfig>, ConfigError> {
     let mut worlds: Vec<WorldConfig> = Vec::new();
     for world in options {
         let name = WorldName::parse(&world.name)?;
-        if name.is_main() {
-            return Err(ConfigError::MainWorldName);
+        if name.is_default() {
+            return Err(ConfigError::DefaultWorldName);
         }
         if worlds.iter().any(|known| known.name == name) {
             return Err(ConfigError::RepeatedWorld(world.name));
@@ -260,7 +260,7 @@ fn other_worlds(
         worlds.push(WorldConfig {
             name,
             folder: world.folder.map(without_extension),
-            game_mode: world.game_mode.map_or(Ok(main_mode), game_mode)?,
+            game_mode: world.game_mode.map_or(Ok(default_mode), game_mode)?,
             land: land(world.generator, world.seed)?,
         });
     }
@@ -384,8 +384,8 @@ fn game_mode(name: String) -> Result<GameMode, ConfigError> {
 
 fn world_folder(written: String) -> PathBuf {
     let folder = without_extension(written);
-    if folder == Path::new(OLD_MAIN_WORLD_FOLDER) {
-        return MAIN_WORLD_FOLDER.into();
+    if folder == Path::new(OLD_DEFAULT_WORLD_FOLDER) {
+        return DEFAULT_WORLD_FOLDER.into();
     }
     folder
 }

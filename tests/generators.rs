@@ -442,9 +442,9 @@ fn world_copy_keeps_generator_seed_and_saved_edits() {
 
     server.say(ana, "copy");
     server.ticks(20);
-    assert_eq!(server.whereabouts(ana), Some("main#1"));
+    assert_eq!(server.whereabouts(ana), Some("world#1"));
 
-    let copy = server.world("main#1").unwrap();
+    let copy = server.world("world#1").unwrap();
     assert_eq!(copy.world().block([2, GROUND, 2]), Some(air));
     assert_eq!(
         copy.world().block([17, GROUND, 2]),
@@ -462,7 +462,7 @@ fn world_copy_keeps_generator_seed_and_saved_edits() {
     server.break_block(ana, [17, GROUND, 2]);
     assert_eq!(
         server
-            .world("main#1")
+            .world("world#1")
             .unwrap()
             .world()
             .block([17, GROUND, 2]),

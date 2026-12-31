@@ -276,8 +276,8 @@ impl Copying {
                 Err(err) => missing.push((name.clone(), err.to_string())),
             }
         }
-        if let Some((_, reason)) = missing.iter().find(|(name, _)| name.is_main()) {
-            return Err(io::Error::other(format!("the main world: {reason}")));
+        if let Some((_, reason)) = missing.iter().find(|(name, _)| name.is_default()) {
+            return Err(io::Error::other(format!("the default world: {reason}")));
         }
         for file in plugin_files {
             match std::fs::read(file) {
@@ -378,7 +378,7 @@ async fn tell_status(level: &mpsc::WeakSender<LevelCommand>, running: Duration) 
     let mut replies = vec![Reply::done(format!("Running for {running}{memory}"))];
     let answers = timeout(STATUS_PATIENCE, ask(level, LevelCommand::Measure)).await;
     let Ok(Some(answers)) = answers else {
-        replies.push(Reply::failed("The main world does not answer"));
+        replies.push(Reply::failed("The default world does not answer"));
         return replies;
     };
     let deadline = Instant::now() + STATUS_PATIENCE;

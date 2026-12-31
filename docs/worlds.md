@@ -1,6 +1,6 @@
 # Worlds and Copies
 
-The **main world** is called `world`. Its folder is `worlds/world`, and it also keeps the players. A new world is flat.
+The **default world** is called `world`. Its folder is `worlds/world`, and it also keeps the players. A new world is flat.
 
 Before version 0.0.1 of meow it was called `main`. The server gives the folder `worlds/main` its new name the first time it starts. If you already had another world called `world`, give that one another name before. If you put back `worlds/main` from an old backup, call it `worlds/world`.
 
@@ -26,7 +26,7 @@ Type these in the game as an operator, or in the server window without `/`.
 
 A name has 1 to 32 characters: small letters `a` to `z`, digits, `-`, and `_`.
 
-Every world in the folder `worlds` opens when the server starts. It uses the game mode of the main world, unless [`config.toml`](settings.md) says another one.
+Every world in the folder `worlds` opens when the server starts. It uses the game mode of the default world, unless [`config.toml`](settings.md) says another one.
 
 Players keep their items when they change world. When they join again, they return to the world they left.
 
@@ -53,7 +53,7 @@ cargo run --release -- import "path/to/world"
 
 With a downloaded server, type `meow import "path/to/world"` (`./meow` on Linux).
 
-The original is not changed. The copy becomes the main world, so the command stops if that world already exists. Add a name at the end to import it as another world:
+The original is not changed. The copy becomes the default world, so the command stops if that world already exists. Add a name at the end to import it as another world:
 
 ```sh
 cargo run --release -- import "path/to/world" arena

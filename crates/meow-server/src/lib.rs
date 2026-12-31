@@ -67,7 +67,7 @@ pub use plugins::{PLUGINS_FOLDER, move_old_options, read_plugins, reload_plugins
 pub use status::{TickSummary, TickTimes, WorldStatus, uptime};
 
 use crate::import::WorldToImport;
-use crate::level::{Events, Hub, LEVEL_COMMANDS, LevelCommand, Route, start_main};
+use crate::level::{Events, Hub, LEVEL_COMMANDS, LevelCommand, Route, start_default};
 use crate::packs::Download;
 use crate::upkeep::{Upkeep, WAITING_REQUESTS};
 use crate::worlds::WorldOpener;
@@ -278,7 +278,7 @@ async fn serve() -> Result<(), io::Error> {
     }
     let config = read_config(Path::new(CONFIG_PATH))?;
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
-    world_folder::rename_old_main(&config.world_folder)?;
+    world_folder::rename_old_default(&config.world_folder)?;
     if let Some(world) = world_to_import {
         return world.import(&config);
     }
@@ -354,14 +354,14 @@ async fn serve() -> Result<(), io::Error> {
         "catalog loaded"
     );
     let opener = Arc::new(WorldOpener::new(catalog, &mut setup, modules, &config)?);
-    let mut main_world = opener.open_main()?;
-    main_world.level.limit_copies(config.max_copies);
+    let mut default_world = opener.open_default()?;
+    default_world.level.limit_copies(config.max_copies);
     let other_worlds = opener.open_known()?;
     if config.require_xbox_auth {
         if access_list.operators.is_empty() {
             tracing::info!("no operators yet, type `op \"Player Name\"` here to add one");
         }
-        main_world.level.set_access(access_list.clone());
+        default_world.level.set_access(access_list.clone());
     }
     let (level, level_commands) = mpsc::channel(LEVEL_COMMANDS);
     let (online_tx, mut online) = watch::channel(0_u32);
@@ -395,7 +395,7 @@ async fn serve() -> Result<(), io::Error> {
         access: access_tx,
         open_worlds,
     };
-    let mut level_task = start_main(main_world, other_worlds, hub, level_commands)?;
+    let mut level_task = start_default(default_world, other_worlds, hub, level_commands)?;
     console::read_console(level.downgrade())?;
     let mut next_id: PlayerId = 0;
 
@@ -530,7 +530,7 @@ async fn serve() -> Result<(), io::Error> {
                 continue;
             }
             _ = &mut level_task => {
-                break Err(io::Error::other("the main world stopped"));
+                break Err(io::Error::other("the default world stopped"));
             }
             Some(ended) = sessions.join_next(), if !sessions.is_empty() => {
                 if let Err(err) = ended {
@@ -1114,7 +1114,7 @@ async fn play(
 }
 
 async fn send_to_world(
-    main: &mpsc::Sender<LevelCommand>,
+    default: &mpsc::Sender<LevelCommand>,
     route: &watch::Receiver<Route>,
     command: LevelCommand,
 ) -> bool {
@@ -1124,7 +1124,7 @@ async fn send_to_world(
             let _ = world.send(command).await;
             true
         }
-        None => main.send(command).await.is_ok(),
+        None => default.send(command).await.is_ok(),
     }
 }
 

@@ -650,7 +650,7 @@ fn a_copy_of_a_world_has_its_own_furnace() -> TestResult {
     server.ticks(100);
     server.say(id, "copy");
     server.ticks(5);
-    assert_eq!(server.whereabouts(id), Some("main#1"));
+    assert_eq!(server.whereabouts(id), Some("world#1"));
     let names = ["raw_iron", "iron_ingot"];
     let held_in = |server: &TestServer, name: &str| {
         let level = match name {
@@ -664,9 +664,9 @@ fn a_copy_of_a_world_has_its_own_furnace() -> TestResult {
         })
     };
     server.ticks(120);
-    assert_eq!(held_in(&server, "main#1"), Some([1, 1]));
+    assert_eq!(held_in(&server, "world#1"), Some([1, 1]));
     assert!(take(&mut server, id, RESULT, 1));
-    assert_eq!(held_in(&server, "main#1"), Some([1, 0]));
+    assert_eq!(held_in(&server, "world#1"), Some([1, 0]));
     let left = held_in(&server, "world").ok_or("the first furnace is gone")?;
     assert_eq!(left.iter().sum::<u16>(), 2);
     Ok(())

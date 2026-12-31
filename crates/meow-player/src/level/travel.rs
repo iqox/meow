@@ -63,7 +63,7 @@ impl Level {
 
     pub(super) fn send_to(&mut self, id: PlayerId, world: &WorldName) -> bool {
         let is_asked = self.copies.is_asked(world);
-        let is_known = is_asked || world.is_main() || self.atlas.open.contains(world);
+        let is_known = is_asked || world.is_default() || self.atlas.open.contains(world);
         let Some(member) = self.members.get(&id).filter(|_| is_known) else {
             return false;
         };
@@ -110,7 +110,7 @@ impl Level {
     }
 
     pub(super) fn depart(&mut self, id: PlayerId, destination: WorldName, out: &mut Events) {
-        let is_known = !self.is_main() || self.atlas.open.contains(&destination);
+        let is_known = !self.is_default() || self.atlas.open.contains(&destination);
         if Self::is_puppet(id) || destination == self.atlas.name {
             return;
         }
@@ -203,7 +203,7 @@ impl Level {
     }
 
     fn forward(&mut self, traveller: Traveller) {
-        if !self.is_main() {
+        if !self.is_default() {
             self.atlas
                 .reports
                 .push(Report::Returned(Box::new(traveller)));
@@ -269,9 +269,9 @@ impl Level {
             .record
             .world
             .clone()
-            .unwrap_or_else(WorldName::main);
+            .unwrap_or_else(WorldName::default_world);
         let is_here = origin == self.atlas.name;
-        if self.is_main() && !self.atlas.open.contains(&origin) {
+        if self.is_default() && !self.atlas.open.contains(&origin) {
             let reason = Disconnect::new(DISCONNECT_NOT_ALLOWED, &reason);
             out.push((id, LevelEvent::Kick(reason)));
             return;
@@ -280,7 +280,11 @@ impl Level {
             self.tell(id, Text::System(reason), out);
         }
         traveller.is_return = true;
-        traveller.destination = if is_here { WorldName::main() } else { origin };
+        traveller.destination = if is_here {
+            WorldName::default_world()
+        } else {
+            origin
+        };
         self.forward(traveller);
     }
 
@@ -390,14 +394,14 @@ impl Level {
         self.request_save();
     }
 
-    pub(super) fn is_main(&self) -> bool {
-        self.atlas.name.is_main()
+    pub(super) fn is_default(&self) -> bool {
+        self.atlas.name.is_default()
     }
 
     pub(super) fn is_home(&self, record: &PlayerRecord) -> bool {
         match &record.world {
             Some(world) => *world == self.atlas.name,
-            None => self.is_main(),
+            None => self.is_default(),
         }
     }
 }

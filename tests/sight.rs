@@ -49,7 +49,7 @@ impl Game {
         let Ok(mut server) = TestServer::new(GameMode::Survival) else {
             unreachable!("the game data is valid");
         };
-        let (main, acts) = channel();
+        let (default, acts) = channel();
         assert!(server.level_mut().install(Hands(acts)).is_ok());
         let (arena, acts) = channel();
         let added = server.add_world_with("arena", GameMode::Creative, |level| {
@@ -59,7 +59,7 @@ impl Game {
         server.start();
         Self {
             server,
-            hands: vec![main, arena],
+            hands: vec![default, arena],
             screens: BTreeMap::new(),
             seed,
             hides: seed.is_multiple_of(2),
@@ -150,7 +150,7 @@ impl Game {
             let Some(Ok(world)) = world else {
                 unreachable!("seed {}: {id} is nowhere", self.seed);
             };
-            let level = if world.is_main() {
+            let level = if world.is_default() {
                 Some(self.server.level())
             } else {
                 self.server.world(world.as_str())

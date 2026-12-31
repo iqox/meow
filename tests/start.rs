@@ -109,7 +109,7 @@ fn a_generator_that_nobody_brings_stops_the_start() {
 }
 
 #[test]
-fn the_old_main_world_gets_its_new_name_and_never_opens_as_flat() {
+fn the_old_default_world_gets_its_new_name_and_never_opens_as_flat() {
     for (name, settings) in [
         ("default", ""),
         ("written", "[world]\nfolder = \"worlds/main\"\n"),
@@ -126,7 +126,7 @@ fn the_old_main_world_gets_its_new_name_and_never_opens_as_flat() {
 }
 
 #[test]
-fn a_main_world_in_another_folder_leaves_worlds_main_alone() {
+fn a_default_world_in_another_folder_leaves_worlds_main_alone() {
     let settings = "[world]\nfolder = \"lobby\"\ngenerator = \"nothing\"\n";
     let (folder, told) = start_with_world("lobby", settings, Some("terrain"));
     let is_there = Path::new(&folder).join("worlds/main").exists();

@@ -136,7 +136,7 @@ fn other_worlds_have_no_duels() {
     server.console("world tp sky Ana");
     server.ticks(5);
     assert_eq!(server.whereabouts(ana), Some("sky"));
-    let refusal = "Duels are played in the main world";
+    let refusal = "Duels are played in the default world";
     assert_eq!(server.run(ana, "/duel"), [refusal]);
     let sky = server.world("sky").map(|level| level.world());
     assert!(sky.is_some_and(|sky| {

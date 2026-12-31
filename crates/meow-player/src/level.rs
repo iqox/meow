@@ -920,11 +920,11 @@ impl Level {
         };
         let kept = member.kept.clone();
         let mut record = kept.unwrap_or_else(|| session.record());
-        record.world = (!self.is_main()).then(|| self.atlas.name.clone());
+        record.world = (!self.is_default()).then(|| self.atlas.name.clone());
         if member.record.as_ref() == Some(&record) {
             return;
         }
-        if self.is_main() {
+        if self.is_default() {
             self.revision += 1;
             self.unsaved
                 .insert(member.profile.account(), (self.revision, record.clone()));
@@ -1125,7 +1125,7 @@ impl Level {
             return false;
         }
         self.vacate(id, true, out);
-        if !self.is_main() && !Self::is_puppet(id) {
+        if !self.is_default() && !Self::is_puppet(id) {
             self.request_save();
             self.atlas.reports.push(Report::Left(id));
         }
@@ -1288,7 +1288,7 @@ impl Level {
         if reason.is_none() {
             let playing: Vec<PlayerId> = self.playing().collect();
             for id in playing {
-                self.depart(id, WorldName::main(), out);
+                self.depart(id, WorldName::default_world(), out);
             }
         }
         let closed = Disconnect::new(DISCONNECT_KICKED, MESSAGE_WORLD_CLOSED);
@@ -1300,7 +1300,7 @@ impl Level {
             self.leave_container(id, &member);
             self.keep_record(id, &mut member);
             out.push((id, LevelEvent::Kick(reason.clone())));
-            if !self.is_main() && !Self::is_puppet(id) {
+            if !self.is_default() && !Self::is_puppet(id) {
                 self.atlas.reports.push(Report::Left(id));
             }
             self.record_exit(id, member);
@@ -1578,7 +1578,7 @@ impl Level {
 
     fn note_failures(&mut self) {
         for name in self.modules.take_failures() {
-            if self.is_main() {
+            if self.is_default() {
                 self.stop_requested = true;
             } else {
                 self.atlas.reports.push(Report::Failed);
