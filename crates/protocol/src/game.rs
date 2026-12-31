@@ -532,8 +532,12 @@ impl GamePacket {
     }
 
     pub fn encode(&self, out: &mut BytesMut) -> Result<(), ProtocolError> {
-        let mut buf = BytesMut::new();
-        let mut writer = Writer::new(&mut buf);
+        let start = out.len();
+        self.write(Writer::new(out))
+            .inspect_err(|_| out.truncate(start))
+    }
+
+    fn write(&self, mut writer: Writer<'_>) -> Result<(), ProtocolError> {
         PacketHeader::new(self.packet_id()).encode(&mut writer)?;
         match self {
             Self::ResourcePacksInfo(offer) => write_resource_packs_info(&mut writer, offer)?,
@@ -666,7 +670,6 @@ impl GamePacket {
                 return Err(ProtocolError::UnencodablePacket(self.packet_id()));
             }
         }
-        out.extend_from_slice(&buf);
         Ok(())
     }
 

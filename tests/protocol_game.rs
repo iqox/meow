@@ -30,6 +30,25 @@ fn encode(packet: &GamePacket) -> Vec<u8> {
     out.to_vec()
 }
 
+#[test]
+fn failed_game_packet_preserves_already_encoded_bytes() {
+    let mut out = BytesMut::new();
+    GamePacket::SetTime(10).encode(&mut out).unwrap();
+    let encoded = out.clone();
+
+    let input = GamePacket::RequestChunkRadius(RequestChunkRadius {
+        radius: 4,
+        max_radius: 4,
+    });
+    assert_eq!(
+        input.encode(&mut out),
+        Err(ProtocolError::UnencodablePacket(input.packet_id()))
+    );
+    assert_eq!(out, encoded);
+    GamePacket::SetTime(10).encode(&mut out).unwrap();
+    assert_eq!(out.as_ref(), [encoded.as_ref(), encoded.as_ref()].concat());
+}
+
 fn biome(name: &str, map_water_color: i32) -> BiomeDefinition {
     BiomeDefinition {
         name: name.to_owned(),
