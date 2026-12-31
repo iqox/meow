@@ -489,6 +489,22 @@ fn biomes_survive_the_disk_and_reach_the_client() {
     sent.extend([0xff; 22]);
     sent.push(0);
     assert!(column.packet(0, 0).payload.ends_with(&sent));
+
+    let mut painted = column.clone();
+    assert!(column.set_biome([0, 0, 0], 183));
+    assert!(column.set_biome([1, 0, 0], 183));
+    assert!(painted.paint_biomes(|_| 12));
+    for changed in [&column, &painted] {
+        let records = save(changed);
+        let biomes = records
+            .iter()
+            .find(|record| suffix(record) == [0x2b])
+            .and_then(|record| record.value.as_deref())
+            .unwrap();
+        assert_eq!(&biomes[..512], &stored[..512]);
+        let reloaded = load(&records).unwrap().unwrap();
+        assert_eq!(reloaded.packet(0, 0), changed.packet(0, 0));
+    }
 }
 
 #[test]

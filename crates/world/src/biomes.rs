@@ -8,35 +8,40 @@ use crate::disk::{DiskError, read_storage};
 use crate::sub_chunk::SubChunk;
 
 const HEIGHTMAP_BYTES: usize = 512;
+const EMPTY_HEIGHTMAP: &[u8; HEIGHTMAP_BYTES] = &[0; HEIGHTMAP_BYTES];
 const REPEAT_PREVIOUS: u8 = 0xff;
 
-static PLAINS: LazyLock<Biomes> = LazyLock::new(|| {
+static PLAINS: LazyLock<(Biomes, Bytes)> = LazyLock::new(|| {
     let sub_chunk = Arc::new(SubChunk::filled(PLAINS_BIOME.cast_unsigned()));
-    let mut biomes = Biomes {
-        heightmap: Bytes::from_static(&[0; HEIGHTMAP_BYTES]),
+    let biomes = Biomes {
         sub_chunks: std::array::from_fn(|_| Arc::clone(&sub_chunk)),
-        stored: None,
+        disk: BiomeDisk::Plains,
     };
-    biomes.stored = Some(biomes.encode_disk());
-    biomes
+    let stored = biomes.encode_disk(EMPTY_HEIGHTMAP);
+    (biomes, stored)
 });
 
 #[derive(Clone, Debug)]
+enum BiomeDisk {
+    Plains,
+    Stored(Bytes),
+    Edited(Bytes),
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct Biomes {
-    heightmap: Bytes,
     sub_chunks: [Arc<SubChunk>; SUB_CHUNKS_PER_COLUMN],
-    stored: Option<Bytes>,
+    disk: BiomeDisk,
 }
 
 impl Biomes {
     pub(crate) fn plains() -> Self {
-        PLAINS.clone()
+        PLAINS.0.clone()
     }
 
     pub(crate) fn from_disk(bytes: &[u8]) -> Result<Self, DiskError> {
         let mut reader = Reader::new(bytes);
-        let mut start = reader.clone();
-        let heightmap = Bytes::copy_from_slice(reader.read_slice(HEIGHTMAP_BYTES)?);
+        reader.read_slice(HEIGHTMAP_BYTES)?;
         let mut sub_chunks: Vec<Arc<SubChunk>> = Vec::with_capacity(SUB_CHUNKS_PER_COLUMN);
         for _ in 0..SUB_CHUNKS_PER_COLUMN {
             let header = reader.read_u8()?;
@@ -56,12 +61,10 @@ impl Biomes {
         let Ok(sub_chunks) = <[Arc<SubChunk>; SUB_CHUNKS_PER_COLUMN]>::try_from(sub_chunks) else {
             return Err(DiskError::MissingBiomes);
         };
-        let stored =
-            Bytes::copy_from_slice(start.read_slice(start.remaining() - reader.remaining())?);
+        let stored = Bytes::copy_from_slice(&bytes[..bytes.len() - reader.remaining()]);
         Ok(Self {
-            heightmap,
             sub_chunks,
-            stored: Some(stored),
+            disk: BiomeDisk::Stored(stored),
         })
     }
 
@@ -79,7 +82,7 @@ impl Biomes {
             return false;
         }
         Arc::make_mut(sub_chunk).set(slot, biome);
-        self.stored = None;
+        self.mark_edited();
         true
     }
 
@@ -92,17 +95,30 @@ impl Biomes {
         }
         let layer = Arc::new(layer);
         self.sub_chunks = std::array::from_fn(|_| Arc::clone(&layer));
-        self.stored = None;
+        self.mark_edited();
+    }
+
+    fn mark_edited(&mut self) {
+        let heightmap = match &self.disk {
+            BiomeDisk::Plains => Bytes::from_static(EMPTY_HEIGHTMAP),
+            BiomeDisk::Stored(stored) => Bytes::copy_from_slice(&stored[..HEIGHTMAP_BYTES]),
+            BiomeDisk::Edited(_) => return,
+        };
+        self.disk = BiomeDisk::Edited(heightmap);
     }
 
     pub(crate) fn stored(&self) -> Bytes {
-        self.stored.clone().unwrap_or_else(|| self.encode_disk())
+        match &self.disk {
+            BiomeDisk::Plains => PLAINS.1.clone(),
+            BiomeDisk::Stored(stored) => stored.clone(),
+            BiomeDisk::Edited(heightmap) => self.encode_disk(heightmap),
+        }
     }
 
-    fn encode_disk(&self) -> Bytes {
-        let mut bytes = BytesMut::with_capacity(self.heightmap.len() + SUB_CHUNKS_PER_COLUMN * 5);
+    fn encode_disk(&self, heightmap: &[u8]) -> Bytes {
+        let mut bytes = BytesMut::with_capacity(heightmap.len() + SUB_CHUNKS_PER_COLUMN * 5);
         let mut writer = Writer::new(&mut bytes);
-        writer.write_slice(&self.heightmap);
+        writer.write_slice(heightmap);
         self.write_layers(&mut writer, SubChunk::write_biomes_disk);
         bytes.freeze()
     }
