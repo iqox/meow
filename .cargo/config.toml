@@ -1,0 +1,3 @@
+[target.'cfg(all(windows, target_env = "msvc"))']
+# Allow proc-macro test executables to run outside Cargo without a Rust DLL on PATH.
+rustflags = ["-C", "prefer-dynamic=no"]
