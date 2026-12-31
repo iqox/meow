@@ -1021,7 +1021,6 @@ pub enum Question {
     HasEffect(PlayerNumber, String),
     DevicePlatform(PlayerNumber),
     InputMode(PlayerNumber),
-    SpawnMob(String, [f32; 3]),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

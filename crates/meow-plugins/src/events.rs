@@ -192,7 +192,6 @@ impl RunningPlugin {
             return;
         }
         let (player, block) = match impact.struck {
-            Struck::Mob(_) => (None, None),
             Struck::Player(player) => (Some(player), None),
             Struck::Block { position, .. } => (
                 None,

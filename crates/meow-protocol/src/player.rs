@@ -62,14 +62,6 @@ pub struct MoveActorAbsolute {
     pub rotation: [f32; 3],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MoveActorDelta {
-    pub actor: MoveActorAbsolute,
-    pub position_fields: [bool; 3],
-    pub rotation_fields: [bool; 3],
-    pub ticks: u64,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Animate {
     pub action: u8,
@@ -182,28 +174,6 @@ pub(crate) fn write_move_actor_absolute(writer: &mut Writer<'_>, movement: &Move
     for angle in movement.rotation {
         writer.write_u8(rotation_byte(angle));
     }
-}
-
-pub(crate) fn write_move_actor_delta(writer: &mut Writer<'_>, movement: &MoveActorDelta) {
-    let actor = &movement.actor;
-    writer.write_var_u64(actor.runtime_id);
-    for (value, present) in actor.position.into_iter().zip(movement.position_fields) {
-        writer.write_bool(present);
-        if present {
-            writer.write_f32_le(value);
-        }
-    }
-    for (value, present) in actor.rotation.into_iter().zip(movement.rotation_fields) {
-        writer.write_bool(present);
-        if present {
-            writer.write_u8(rotation_byte(value));
-        }
-    }
-    writer.write_bool(actor.flags & MOVE_FLAG_ON_GROUND != 0);
-    writer.write_bool(false);
-    writer.write_bool(false);
-    writer.write_bool(false);
-    writer.write_var_u64(movement.ticks);
 }
 
 pub(crate) fn write_animate(writer: &mut Writer<'_>, animate: &Animate) {

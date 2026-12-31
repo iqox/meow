@@ -156,7 +156,7 @@ impl Column {
         &self.entities
     }
 
-    pub fn set_entities(&mut self, entities: Vec<Arc<NbtTag>>) -> bool {
+    pub(crate) fn set_entities(&mut self, entities: Vec<Arc<NbtTag>>) -> bool {
         if self.entities == entities {
             return false;
         }

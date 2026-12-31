@@ -184,7 +184,7 @@ impl Module for Fishing {
             return;
         }
         match impact.struck {
-            Struck::Block { .. } | Struck::Mob(_) => {
+            Struck::Block { .. } => {
                 hook.state = HookState::Block;
             }
             Struck::Player(victim) => {

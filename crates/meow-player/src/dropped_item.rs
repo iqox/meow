@@ -90,7 +90,6 @@ pub struct DroppedItems {
     chunks: BTreeMap<[i32; 2], BTreeSet<u64>>,
     other_entities: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
     saved_moving: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
-    saved_mobs: BTreeMap<[i32; 2], Vec<Arc<NbtTag>>>,
     changes: Vec<ItemChange>,
     unsaved: BTreeSet<[i32; 2]>,
     stirred: BTreeMap<[i32; 3], Vec<[i32; 3]>>,
@@ -357,7 +356,6 @@ impl DroppedItems {
             chunks: BTreeMap::new(),
             other_entities: BTreeMap::new(),
             saved_moving: BTreeMap::new(),
-            saved_mobs: BTreeMap::new(),
             changes: Vec::new(),
             unsaved: BTreeSet::new(),
             stirred: BTreeMap::new(),
@@ -800,17 +798,6 @@ impl DroppedItems {
         self.saved_moving = chunks;
     }
 
-    pub(crate) fn save_mobs(&mut self, chunks: impl Iterator<Item = ([i32; 2], Vec<Arc<NbtTag>>)>) {
-        for (chunk, mobs) in chunks {
-            self.unsaved.insert(chunk);
-            if mobs.is_empty() {
-                self.saved_mobs.remove(&chunk);
-            } else {
-                self.saved_mobs.insert(chunk, mobs);
-            }
-        }
-    }
-
     pub(crate) fn keep_entity(&mut self, world: &mut World, chunk: [i32; 2], entity: Arc<NbtTag>) {
         self.other_entities.entry(chunk).or_default().push(entity);
         self.store(world, chunk);
@@ -845,13 +832,7 @@ impl DroppedItems {
             .filter_map(|id| self.items.get(id)?.to_entity(&self.catalog).ok())
             .map(Arc::new);
         let projectiles = self.saved_moving.get(&chunk).into_iter().flatten();
-        let mobs = self.saved_mobs.get(&chunk).into_iter().flatten();
-        let entities = others
-            .chain(projectiles)
-            .chain(mobs)
-            .cloned()
-            .chain(items)
-            .collect();
+        let entities = others.chain(projectiles).cloned().chain(items).collect();
         let _ = world.set_entities(chunk, entities);
     }
 
@@ -865,7 +846,6 @@ impl DroppedItems {
         self.other_entities
             .retain(|chunk, _| world.is_loaded(*chunk));
         self.saved_moving.retain(|chunk, _| world.is_loaded(*chunk));
-        self.saved_mobs.retain(|chunk, _| world.is_loaded(*chunk));
     }
 
     pub(crate) fn wake(&mut self, position: [i32; 3]) {
@@ -1037,7 +1017,7 @@ impl Terrain<'_> {
             .flat_map(|block| self.shapes_at(block).map(move |body| (block, body)))
     }
 
-    pub(crate) fn shapes_at(&self, block: [i32; 3]) -> impl Iterator<Item = Body> + '_ {
+    fn shapes_at(&self, block: [i32; 3]) -> impl Iterator<Item = Body> + '_ {
         let boxes = self
             .world
             .block(block)
@@ -1231,7 +1211,7 @@ impl Terrain<'_> {
         (position[1] <= surface + CONTACT).then_some(Some(surface))
     }
 
-    pub(crate) fn is_in_lava(&self, position: [f64; 3]) -> bool {
+    fn is_in_lava(&self, position: [f64; 3]) -> bool {
         let block = block_at(position);
         let state = self
             .world

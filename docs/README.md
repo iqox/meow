@@ -21,7 +21,6 @@
 - Day and night, with the same time for everyone
 - Health, armour, fall damage, and combat between players
 - Hunger, healing with food, cakes, starvation, and experience orbs
-- The creatures of the game, created with their eggs, `/summon`, or a plugin, which take damage, drop their items, and are saved with the world. They never appear by themselves, and they only move on their own with `mob_ai = true`, which is experimental
 - Effects, such as poison and regeneration, from golden apples, potions, milk, and bad food
 - Bows, crossbows, tridents, pearls, fishing, splash potions, lingering potions, wind charges, firework rockets, experience bottles, snowballs, and eggs
 - Crafting by hand and at the crafting table, furnaces, blast furnaces, and smokers, with the recipes of the game
@@ -40,14 +39,13 @@
 
 **What does not exist yet**
 
-- The complete behaviour of creatures, such as fighting, breeding, and trading
 - The Nether and the End
 - Vehicles and armour stands
 
 **What `meow` will not have**
 
 - Redstone
-- Creatures that appear by themselves
+- Creatures, such as cows and zombies. A plugin may add them in the future
 
 `meow` has been tested mainly on Windows, with few players, and by clients on the same computer. Do not run it as a public server yet.
 
@@ -145,7 +143,7 @@ Old backups are removed by themselves, but never the last copy of a world that n
 cargo run --release -- import "path/to/world"
 ```
 
-The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `meow` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Creatures keep their place. Player inventories and other dimensions are kept but not used.
+The original is only read. The copy becomes the main world, so the command refuses to run if there is one already. Add a name at the end, as in `import "path/to/world" arena`, to make it one of the other worlds. Blocks that `meow` does not know, such as those of an add-on or a newer game, look like the game's unknown block, stay in the world as they were, and are only broken in creative mode or by a plugin. Creatures, player inventories, and other dimensions are kept but not used.
 
 ### Settings
 

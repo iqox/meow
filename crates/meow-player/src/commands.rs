@@ -175,14 +175,6 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
                 Parameter::optional("amount", Kind::Integer(1..=MAX_GIVEN_ITEMS)),
             ]],
         ),
-        operator(
-            "summon",
-            "Summons a creature in a loaded column",
-            vec![vec![
-                Parameter::required("creature", Kind::Word),
-                Parameter::optional("position", Kind::Position),
-            ]],
-        ),
         Command {
             aliases: &["teleport"],
             ..operator(

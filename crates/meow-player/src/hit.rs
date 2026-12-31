@@ -57,23 +57,8 @@ pub(crate) fn push_away(
     [horizontal, vertical]: [f32; 2],
     knockback_level: u8,
 ) -> [f32; 3] {
-    push_from(
-        attacker,
-        victim.position(),
-        victim.knockback_resistance(),
-        [horizontal, vertical],
-        knockback_level,
-    )
-}
-
-pub(crate) fn push_from(
-    attacker: &PlaySession,
-    [x, _, z]: [f32; 3],
-    resistance: f32,
-    [horizontal, vertical]: [f32; 2],
-    knockback_level: u8,
-) -> [f32; 3] {
     let [from_x, _, from_z] = attacker.position();
+    let [x, _, z] = victim.position();
     let (away_x, away_z) = (x - from_x, z - from_z);
     let distance = away_x.hypot(away_z);
     let [away_x, away_z] = if distance > 0.0 {
@@ -87,6 +72,6 @@ pub(crate) fn push_from(
     } else {
         horizontal
     };
-    let force = force * (1.0 - resistance);
+    let force = force * (1.0 - victim.knockback_resistance());
     [away_x * force, vertical, away_z * force]
 }

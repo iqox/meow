@@ -49,10 +49,6 @@ pub trait Surroundings {
         true
     }
 
-    fn spawn_egg(&mut self, _world: &World, _name: &str, _position: [f32; 3]) -> Option<bool> {
-        None
-    }
-
     fn has_frames(&self) -> bool {
         false
     }

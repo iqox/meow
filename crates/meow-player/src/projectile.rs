@@ -48,7 +48,6 @@ pub struct Projectile {
     drag: f32,
     firework: Option<Firework>,
     launched_rocket: bool,
-    mob_arrow: bool,
     burning: bool,
     attached_to: Option<PlayerId>,
     item: Option<ItemStack>,
@@ -73,7 +72,6 @@ impl Projectile {
             drag: DEFAULT_DRAG,
             firework: None,
             launched_rocket: false,
-            mob_arrow: false,
             burning: false,
             attached_to: None,
             item: None,
@@ -103,15 +101,6 @@ impl Projectile {
     #[must_use]
     pub fn arrow() -> Self {
         Self::new("arrow").with_gravity(ARROW_GRAVITY)
-    }
-
-    #[must_use]
-    pub(crate) fn mob_arrow() -> Self {
-        Self {
-            mob_arrow: true,
-            stays: 20,
-            ..Self::arrow()
-        }
     }
 
     #[must_use]
@@ -244,7 +233,6 @@ impl Projectile {
 pub enum Struck {
     Player(PlayerId),
     Block { position: [i32; 3], face: u8 },
-    Mob(u64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -277,7 +265,6 @@ pub struct Aim {
 pub(crate) struct Target {
     pub(crate) id: PlayerId,
     pub(crate) body: Body,
-    pub(crate) is_mob: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -492,17 +479,6 @@ impl Projectiles {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.flying.is_empty() && self.gone.is_empty() && self.bursts.is_empty()
-    }
-
-    pub(crate) fn can_hit_mobs(&self) -> bool {
-        self.flying.values().any(|flying| {
-            let shot = &flying.projectile;
-            !shot.mob_arrow
-                && matches!(
-                    shot.kind.as_str(),
-                    "minecraft:arrow" | "minecraft:thrown_trident"
-                )
-        })
     }
 
     pub(crate) fn all(&self) -> &BTreeMap<u64, Flying> {
@@ -758,9 +734,7 @@ impl Flying {
         }
         self.age += 1;
         let firework = self.projectile.firework.as_ref();
-        if self.age > firework.map_or(PROJECTILE_LIFE_TICKS, Firework::flight)
-            || self.projectile.mob_arrow && self.age > 24
-        {
+        if self.age > firework.map_or(PROJECTILE_LIFE_TICKS, Firework::flight) {
             return Flight::Lost;
         }
         if self.projectile.attached_to.is_some() {
@@ -787,12 +761,12 @@ impl Flying {
             let mut remaining = step;
             let flight = loop {
                 let hit = self.advance(remaining, terrain, targets, is_seen);
-                if let Flight::Struck(struck @ (Struck::Player(id) | Struck::Mob(id))) = hit
+                if let Flight::Struck(Struck::Player(id)) = hit
                     && !self.projectile.parks
                     && self.pierced.len() < usize::from(self.projectile.piercing)
                 {
                     self.pierced.push(id);
-                    on_pierce(self, struck);
+                    on_pierce(self, Struck::Player(id));
                     remaining = std::array::from_fn(|axis| end[axis] - self.position[axis]);
                 } else {
                     break hit;
@@ -858,24 +832,11 @@ impl Flying {
             .iter()
             .filter(|_| self.projectile.firework.is_none() && self.projectile.fuse.is_none())
             .filter(|target| {
-                !target.is_mob
-                    || !self.projectile.mob_arrow
-                        && matches!(
-                            self.projectile.kind.as_str(),
-                            "minecraft:arrow" | "minecraft:thrown_trident"
-                        )
-            })
-            .filter(|target| {
                 Some(target.id) != thrower && !self.pierced.contains(&target.id) && is_seen(target)
             })
             .filter_map(|target| {
                 let (part, _) = entry(target.body.grown(PLAYER_MARGIN), start, step)?;
-                let struck = if target.is_mob {
-                    Struck::Mob(target.id)
-                } else {
-                    Struck::Player(target.id)
-                };
-                Some((part, struck))
+                Some((part, Struck::Player(target.id)))
             });
         let first = players
             .chain(first_solid(terrain, start, step))
@@ -993,7 +954,7 @@ pub(crate) fn first_solid(
         .min_by(|(left, _), (right, _)| left.total_cmp(right))
 }
 
-pub(crate) fn entry(body: Body, start: [f64; 3], step: [f64; 3]) -> Option<(f64, u8)> {
+fn entry(body: Body, start: [f64; 3], step: [f64; 3]) -> Option<(f64, u8)> {
     let (mut enters, mut leaves, mut face) = (0.0_f64, 1.0_f64, 1);
     for (axis, faces) in [(0, [4, 5]), (1, [0, 1]), (2, [2, 3])] {
         if step[axis] == 0.0 {

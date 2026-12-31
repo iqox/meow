@@ -123,7 +123,6 @@ pub enum Cause {
     Other(&'static str),
 }
 
-pub(crate) const MOB_ATTACK: Cause = Cause::Other("mob");
 pub(crate) const POISON: Cause = Cause::Other("poison");
 pub(crate) const WITHER: Cause = Cause::Other("wither");
 const CACTUS: Cause = Cause::Other("cactus");
@@ -143,7 +142,7 @@ impl Cause {
     pub(crate) fn is_resisted(self) -> bool {
         match self {
             Self::Void => false,
-            Self::Other(_) => matches!(self, CACTUS | DROWNING | SUFFOCATION | MOB_ATTACK),
+            Self::Other(_) => matches!(self, CACTUS | DROWNING | SUFFOCATION),
             _ => true,
         }
     }
@@ -151,12 +150,7 @@ impl Cause {
     fn meets_armour(self) -> bool {
         matches!(
             self,
-            Self::Attack(_)
-                | Self::Projectile(_)
-                | Self::Explosion(_)
-                | Self::Fire
-                | CACTUS
-                | MOB_ATTACK
+            Self::Attack(_) | Self::Projectile(_) | Self::Explosion(_) | Self::Fire | CACTUS
         )
     }
 }

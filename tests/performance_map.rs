@@ -287,14 +287,6 @@ fn performance_map() {
                 tnt: false,
             })
             .unwrap(),
-        "mobs" => {
-            for n in 0..5_000 {
-                let x = (n % 80) as f32 - 39.5;
-                let z = (n / 80) as f32 - 29.5;
-                assert!(server.level_mut().spawn_mob("cow", [x, 68.0, z]).is_some());
-            }
-            assert_eq!(server.level().mob_count(), 5_000);
-        }
         "liquids" => {
             for n in -3..=3 {
                 let x = n * 12;
@@ -320,12 +312,6 @@ fn performance_map() {
         }
         _ => {}
     }
-    let solo_target = (scene == "fight" && players == 1).then(|| {
-        server
-            .level_mut()
-            .spawn_mob("cow", [2.0, 64.0, 0.5])
-            .unwrap()
-    });
     let mut action = Vec::new();
     let mut tick = Vec::new();
     let mut network = Vec::new();
@@ -339,7 +325,7 @@ fn performance_map() {
                     server.walk_to(id, [x as f32 + wobble, 64.0, z as f32 + 0.5]);
                 }
                 "fight" if step % 10 == 0 => {
-                    let target = solo_target.unwrap_or(viewers[(n ^ 1).min(viewers.len() - 1)]);
+                    let target = viewers[(n ^ 1).min(viewers.len() - 1)];
                     server.attack(id, target);
                 }
                 "build" if step % 4 == 0 => server.click_block(id, [x, GROUND, z + 1]),

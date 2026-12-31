@@ -245,15 +245,6 @@ pub fn fill(from: [i32; 3], to: [i32; 3], name: impl Into<String>) {
 }
 
 #[must_use]
-pub fn spawn_mob(kind: impl Into<String>, position: impl Into<Position>) -> bool {
-    let Position { x, y, z } = position.into();
-    matches!(
-        ask(Question::SpawnMob(kind.into(), [x, y, z])),
-        Reply::Bool(true)
-    )
-}
-
-#[must_use]
 pub fn world_name() -> String {
     match ask(Question::World) {
         Reply::Text(name) => name,

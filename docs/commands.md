@@ -28,7 +28,6 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | --- | --- |
 | `gamemode <mode> [player]` | `survival`, `creative`, `adventure`, or `spectator` |
 | `give <player> <item> [amount]` | Gives an item |
-| `summon <creature> [position]` | Creates a creature in a loaded chunk. If you omit the position, the creature appears where you stand or at the world's spawn when run from the console |
 | `enchant <player> <enchantment> [level]` | Enchants the item in the hand of a player |
 | `tp <place or player>` | Moves you. `tp <player> <place or player>` moves someone else |
 | `setworldspawn [place]` | Chooses where new players appear |

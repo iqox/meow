@@ -24,6 +24,7 @@ pub const BACKUP_MINUTES: RangeInclusive<u16> = 0..=10_080;
 pub const BACKUPS_KEPT: RangeInclusive<u16> = 1..=1_000;
 pub const LOGS_KEPT: RangeInclusive<u16> = 0..=1_000;
 pub const CHUNK_RADIUS: RangeInclusive<u16> = 4..=12;
+const RETIRED_GAMEPLAY: [&str; 2] = ["mobs", "mob_ai"];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LandConfig {
@@ -78,8 +79,6 @@ pub struct GameplayConfig {
     pub frames: bool,
     pub paintings: bool,
     pub fire: bool,
-    pub mobs: bool,
-    pub mob_ai: bool,
 }
 
 impl Default for GameplayConfig {
@@ -103,8 +102,6 @@ impl Default for GameplayConfig {
             frames: true,
             paintings: true,
             fire: true,
-            mobs: true,
-            mob_ai: false,
         }
     }
 }
@@ -174,7 +171,7 @@ impl ServerConfig {
             backups,
             logs,
             packs,
-        } = toml::from_str(source)?;
+        } = read_options(source)?;
         if world.folder.is_empty() {
             return Err(ConfigError::NoWorldFolder);
         }
@@ -221,6 +218,25 @@ impl ServerConfig {
             },
         })
     }
+}
+
+fn read_options(source: &str) -> Result<Options, ConfigError> {
+    toml::from_str(source).or_else(|err| {
+        let mut written: toml::Table = toml::from_str(source)?;
+        let gameplay = written
+            .get_mut("gameplay")
+            .and_then(|part| part.as_table_mut());
+        let retired = gameplay.map_or(0, |gameplay| {
+            let known = RETIRED_GAMEPLAY.into_iter();
+            known
+                .filter(|name| gameplay.remove(*name).is_some())
+                .count()
+        });
+        if retired == 0 {
+            return Err(err.into());
+        }
+        Ok(written.try_into()?)
+    })
 }
 
 fn other_worlds(

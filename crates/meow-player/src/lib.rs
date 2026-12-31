@@ -40,7 +40,6 @@ mod map_picture;
 mod memory_ledger;
 mod menu_window;
 mod mining;
-mod mob;
 mod module;
 mod modules;
 mod note;
@@ -73,8 +72,6 @@ mod turning;
 mod weather;
 mod zone;
 mod zones;
-
-pub use mob::UNSAVED_MOB_ID;
 
 pub use attempt::{Attempt, BlockBreak, BlockPlacement, ChatLine, Surroundings};
 pub use bed::Bed;

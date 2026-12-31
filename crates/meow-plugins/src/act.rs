@@ -471,9 +471,6 @@ pub(crate) fn answer(
         Question::LookDirection(id) => shared
             .player(id)
             .map(|player| Reply::Direction(player.aim().1)),
-        Question::SpawnMob(kind, position) => Some(Reply::Bool(
-            kind.len() <= 64 && level.spawn_mob(&kind, position).is_some(),
-        )),
         Question::SpawnBot(data) => bots::spawn(level, ledger, plugin, data).map(Reply::Player),
         Question::IsBot(id) => shared.player(id).map(|_| Reply::Bool(Level::is_puppet(id))),
         Question::Rotation(id) => shared.player(id).map(|player| {
@@ -522,7 +519,6 @@ fn aims_at(level: &mut Control<'_, Shelf>, id: PlayerId, distance: f32) -> Optio
     }
     let aim = level.player(id)?.aims_at(distance)?;
     let (player, block) = match aim.struck {
-        Struck::Mob(_) => (None, None),
         Struck::Player(other) => (Some(other), None),
         Struck::Block { position, .. } => (
             None,

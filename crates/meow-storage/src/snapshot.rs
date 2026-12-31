@@ -29,8 +29,7 @@ impl Snapshot {
         let (first, last) = keys_of(position);
         let records = self.records.range(first..=last);
         let records = records.map(|(key, value)| (key.as_slice(), value.as_slice()));
-        let loaded = column(position, self.air, &self.blocks, &self.upgrades, records)?;
-        with_actors(loaded, position, |key| Ok(self.records.get(key).cloned()))
+        column(position, self.air, &self.blocks, &self.upgrades, records)
     }
 
     #[must_use]
@@ -65,7 +64,7 @@ pub(crate) fn all_records(
     let mut records = Records::new();
     let mut room = max_bytes;
     match database.view().visit(|key, value| {
-        if !is_column_key(key) && !crate::actors::is_actor_key(key) {
+        if !is_column_key(key) {
             return Ok(());
         }
         let Some(left) = room.checked_sub(key.len().saturating_add(value.len())) else {
@@ -99,22 +98,6 @@ pub(crate) fn column<'a>(
     records: impl Iterator<Item = (&'a [u8], &'a [u8])>,
 ) -> Result<Option<Column>, StorageError> {
     Ok(Column::from_disk(position, air, blocks, upgrades, records)?)
-}
-
-pub(crate) fn with_actors(
-    loaded: Option<Column>,
-    position: [i32; 2],
-    lookup: impl FnMut(&[u8]) -> Result<Option<Vec<u8>>, LevelDbError>,
-) -> Result<Option<Column>, StorageError> {
-    let Some(mut column) = loaded else {
-        return Ok(None);
-    };
-    let mut actors = crate::actors::load(position, lookup)?;
-    if !actors.is_empty() {
-        actors.extend_from_slice(column.entities());
-        column.set_entities(actors);
-    }
-    Ok(Some(column))
 }
 
 fn keys_of(position: [i32; 2]) -> (Vec<u8>, Vec<u8>) {
