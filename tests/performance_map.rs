@@ -1,0 +1,355 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use bytes::BytesMut;
+use xo_gameplay::{terrain, with_features};
+use xo_player::{Control, Module, Modules, PlayerId, Projectile};
+use xo_plugins::{Plugin, Plugins};
+use xo_protocol::{BatchCodec, BatchLimits, BatchMode, BatchStage, CompressionAlgorithm, GameMode};
+use xo_storage::Storage;
+use xo_testing::{GROUND, TestServer, catalog};
+use xo_world::{BlockUpgrades, Column, UnsavedColumn, World};
+
+const STEPS: usize = 100;
+
+#[derive(Default)]
+struct Populate {
+    items: bool,
+    tnt: bool,
+}
+
+impl Module for Populate {
+    type Player = ();
+
+    fn ticked(&mut self, level: &mut Control<'_, Self>) {
+        if std::mem::take(&mut self.items) {
+            let mut dropped = 0;
+            let item = level.item("diamond_sword", 1).unwrap();
+            for n in 0..5_000 {
+                let x = (n % 80) as f32 - 40.0;
+                let z = (n / 80) as f32 - 30.0;
+                dropped += usize::from(level.drop_item_with_motion(
+                    [x + 0.5, 68.0, z + 0.5],
+                    [0.0; 3],
+                    item.clone(),
+                    1_000,
+                ));
+            }
+            assert_eq!(dropped, 5_000);
+        }
+        if std::mem::take(&mut self.tnt) {
+            for x in [-16.0, 0.0, 16.0] {
+                assert!(
+                    level
+                        .launch(
+                            Projectile::primed_tnt(80),
+                            None,
+                            [x + 0.5, 68.0, 0.5],
+                            [0.0; 3],
+                        )
+                        .is_some()
+                );
+            }
+        }
+    }
+}
+
+fn arena(scene: &str) -> TestServer {
+    let mode = if scene == "fight" {
+        GameMode::Survival
+    } else {
+        GameMode::Creative
+    };
+    if scene == "terrain" {
+        let palette = &catalog().unwrap().blocks;
+        let mut setup = Modules::default().with(terrain::module).prepare().unwrap();
+        let generators = setup.take_generators().create(palette).unwrap();
+        let world = World::new(
+            palette.default_state("minecraft:air").unwrap(),
+            1234,
+            generators.find("terrain").unwrap(),
+        );
+        return TestServer::with_world(mode, world).unwrap();
+    }
+    let modules = if scene == "plugins" {
+        let code = fs::read(std::env::var_os("XO_MAP_PLUGIN").unwrap()).unwrap();
+        Plugins::from_iter([Plugin::load("countdown", &code).unwrap()]).add_to(Modules::default())
+    } else {
+        Modules::default()
+    };
+    let mut setup = modules.prepare().unwrap();
+    let modules = with_features(modules, &mut setup, |_| true).unwrap();
+    TestServer::with_modules(mode, &modules).unwrap()
+}
+
+fn codec() -> BatchCodec {
+    let mut codec = BatchCodec::new(BatchMode::RakNet, BatchLimits::default());
+    codec.set_stage(BatchStage::PostSettings {
+        algorithm: CompressionAlgorithm::Flate,
+        threshold: xo_protocol::DEFAULT_COMPRESSION_THRESHOLD,
+        level: xo_protocol::DEFAULT_COMPRESSION_LEVEL,
+    });
+    codec
+}
+
+fn output(
+    server: &mut TestServer,
+    id: PlayerId,
+    codec: &mut BatchCodec,
+    total: &mut (usize, usize, usize, usize),
+) -> usize {
+    let packets = server.packets(id);
+    let count = packets
+        .iter()
+        .filter(|packet| matches!(packet, xo_protocol::GamePacket::LevelChunk(_)))
+        .count();
+    total.2 += packets.len();
+    for packets in packets.chunks(BatchLimits::default().max_batch_packets) {
+        total.3 += 1;
+        let encoded: Vec<_> = packets
+            .iter()
+            .map(|packet| {
+                let mut bytes = BytesMut::new();
+                packet.encode(&mut bytes).unwrap();
+                total.0 += bytes.len();
+                bytes
+            })
+            .collect();
+        let slices: Vec<_> = encoded.iter().map(AsRef::as_ref).collect();
+        let mut batch = BytesMut::new();
+        codec.encode(&slices, &mut batch).unwrap();
+        total.1 += batch.len();
+    }
+    count
+}
+
+fn times(label: &str, values: &mut [u128]) {
+    values.sort_unstable();
+    let last = values.len() - 1;
+    println!(
+        "{label} {} {} {}",
+        values[last / 2],
+        values[(99 * values.len()).div_ceil(100) - 1],
+        values[last]
+    );
+}
+
+fn storage() {
+    let dir = std::env::var_os("XO_MAP_SAVE").unwrap();
+    let palette = Arc::clone(&catalog().unwrap().blocks);
+    let block = |name| palette.default_state(name).unwrap();
+    let air = block("minecraft:air");
+    let stone = block("minecraft:stone");
+    let dirt = block("minecraft:dirt");
+    let mut disk = Storage::open(
+        Path::new(&dir),
+        air,
+        Arc::clone(&palette),
+        BlockUpgrades::default(),
+    )
+    .unwrap();
+    let mut elapsed = Vec::new();
+    for batch in 0..20 {
+        let columns: Vec<_> = (0..32)
+            .map(|i| {
+                let mut column = Column::empty(air);
+                for x in 0..16 {
+                    for z in 0..16 {
+                        for y in 60..64 {
+                            column.set(
+                                [x, y, z],
+                                if (x + y + z + i) % 3 == 0 {
+                                    dirt
+                                } else {
+                                    stone
+                                },
+                            );
+                        }
+                    }
+                }
+                UnsavedColumn {
+                    position: [i, batch],
+                    revision: 1,
+                    column,
+                }
+            })
+            .collect();
+        let start = Instant::now();
+        assert_eq!(disk.save(&columns, &[], 0, None).unwrap().saved.len(), 32);
+        elapsed.push(start.elapsed().as_nanos());
+    }
+    drop(disk);
+    times("save", &mut elapsed);
+}
+
+#[test]
+#[ignore = "release performance measurement"]
+fn performance_map() {
+    let scene = std::env::var("XO_MAP_SCENE").unwrap();
+    let players: usize = std::env::var("XO_MAP_PLAYERS").unwrap().parse().unwrap();
+    if scene == "save" {
+        storage();
+        return;
+    }
+    let start = Instant::now();
+    let mut server = arena(&scene);
+    server.level_mut().limit_players(players.max(1));
+    server.start();
+    println!("setup {}", start.elapsed().as_nanos());
+    let mut join = Vec::new();
+    let mut viewers = Vec::new();
+    let mut bytes = Vec::new();
+    let mut codec = codec();
+    let mut chunks = 0;
+    let mut join_bytes = (0, 0, 0, 0);
+    for n in 0..players {
+        let start = Instant::now();
+        let id = server.join(&format!("Bench{n}"));
+        join.push(start.elapsed().as_nanos());
+        viewers.push(id);
+        bytes.push((0, 0, 0, 0));
+        if scene == "join" {
+            server.ticks(10);
+            chunks += output(&mut server, id, &mut codec, &mut join_bytes);
+        }
+    }
+    if !join.is_empty() {
+        times("join", &mut join);
+    }
+    if scene == "join" {
+        println!(
+            "traffic {} {} {chunks}",
+            join_bytes.0 / players,
+            join_bytes.1 / players
+        );
+        println!("buffers {} {}", join_bytes.2, join_bytes.3);
+        return;
+    }
+    let position = |n: usize| {
+        let spacing = if scene == "build" { 4 } else { 2 };
+        [(n % 15 * spacing) as i32, (n / 15 * spacing) as i32]
+    };
+    for (n, &id) in viewers.iter().enumerate() {
+        assert!(server.player(id).is_some());
+        let [x, z] = position(n);
+        let y = if scene == "terrain" { 130 } else { GROUND + 1 };
+        server.console(&format!(
+            "tp Bench{n} {} {y} {}",
+            f64::from(x) + 0.5,
+            f64::from(z) + 0.5
+        ));
+        if scene == "build" {
+            assert!(server.hold(id, "dirt", 1));
+        }
+    }
+    server.ticks(100);
+    for &id in &viewers {
+        server.packets(id);
+    }
+    match scene.as_str() {
+        "items" => server
+            .level_mut()
+            .install(Populate {
+                items: true,
+                tnt: false,
+            })
+            .unwrap(),
+        "mobs" => {
+            for n in 0..5_000 {
+                let x = (n % 80) as f32 - 39.5;
+                let z = (n / 80) as f32 - 29.5;
+                assert!(server.level_mut().spawn_mob("cow", [x, 68.0, z]).is_some());
+            }
+            assert_eq!(server.level().mob_count(), 5_000);
+        }
+        "liquids" => {
+            for n in -3..=3 {
+                let x = n * 12;
+                server.console(&format!("fill {x} 70 0 {x} 70 0 water"));
+            }
+            assert_eq!(server.block_at([0, 70, 0]), Some("minecraft:water"));
+        }
+        "tnt" => {
+            for x in [-16, 0, 16] {
+                server.console(&format!("fill {} 64 -6 {} 74 6 dirt", x - 6, x + 6));
+                server.console(&format!("fill {x} 68 0 {x} 68 0 air"));
+            }
+            server
+                .level_mut()
+                .install(Populate {
+                    items: false,
+                    tnt: true,
+                })
+                .unwrap();
+        }
+        "plugins" => {
+            server.run(viewers[0], "/countdown 20");
+        }
+        _ => {}
+    }
+    let solo_target = (scene == "fight" && players == 1).then(|| {
+        server
+            .level_mut()
+            .spawn_mob("cow", [2.0, 64.0, 0.5])
+            .unwrap()
+    });
+    let mut action = Vec::new();
+    let mut tick = Vec::new();
+    let mut network = Vec::new();
+    for step in 0..STEPS {
+        let start = Instant::now();
+        for (n, &id) in viewers.iter().enumerate() {
+            let [x, z] = position(n);
+            match scene.as_str() {
+                "walk" => {
+                    let wobble = (step as f32 * 0.20).sin();
+                    server.walk_to(id, [x as f32 + wobble, 64.0, z as f32 + 0.5]);
+                }
+                "fight" if step % 10 == 0 => {
+                    let target = solo_target.unwrap_or(viewers[(n ^ 1).min(viewers.len() - 1)]);
+                    server.attack(id, target);
+                }
+                "build" if step % 4 == 0 => server.click_block(id, [x, GROUND, z + 1]),
+                "build" if step % 4 == 2 => server.break_block(id, [x, GROUND + 1, z + 1]),
+                "terrain" if step % 10 == 0 => {
+                    let x = x + (step as i32 / 10 + 1) * 32;
+                    server.console(&format!("tp Bench{n} {x} 130 {z}"));
+                }
+                _ => {}
+            }
+        }
+        action.push(start.elapsed().as_nanos());
+        let start = Instant::now();
+        server.tick();
+        tick.push(start.elapsed().as_nanos());
+        let start = Instant::now();
+        for (&id, total) in viewers.iter().zip(&mut bytes) {
+            chunks += output(&mut server, id, &mut codec, total);
+        }
+        network.push(start.elapsed().as_nanos());
+    }
+    if scene == "items" {
+        assert_eq!(server.level().dropped_items().iter().count(), 5_000);
+    }
+    if scene == "terrain" {
+        assert!(chunks > 0);
+    }
+    times("input", &mut action);
+    times("tick", &mut tick);
+    times("encode", &mut network);
+    let raw = bytes.iter().map(|total| total.0).sum::<usize>();
+    let compressed = bytes.iter().map(|total| total.1).sum::<usize>();
+    println!(
+        "traffic {} {} {chunks}",
+        raw / players.max(1),
+        compressed / players.max(1)
+    );
+    println!(
+        "buffers {} {}",
+        bytes.iter().map(|total| total.2).sum::<usize>(),
+        bytes.iter().map(|total| total.3).sum::<usize>()
+    );
+    println!("columns {}", server.level().world().loaded_columns());
+}
