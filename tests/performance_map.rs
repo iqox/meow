@@ -136,6 +136,24 @@ fn times(label: &str, values: &mut [u128]) {
     );
 }
 
+fn traffic(bytes: &[(usize, usize, usize, usize)], chunks: usize) {
+    let raw = bytes.iter().map(|total| total.0).sum::<usize>();
+    let compressed = bytes.iter().map(|total| total.1).sum::<usize>();
+    let players = bytes.len().max(1);
+    println!(
+        "traffic {} {} {chunks}",
+        raw / players,
+        compressed / players
+    );
+    let largest = bytes.iter().map(|total| total.1).max().unwrap_or(0);
+    println!("most_compressed {largest}");
+    println!(
+        "buffers {} {}",
+        bytes.iter().map(|total| total.2).sum::<usize>(),
+        bytes.iter().map(|total| total.3).sum::<usize>()
+    );
+}
+
 fn storage() {
     let dir = std::env::var_os("XO_MAP_SAVE").unwrap();
     let palette = Arc::clone(&catalog().unwrap().blocks);
@@ -203,7 +221,8 @@ fn performance_map() {
     let mut bytes = Vec::new();
     let mut codec = codec();
     let mut chunks = 0;
-    let mut join_bytes = (0, 0, 0, 0);
+    let mut entry_ticks = Vec::new();
+    let mut entry_encode = Vec::new();
     for n in 0..players {
         let start = Instant::now();
         let id = server.join(&format!("Bench{n}"));
@@ -211,20 +230,30 @@ fn performance_map() {
         viewers.push(id);
         bytes.push((0, 0, 0, 0));
         if scene == "join" {
-            server.ticks(10);
-            chunks += output(&mut server, id, &mut codec, &mut join_bytes);
+            let total = &mut bytes[n];
+            let start = Instant::now();
+            chunks += output(&mut server, id, &mut codec, total);
+            entry_encode.push(start.elapsed().as_nanos());
+            for _ in 0..10 {
+                let start = Instant::now();
+                server.tick();
+                entry_ticks.push(start.elapsed().as_nanos());
+                let start = Instant::now();
+                chunks += output(&mut server, id, &mut codec, total);
+                entry_encode.push(start.elapsed().as_nanos());
+            }
+            for &previous in &viewers[..n] {
+                server.packets(previous);
+            }
         }
     }
     if !join.is_empty() {
         times("join", &mut join);
     }
     if scene == "join" {
-        println!(
-            "traffic {} {} {chunks}",
-            join_bytes.0 / players,
-            join_bytes.1 / players
-        );
-        println!("buffers {} {}", join_bytes.2, join_bytes.3);
+        times("tick", &mut entry_ticks);
+        times("encode", &mut entry_encode);
+        traffic(&bytes, chunks);
         return;
     }
     let position = |n: usize| {
@@ -339,17 +368,6 @@ fn performance_map() {
     times("input", &mut action);
     times("tick", &mut tick);
     times("encode", &mut network);
-    let raw = bytes.iter().map(|total| total.0).sum::<usize>();
-    let compressed = bytes.iter().map(|total| total.1).sum::<usize>();
-    println!(
-        "traffic {} {} {chunks}",
-        raw / players.max(1),
-        compressed / players.max(1)
-    );
-    println!(
-        "buffers {} {}",
-        bytes.iter().map(|total| total.2).sum::<usize>(),
-        bytes.iter().map(|total| total.3).sum::<usize>()
-    );
+    traffic(&bytes, chunks);
     println!("columns {}", server.level().world().loaded_columns());
 }
