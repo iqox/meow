@@ -267,7 +267,7 @@ fn arena_plugins_read_the_live_player_and_the_state_in_a_cancelable_event() {
     );
     server.run(ana, "/arena-move main");
     server.tick();
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(
         server.run(ana, "/arena-state"),
         ["false:false:false:xuid:42:es_MX"]
@@ -6955,9 +6955,9 @@ fn flood_worlds() -> String {
         }
     }
     for i in 0..70 {
-        tell_world("main", format!("m{i}"));
+        tell_world("world", format!("m{i}"));
     }
-    tell_world("main", "x".repeat(4_097));
+    tell_world("world", "x".repeat(4_097));
     tell_world("", "bad");
     opened.to_string()
 }
@@ -6972,7 +6972,7 @@ fn chat(message: String) -> Answer {
     if message == "judge_worlds" {
         let asked = open_copy("arena").is_some();
         let copy = is_copy();
-        tell_world("main", "from_judge");
+        tell_world("world", "from_judge");
         return deny(format!("judge:{asked}:{copy}"));
     }
     allow()
@@ -7065,14 +7065,14 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
 
     server.ticks(60);
-    assert!(server.run(ana, "/send-word main won:Ana").is_empty());
+    assert!(server.run(ana, "/send-word world won:Ana").is_empty());
     assert!(server.run(ana, "/end-copy main").is_empty());
     assert!(server.run(ana, "/end-copy arena").is_empty());
     server.ticks(2);
     assert!(server.world("arena#1").is_some());
     assert!(server.run(ana, "/end-copy arena#1").is_empty());
     server.ticks(5);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert!(server.world("arena#1").is_none());
 
     assert_eq!(
@@ -7093,7 +7093,7 @@ fn copies_and_tell_world_isolate_plugins_enforce_limits_and_deliver_before_join(
     assert_eq!(server.run(ana, "/bystander-log"), ["told=;failed="]);
 
     server.ticks(60);
-    server.console("world tp main Ana");
+    server.console("world tp world Ana");
     server.ticks(5);
     assert_eq!(server.run(ana, "/ask-copy bad!"), ["none"]);
     assert_eq!(server.run(ana, "/flood-worlds"), ["8"]);

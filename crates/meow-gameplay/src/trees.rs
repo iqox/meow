@@ -2,7 +2,6 @@ use meow_player::{Control, Level};
 
 use crate::bone_meal::{Change, pick};
 use crate::plants::{DIRT, Plants};
-use crate::terrain::Tree;
 
 pub(crate) const AGE: &str = "age_bit";
 const POPLAR_COLOURS: [&str; 3] = ["orange_", "red_", "yellow_"];
@@ -105,12 +104,6 @@ fn corner(level: &Level, [x, y, z]: [i32; 3], name: &str) -> Option<[i32; 3]> {
 }
 
 fn straight([x, y, z]: [i32; 3], trunk: i32, is_spruce: bool) -> Form {
-    let shape = Tree {
-        place: [x.into(), z.into()],
-        ground: y - 1,
-        trunk,
-        is_spruce,
-    };
     let around = -CANOPY_REACH..=CANOPY_REACH;
     let cells = (1..=trunk + 1).flat_map(|height| {
         let row = around.clone();
@@ -120,7 +113,10 @@ fn straight([x, y, z]: [i32; 3], trunk: i32, is_spruce: bool) -> Form {
         })
     });
     let has_leaf = |[side_x, height, side_z]: &[i32; 3]| {
-        shape.has_leaf([(x + side_x).into(), (z + side_z).into()], *height)
+        let reach = leaf_reach(trunk + 1 - height, *height, is_spruce);
+        let [side_x, side_z] = [side_x.abs(), side_z.abs()];
+        let is_corner = reach > 0 && side_x == reach && side_z == reach;
+        side_x <= reach && side_z <= reach && !is_corner
     };
     Form {
         logs: (0..trunk).map(|height| [x, y + height, z]).collect(),
@@ -128,6 +124,16 @@ fn straight([x, y, z]: [i32; 3], trunk: i32, is_spruce: bool) -> Form {
             .filter(has_leaf)
             .map(|[side_x, height, side_z]| [x + side_x, y - 1 + height, z + side_z])
             .collect(),
+    }
+}
+
+fn leaf_reach(below_top: i32, above_ground: i32, is_spruce: bool) -> i32 {
+    match (is_spruce, below_top) {
+        (false, 0 | 1) => 1,
+        (false, 2 | 3) => 2,
+        (true, 0) => 0,
+        (true, _) if above_ground > 2 => 1 + (below_top + 1) % 2,
+        _ => -1,
     }
 }
 

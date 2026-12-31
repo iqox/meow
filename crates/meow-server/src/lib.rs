@@ -278,6 +278,7 @@ async fn serve() -> Result<(), io::Error> {
     }
     let config = read_config(Path::new(CONFIG_PATH))?;
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
+    world_folder::rename_old_main(&config.world_folder)?;
     if let Some(world) = world_to_import {
         return world.import(&config);
     }

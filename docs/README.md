@@ -29,7 +29,7 @@
 - Beds, where everyone sleeping skips the night and where players appear after dying
 - Item frames, glow item frames, and paintings
 - Flint and steel, fire charges, and TNT, with fire that does not spread
-- Flat land, or mountains, forests, deserts, snow, and seas with `generator = "terrain"`
+- Flat land
 - Fireballs, explosions, floating texts, and the weather, for the plugins that use them
 - Plugins in Rust, one `.wasm` file each, that change the rules, react to what players do, and add commands, timers, protected zones, menus, forms, scoreboards, and players controlled by code
 - Coins, records, and top lists that plugins save apart from the worlds
@@ -87,7 +87,7 @@ The server creates these files in the folder you run it from:
 | `config.toml` | The settings. It is created once and never overwritten. |
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
 | `plugin_data` | One folder for each plugin: its options in `config.toml` and what it saves, such as coins, in `saved`. Edit the options and type `reload`; stop the server before you edit what is in `saved`. |
-| `worlds` | The worlds, one Minecraft folder for each. `main` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
+| `worlds` | The worlds, one Minecraft folder for each. `world` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
 | `logs` | What the terminal shows, one file for each day in UTC. The last 14 days are kept. They hold names and addresses of players, so do not publish them. |
@@ -119,7 +119,7 @@ A name such as `arena#3` is a temporary copy of `arena`, opened by a plugin: it 
 
 ### Backups
 
-While it runs, the server copies every world, `access.toml`, the settings (`config.toml` and the `.toml` files of `config`), and the `.toml`, `.json`, `.yml`, and `.yaml` files of `plugin_data` into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `config.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
+While it runs, the server copies every world, `access.toml`, the settings in `config.toml`, and the `.toml`, `.json`, `.yml`, and `.yaml` files of `plugin_data` into a new folder of `backups` every six hours, and keeps the last ten copies. Change both numbers in the `[backups]` part of `config.toml`. Type `backup now` to make one at once, for example before trying a new plugin.
 
 The game does not stop meanwhile. The players and the main world are always of the same moment; the other worlds are copied a few moments apart. Each folder is named with its date and hour in UTC, as in `2026-12-24_18-00-00`, and one ending in `.unfinished` was interrupted and is not complete.
 

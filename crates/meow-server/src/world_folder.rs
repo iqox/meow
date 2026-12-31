@@ -2,14 +2,39 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use meow_config::{OLD_WORLD_EXTENSION, WORLDS_FOLDER, WorldName};
+use meow_config::{
+    MAIN_WORLD_FOLDER, OLD_MAIN_WORLD_FOLDER, OLD_WORLD_EXTENSION, WORLDS_FOLDER, WorldName,
+};
 use meow_storage::is_world;
 
-const MAIN_WORLD: &str = "worlds/main";
 const FIRST_WORLD: &str = "world.redb";
 
 pub(crate) fn exists(folder: &Path) -> bool {
     is_world(folder) || old_file_of(folder).is_some()
+}
+
+pub(crate) fn rename_old_main(main: &Path) -> Result<(), io::Error> {
+    let old = Path::new(OLD_MAIN_WORLD_FOLDER);
+    if main != Path::new(MAIN_WORLD_FOLDER) || main.try_exists()? || old_file_of(main).is_some() {
+        return Ok(());
+    }
+    let from = if is_world(old) {
+        old.to_owned()
+    } else if let Some(file) = old_file_of(old) {
+        file
+    } else {
+        return Ok(());
+    };
+    let to = from.extension().map_or_else(
+        || main.to_owned(),
+        |extension| main.with_extension(extension),
+    );
+    std::fs::rename(&from, &to).map_err(|err| {
+        let (from, to) = (from.display(), to.display());
+        io::Error::other(format!("cannot rename {from} to {to}: {err}"))
+    })?;
+    tracing::info!(before = %from.display(), now = %to.display(), "the main world has a new name");
+    Ok(())
 }
 
 pub(crate) fn names() -> Result<BTreeSet<WorldName>, io::Error> {
@@ -77,7 +102,7 @@ fn old_file_of(folder: &Path) -> Option<PathBuf> {
     let mut file = folder.as_os_str().to_owned();
     file.push(".");
     file.push(OLD_WORLD_EXTENSION);
-    let first = (folder == Path::new(MAIN_WORLD)).then(|| PathBuf::from(FIRST_WORLD));
+    let first = (folder == Path::new(MAIN_WORLD_FOLDER)).then(|| PathBuf::from(FIRST_WORLD));
     let files = [Some(file.into()), first];
     files.into_iter().flatten().find(|file| file.is_file())
 }

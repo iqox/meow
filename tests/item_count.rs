@@ -10,7 +10,7 @@ use meow_testing::TestServer;
 
 const CHEST: [i32; 3] = [2, 64, 0];
 const PLAYERS: [&str; 2] = ["Ana", "Luis"];
-const WORLDS: [&str; 2] = ["main", "arena"];
+const WORLDS: [&str; 2] = ["world", "arena"];
 const PLAYER_SLOTS: u32 = 36;
 const STACK: u16 = 64;
 
@@ -87,7 +87,7 @@ fn session(server: &TestServer, id: PlayerId) -> Option<&meow_player::PlaySessio
 }
 
 fn level<'a>(server: &'a TestServer, world: &str) -> &'a meow_player::Level {
-    if world == "main" {
+    if world == "world" {
         server.level()
     } else {
         server.world(world).unwrap()
@@ -219,7 +219,7 @@ fn play(seed: u64, steps: u32) -> [u32; 3] {
     for id in ids {
         server.say(id, "fill");
     }
-    for world in ["arena", "main"] {
+    for world in ["arena", "world"] {
         server.say(ids[0], world);
         server.ticks(3);
         assert!(level(&server, world).world().block_data(CHEST).is_some());

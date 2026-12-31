@@ -143,7 +143,7 @@ impl Module for CopyHost {
 
     fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, line: &ChatLine) {
         if line.message == "copy"
-            && let Ok(copy) = level.open_copy("main")
+            && let Ok(copy) = level.open_copy("world")
             && let Some(mut player) = level.player(id)
         {
             assert!(player.send_to(&copy));
@@ -430,7 +430,7 @@ fn world_copy_keeps_generator_seed_and_saved_edits() {
     let mut server = TestServer::with_world(GameMode::Creative, world).unwrap();
     let modules = Modules::default().with(CopyHost::default);
     server
-        .add_template("main", GameMode::Creative, modules)
+        .add_template("world", GameMode::Creative, modules)
         .unwrap();
 
     let ana = server.join("Ana");

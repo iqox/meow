@@ -499,10 +499,10 @@ fn level_limits_pictures_and_forgets_on_leave_and_close() {
     assert_eq!(server.whereabouts(ana), Some("arena"));
     server.packets(ana);
     act(&mut server, move |level| {
-        assert!(level.send_player(ana, "main"));
+        assert!(level.send_player(ana, "world"));
     });
     server.ticks(2);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     let returned = map_packets(server.packets(ana));
     assert_eq!(returned.len(), 1);
     assert!(returned[0].is_new);

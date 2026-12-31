@@ -34,15 +34,10 @@ max_copies = 128
 
 [world]
 # Folder that keeps the world and its players. Separate folders with /, not \.
-folder = "worlds/main"
+folder = "worlds/world"
 # "creative", "survival", "adventure", or "spectator".
 # A player whose mode was changed with /gamemode keeps it.
 game_mode = "creative"
-# Land of the places nobody has changed yet: "flat" or "terrain".
-# A world remembers the one it had, so this line can be missing.
-# generator = "terrain"
-# Whole number that decides the shape of the land. 0 if it was never written.
-# seed = 1234
 
 # Other worlds are opened with the server. Repeat this block for each one.
 # Worlds in the folder `worlds` are opened too, without writing them here.
@@ -50,8 +45,6 @@ game_mode = "creative"
 # name = "arena"
 # folder = "worlds/arena"
 # game_mode = "survival"
-# generator = "terrain"
-# seed = 1234
 
 [gameplay]
 # Parts of the game that come with the server. false turns one off in every

@@ -304,19 +304,19 @@ fn a_copy_has_its_own_blocks_to_wait_for() {
     let modules = Modules::default().with(move || installed.clone());
     assert!(
         server
-            .add_template("main", GameMode::Creative, modules)
+            .add_template("world", GameMode::Creative, modules)
             .is_ok()
     );
     server.start();
     let copy = shared.run(&mut server, |level| {
         assert!(level.schedule(PLACE, 10));
-        level.open_copy("main")
+        level.open_copy("world")
     });
     assert!(copy.is_ok());
     server.ticks(20);
     let due = shared.read(|notes| std::mem::take(&mut notes.due));
     assert_eq!(due.len(), 1);
-    assert_eq!(due[0].0, "main");
+    assert_eq!(due[0].0, "world");
 }
 
 #[test]

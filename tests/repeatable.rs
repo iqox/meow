@@ -168,7 +168,7 @@ impl Playground {
                 }
             }
             13 => {
-                let world = self.dice.pick(&["main", "arena"]);
+                let world = self.dice.pick(&["world", "arena"]);
                 self.server.console(&format!("world tp {world} {name}"));
             }
             14 => {

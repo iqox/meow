@@ -230,7 +230,7 @@ fn players_sent_right_after_opening_a_copy_arrive_when_it_is_ready() {
     taken(&log);
     server.say(ana, "play arena");
     assert!(server.world("arena#1").is_none());
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     server.ticks(20);
     for id in [ana, luis] {
         assert_eq!(server.whereabouts(id), Some("arena#1"));
@@ -285,8 +285,8 @@ fn a_copy_starts_as_its_template_and_changes_alone() {
 #[test]
 fn leaving_a_copy_brings_everything_back() {
     let (mut server, _, ana, before) = playing();
-    order(&mut server, ana, "go main");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    order(&mut server, ana, "go world");
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(state(&server, ana), Some(before.clone()));
     server.save();
     assert_eq!(stored(&server, ana), Some(before));
@@ -332,7 +332,7 @@ fn disconnecting_or_being_kicked_in_a_copy_brings_everything_back() {
         server.save();
         assert_eq!(stored(&server, ana), Some(before.clone()));
         let again = join_again(&mut server, ana);
-        assert_eq!(server.whereabouts(again), Some("main"));
+        assert_eq!(server.whereabouts(again), Some("world"));
         assert_eq!(state(&server, again), Some(before));
     }
 }
@@ -364,11 +364,11 @@ fn dying_in_a_copy_costs_nothing() {
             server.leave(ana);
             join_again(&mut server, ana)
         } else {
-            server.console("world tp main Ana");
+            server.console("world tp world Ana");
             server.ticks(20);
             ana
         };
-        assert_eq!(server.whereabouts(ana), Some("main"));
+        assert_eq!(server.whereabouts(ana), Some("world"));
         assert_eq!(state(&server, ana), Some(before));
     }
 }
@@ -379,7 +379,7 @@ fn joining_twice_from_a_copy_never_copies_items() {
     let again = join_again(&mut server, ana);
     assert!(server.kicked(ana).is_some());
     assert_eq!((server.whereabouts(ana), server.level().len()), (None, 1));
-    assert_eq!(server.whereabouts(again), Some("main"));
+    assert_eq!(server.whereabouts(again), Some("world"));
     assert_eq!(state(&server, again), Some(before));
     assert_eq!(server.world("arena#1").map(Level::len), Some(0));
 }
@@ -400,7 +400,7 @@ fn a_module_that_fails_in_a_copy_sends_its_players_back() {
     let (mut server, _, ana, before) = playing();
     server.say(ana, "break");
     server.ticks(2);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(state(&server, ana), Some(before));
     assert!(!server.level_mut().take_stop());
     assert!(server.world("arena#1").is_none());
@@ -439,8 +439,8 @@ fn players_stay_where_they_are_when_the_copy_cannot_be_opened() {
     let ana = server.join("Ana");
     assert!(server.hold(ana, "dirt", 7));
     server.ticks(20);
-    for (world, copy) in [("main", "plain#1"), ("mine", "plain#2")] {
-        if world != "main" {
+    for (world, copy) in [("world", "plain#1"), ("mine", "plain#2")] {
+        if world != "world" {
             order(&mut server, ana, "go mine");
         }
         taken(&log);
@@ -464,7 +464,7 @@ fn players_stay_where_they_are_when_the_copy_cannot_be_opened() {
 fn a_copy_closed_before_it_opens_never_receives_players() {
     let (mut server, log) = server();
     let ana = server.join("Ana");
-    for world in ["main", "mine"] {
+    for world in ["world", "mine"] {
         order(&mut server, ana, &format!("go {world}"));
         taken(&log);
         order(&mut server, ana, "discard arena");
@@ -514,7 +514,7 @@ fn a_copy_that_refuses_a_player_changes_nothing() {
     let before = state(&server, ana);
     server.messages(ana);
     order(&mut server, ana, "play closed");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(state(&server, ana), before);
     let messages = server.messages(ana);
     assert!(
@@ -530,7 +530,7 @@ fn only_copies_can_be_closed_by_a_module() {
     taken(&log);
     for (name, is_closed) in [
         ("arena", false),
-        ("main", false),
+        ("world", false),
         ("mine", false),
         ("arena#9", false),
         ("arena#1", true),
@@ -543,7 +543,7 @@ fn only_copies_can_be_closed_by_a_module() {
     order(&mut server, ana, "play arena");
     assert_eq!(server.whereabouts(ana), Some("arena#2"));
     order(&mut server, ana, "end");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(state(&server, ana).map(|now| now.items), Some(before.items));
     assert!(server.world("arena#2").is_none());
 }
@@ -564,7 +564,7 @@ fn an_empty_copy_closes_by_itself() {
     server.ticks(100);
     assert!(server.world("arena#1").is_none());
     let known: Vec<&str> = server.level().worlds().map(WorldName::as_str).collect();
-    assert_eq!(known, ["main", "arena", "mine"]);
+    assert_eq!(known, ["world", "arena", "mine"]);
 }
 
 #[test]
@@ -658,7 +658,7 @@ fn the_name_of_a_copy_cannot_be_made_by_a_player() {
         closing,
         ["Closing the world arena#1, its players go to the main world"]
     );
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
 }
 
 #[test]
@@ -678,23 +678,23 @@ fn a_copy_stays_open_when_its_world_is_closed() {
     assert!(taken(&log).contains(&"main lost arena#2: the world it copies is closing".to_owned()));
     server.close_world("arena");
     server.ticks(20);
-    assert_eq!(server.whereabouts(luis), Some("main"));
+    assert_eq!(server.whereabouts(luis), Some("world"));
     assert_eq!(server.whereabouts(ana), Some("arena#1"));
     server.break_block(ana, BLOCK);
     assert_ne!(block(server.world("arena#1")), ground);
-    order(&mut server, ana, "go main");
+    order(&mut server, ana, "go world");
     assert_eq!(state(&server, ana), Some(before));
 }
 
 #[test]
 fn returning_from_a_copy_cannot_be_refused() {
     for (origin, way, end) in [
-        ("main", "go main", "main"),
-        ("main", "end", "main"),
-        ("main", "go mine", "main"),
+        ("world", "go world", "world"),
+        ("world", "end", "world"),
+        ("world", "go mine", "world"),
         ("mine", "go mine", "mine"),
         ("mine", "end", "mine"),
-        ("mine", "go main", "mine"),
+        ("mine", "go world", "mine"),
     ] {
         let log = Log::default();
         let refuses = Arc::new(AtomicBool::new(false));
@@ -703,7 +703,7 @@ fn returning_from_a_copy_cannot_be_refused() {
             unreachable!("the game data is valid");
         };
         for (name, modules) in [
-            ("main", guarded()),
+            ("world", guarded()),
             ("mine", guarded()),
             ("arena", hosts(&log)),
         ] {
@@ -747,9 +747,9 @@ fn the_main_world_can_be_copied() {
     let Ok(mut server) = TestServer::new(GameMode::Creative) else {
         unreachable!("the game data is valid");
     };
-    let wrong = server.add_template("main", GameMode::Survival, hosts(&log));
+    let wrong = server.add_template("world", GameMode::Survival, hosts(&log));
     assert!(matches!(wrong, Err(TestError::MainGameMode)));
-    let added = server.add_template("main", GameMode::Creative, hosts(&log));
+    let added = server.add_template("world", GameMode::Creative, hosts(&log));
     assert!(added.is_ok());
     let ana = server.join("Ana");
     server.ticks(20);
@@ -767,7 +767,7 @@ fn the_main_world_can_be_copied() {
     assert_eq!(at(server.world("main#1")), air);
     assert_ne!(at(Some(server.level())), air);
     order(&mut server, ana, "end");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
 }
 
 #[test]
@@ -785,20 +785,20 @@ fn a_copy_of_a_closed_world_opens_it_first() {
             .map(|(name, is_new)| (name.as_str(), *is_new))
             .collect();
         assert_eq!(asked, [(template, false)]);
-        assert_eq!(server.whereabouts(ana), Some("main"));
+        assert_eq!(server.whereabouts(ana), Some("world"));
         if is_found {
             let added = server.add_template(template, GameMode::Survival, hosts(&log));
             assert!(added.is_ok());
             server.ticks(20);
             assert_eq!(server.whereabouts(ana), Some("sky#1"));
-            order(&mut server, ana, "go main");
+            order(&mut server, ana, "go world");
         } else if let Ok(name) = WorldName::parse(template) {
             server.change_in(None, |level, out| {
                 level.refuse_world(&name, "it does not exist", out);
             });
             server.ticks(20);
             assert!(taken(&log).contains(&"main lost nowhere#2: it does not exist".to_owned()));
-            assert_eq!(server.whereabouts(ana), Some("main"));
+            assert_eq!(server.whereabouts(ana), Some("world"));
         }
     }
 }
@@ -819,7 +819,7 @@ fn opening_and_closing_many_copies_leaves_nothing_behind() {
         assert!(server.world(&copy).is_none());
         assert_eq!(
             (server.whereabouts(ana), count(&server, ana)),
-            (Some("main"), 9)
+            (Some("world"), 9)
         );
     }
     assert_eq!(server.level().worlds().count(), 3);

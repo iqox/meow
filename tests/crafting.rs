@@ -477,9 +477,9 @@ fn travelling_with_a_full_grid_keeps_the_items() -> TestResult {
     assert_eq!(server.whereabouts(id), Some("arena"));
     let sticks = total(&server, id, "stick");
     assert!(filled(&server, id).is_empty());
-    server.console("world tp main Ana");
+    server.console("world tp world Ana");
     server.ticks(3);
-    assert_eq!(server.whereabouts(id), Some("main"));
+    assert_eq!(server.whereabouts(id), Some("world"));
     assert_eq!(sticks, 7);
     assert_eq!(total(&server, id, "stick"), 7);
     assert_eq!(server.level().dropped_items().iter().count(), 0);

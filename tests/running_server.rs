@@ -110,7 +110,7 @@ fn only_the_owner_reads_the_key_the_access_list_and_the_data() {
     let server = RunningServer::start("private");
     assert_eq!(server.mode("nethernet_identity.key"), 0o600);
     assert_eq!(server.mode("access.toml"), 0o600);
-    assert_eq!(server.mode("worlds/main"), 0o700);
+    assert_eq!(server.mode("worlds/world"), 0o700);
 }
 
 #[test]
@@ -133,8 +133,8 @@ fn a_backup_is_made_while_the_server_runs() {
     let backups = std::fs::read_dir(server.folder.join("backups")).unwrap();
     let backup = backups.map(|entry| entry.unwrap().path()).next().unwrap();
     for file in [
-        "worlds/main/level.dat",
-        "worlds/main/db/CURRENT",
+        "worlds/world/level.dat",
+        "worlds/world/db/CURRENT",
         "worlds/arena/level.dat",
         "worlds/arena/db/CURRENT",
         "plugin_data/arena/saved/coins.toml",

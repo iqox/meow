@@ -107,6 +107,8 @@ impl Default for GameplayConfig {
 }
 
 pub const WORLDS_FOLDER: &str = "worlds";
+pub const MAIN_WORLD_FOLDER: &str = "worlds/world";
+pub const OLD_MAIN_WORLD_FOLDER: &str = "worlds/main";
 pub const OLD_WORLD_EXTENSION: &str = "redb";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -257,7 +259,7 @@ fn other_worlds(
         }
         worlds.push(WorldConfig {
             name,
-            folder: world.folder.map(world_folder),
+            folder: world.folder.map(without_extension),
             game_mode: world.game_mode.map_or(Ok(main_mode), game_mode)?,
             land: land(world.generator, world.seed)?,
         });
@@ -381,6 +383,14 @@ fn game_mode(name: String) -> Result<GameMode, ConfigError> {
 }
 
 fn world_folder(written: String) -> PathBuf {
+    let folder = without_extension(written);
+    if folder == Path::new(OLD_MAIN_WORLD_FOLDER) {
+        return MAIN_WORLD_FOLDER.into();
+    }
+    folder
+}
+
+fn without_extension(written: String) -> PathBuf {
     let mut folder = PathBuf::from(written);
     if folder
         .extension()

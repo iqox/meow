@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::BytesMut;
-use meow_gameplay::{terrain, with_features};
+use meow_gameplay::with_features;
 use meow_player::{Control, Module, Modules, PlayerId, Projectile};
 use meow_plugins::{Plugin, Plugins};
 use meow_protocol::{
@@ -64,17 +64,6 @@ fn arena(scene: &str) -> TestServer {
     } else {
         GameMode::Creative
     };
-    if scene == "terrain" {
-        let palette = &catalog().unwrap().blocks;
-        let mut setup = Modules::default().with(terrain::module).prepare().unwrap();
-        let generators = setup.take_generators().create(palette).unwrap();
-        let world = World::new(
-            palette.default_state("minecraft:air").unwrap(),
-            1234,
-            generators.find("terrain").unwrap(),
-        );
-        return TestServer::with_world(mode, world).unwrap();
-    }
     let modules = if scene == "plugins" {
         let code = fs::read(std::env::var_os("MEOW_MAP_PLUGIN").unwrap()).unwrap();
         Plugins::from_iter([Plugin::load("countdown", &code).unwrap()]).add_to(Modules::default())
@@ -265,7 +254,7 @@ fn performance_map() {
     for (n, &id) in viewers.iter().enumerate() {
         assert!(server.player(id).is_some());
         let [x, z] = position(n);
-        let y = if scene == "terrain" { 130 } else { GROUND + 1 };
+        let y = GROUND + 1;
         server.console(&format!(
             "tp Bench{n} {} {y} {}",
             f64::from(x) + 0.5,
@@ -330,10 +319,6 @@ fn performance_map() {
                 }
                 "build" if step % 4 == 0 => server.click_block(id, [x, GROUND, z + 1]),
                 "build" if step % 4 == 2 => server.break_block(id, [x, GROUND + 1, z + 1]),
-                "terrain" if step % 10 == 0 => {
-                    let x = x + (step as i32 / 10 + 1) * 32;
-                    server.console(&format!("tp Bench{n} {x} 130 {z}"));
-                }
                 _ => {}
             }
         }
@@ -349,9 +334,6 @@ fn performance_map() {
     }
     if scene == "items" {
         assert_eq!(server.level().dropped_items().iter().count(), 5_000);
-    }
-    if scene == "terrain" {
-        assert!(chunks > 0);
     }
     times("input", &mut action);
     times("tick", &mut tick);

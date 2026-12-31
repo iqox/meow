@@ -1,6 +1,8 @@
 # Worlds and Copies
 
-The **main world** is called `main`. Its folder is `worlds/main`, and it also keeps the players. A new world is flat, unless `config.toml` names another generator.
+The **main world** is called `world`. Its folder is `worlds/world`, and it also keeps the players. A new world is flat.
+
+Before version 0.0.1 of meow it was called `main`. The server gives the folder `worlds/main` its new name the first time it starts. If you already had another world called `world`, give that one another name before. If you put back `worlds/main` from an old backup, call it `worlds/world`.
 
 ### A world is a Minecraft folder
 
@@ -17,9 +19,9 @@ Type these in the game as an operator, or in the server window without `/`.
 | Command | What it does |
 | --- | --- |
 | `/world list` | Shows the open worlds and their players |
-| `/world create <name>` | Makes a world in the folder `worlds`, flat unless `config.toml` says otherwise |
+| `/world create <name>` | Makes a world in the folder `worlds`, with flat land |
 | `/world tp <name> [player]` | Sends you, or a player, to a world |
-| `/world unload <name>` | Saves and closes a world. Its players go to `main` |
+| `/world unload <name>` | Saves and closes a world. Its players go to `world` |
 | `/world load <name>` | Opens a closed world |
 
 A name has 1 to 32 characters: small letters `a` to `z`, digits, `-`, and `_`.
@@ -30,19 +32,10 @@ Players keep their items when they change world. When they join again, they retu
 
 ## The land of a world
 
-The land is flat unless a world names another generator. meow brings `terrain`, with mountains, seas, forests, deserts, and snow. This gives the world `arena` mountains:
+The land of meow is flat. An imported world keeps its own land, and flat land appears around it.
 
-```toml
-[[worlds]]
-name = "arena"
-generator = "terrain"
-seed = 1234
-```
-
-- The world remembers the name, the seed, and the version of its generator. If you remove the lines from `config.toml`, the land stays the same.
-- If the name is not one that meow knows, the world does not open, so flat land never appears in the middle of the mountains.
-- Only the places that somebody changed are saved. If you write another generator or seed, or a new version of meow changes how it works, those places stay as they were and everything around them is new, with cliffs at the borders. The server warns you in the log. To undo it, write the old values again.
-- To start again with other land, stop the server and move the folder of the world away.
+- Only the places that somebody changed are saved. The rest is made again each time.
+- Older versions had a generator called `terrain`, with mountains and seas. A world that used it does not open by itself, so flat land never appears in the middle of the mountains without warning. To open it anyway, write `generator = "flat"` for that world in `config.toml`: the places that players changed stay as they were, and everything around them becomes flat.
 
 ## Copies
 

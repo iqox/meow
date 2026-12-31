@@ -740,7 +740,7 @@ fn water_keeps_flowing_after_the_world_closes_and_opens() {
     server.ticks(12);
     let before = reached(&server);
     assert!((1..7).contains(&before), "{before}");
-    server.console("world tp main Ana");
+    server.console("world tp world Ana");
     server.save();
     server.close_world("other");
 

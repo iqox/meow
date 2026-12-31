@@ -35,7 +35,7 @@ fn the_default_file_holds_the_default_values() {
     assert!(config.lan);
     assert_eq!(config.max_connections_per_address, 8);
     assert_eq!(config.max_copies, 128);
-    assert_eq!(config.world_folder, Path::new("worlds/main"));
+    assert_eq!(config.world_folder, Path::new("worlds/world"));
     assert_eq!(config.game_mode, GameMode::Creative);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));
@@ -405,7 +405,7 @@ fn a_world_cannot_be_written_twice_or_be_the_main_one() {
     let twice = world("arena") + &world("arena");
     let error = ServerConfig::parse(&twice).err();
     assert_eq!(error, Some(ConfigError::RepeatedWorld("arena".to_owned())));
-    let error = ServerConfig::parse(&world("main")).err();
+    let error = ServerConfig::parse(&world("world")).err();
     assert_eq!(error, Some(ConfigError::MainWorldName));
 }
 

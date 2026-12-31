@@ -104,7 +104,7 @@ fn server() -> (TestServer, Log) {
     let Ok(mut server) = TestServer::new(GameMode::Survival) else {
         unreachable!("the game data is valid");
     };
-    assert!(server.level_mut().install(guide("main", &log)).is_ok());
+    assert!(server.level_mut().install(guide("world", &log)).is_ok());
     for (name, mode) in [("arena", GameMode::Adventure), ("mine", GameMode::Survival)] {
         let guide = guide(name, &log);
         let added = server.add_world_with(name, mode, |level| level.install(guide));
@@ -193,8 +193,8 @@ fn a_player_goes_to_another_world_with_its_items_and_back() {
         taken(&log),
         ["arena sent 1", "arena left 1", "mine joined 1"]
     );
-    go(&mut server, ana, "main");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    go(&mut server, ana, "world");
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(count(&server, ana), 40);
     let mode = server.player(ana).map(|session| session.game_mode());
     assert_eq!(mode, Some(GameMode::Survival));
@@ -259,7 +259,7 @@ fn nothing_of_the_old_world_stays_on_the_screen() {
     };
     let decorated = Guide {
         decorates: true,
-        ..guide("main", &log)
+        ..guide("world", &log)
     };
     assert!(server.level_mut().install(decorated).is_ok());
     assert!(server.add_world("arena", GameMode::Survival).is_ok());
@@ -372,10 +372,10 @@ fn a_refused_player_returns_to_where_it_was() {
     assert!(server.hold(ana, "dirt", 7));
     server.ticks(20);
     for (world, place) in [
-        ("main", [3.5, SPAWN[1], 0.5]),
+        ("world", [3.5, SPAWN[1], 0.5]),
         ("mine", [1.5, SPAWN[1], 3.5]),
     ] {
-        if world != "main" {
+        if world != "world" {
             go(&mut server, ana, world);
         }
         server.walk_to(ana, SPAWN);
@@ -423,7 +423,7 @@ fn a_player_joins_the_world_it_left() {
     server.close_world("mine");
     let last = server.join_as(profile(ana, "Ana"));
     server.ticks(5);
-    assert_eq!(server.whereabouts(last), Some("main"));
+    assert_eq!(server.whereabouts(last), Some("world"));
     assert_eq!((position(&server, last), count(&server, last)), (SPAWN, 12));
 }
 
@@ -553,7 +553,7 @@ fn a_closed_world_returns_its_players() {
         closing,
         ["Closing the world arena, its players go to the main world"]
     );
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(count(&server, ana), 3);
     assert_eq!(taken(&log), ["arena left 1", "main joined 1"]);
     assert_eq!(
@@ -569,7 +569,7 @@ fn a_closed_world_returns_its_players() {
     );
     assert_eq!(
         server.console("world unload main"),
-        ["The world main stays open while the server runs"]
+        ["The world world stays open while the server runs"]
     );
 }
 
@@ -585,7 +585,7 @@ fn a_world_that_disappears_frees_its_players() {
     server.ticks(5);
     assert_eq!(
         (server.whereabouts(again), count(&server, again)),
-        (Some("main"), 5)
+        (Some("world"), 5)
     );
 }
 
@@ -649,8 +649,8 @@ fn commands_of_the_server_work_from_any_world() {
     server.run(ana, "/world tp arena Luis");
     assert_eq!(server.whereabouts(luis), Some("arena"));
     server.run(ana, "/world tp ARENA");
-    server.run(ana, "/world tp main");
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    server.run(ana, "/world tp world");
+    assert_eq!(server.whereabouts(ana), Some("world"));
     server.run(ana, "/kick Luis bye");
     assert!(
         server
@@ -684,7 +684,7 @@ fn an_operator_changed_in_one_world_changes_in_the_others() {
     go(&mut server, ana, "arena");
     let is_refused = |lines: Vec<String>| lines.iter().any(|line| line.contains("unknown"));
     assert!(is_refused(server.run(ana, "/gamemode creative")));
-    assert!(is_refused(server.run(ana, "/world tp main")));
+    assert!(is_refused(server.run(ana, "/world tp world")));
     server.console("op Ana");
     assert!(server.level_mut().take_changed_access().is_some());
     server.tick();
@@ -753,9 +753,9 @@ fn a_module_cannot_send_players_to_a_world_that_is_not_open() {
     let (mut server, log) = server();
     let ana = server.join("Ana");
     taken(&log);
-    for world in ["nowhere", "../x", "main"] {
+    for world in ["nowhere", "../x", "world"] {
         go(&mut server, ana, world);
-        assert_eq!(server.whereabouts(ana), Some("main"));
+        assert_eq!(server.whereabouts(ana), Some("world"));
     }
     assert_eq!(taken(&log), ["main kept 1"; 3]);
 }
@@ -777,7 +777,7 @@ fn a_stored_world_that_refuses_lets_the_player_into_the_main_one() {
     server.store(account(1), record);
     let ana = server.join("Ana");
     server.ticks(5);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert_eq!(position(&server, ana), SPAWN);
 }
 
@@ -876,7 +876,7 @@ fn a_module_of_another_world_can_stop_the_server_but_its_failure_only_closes_its
     assert_eq!(server.whereabouts(ana), Some("pit"));
     server.say(ana, "break");
     server.ticks(2);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert!(!server.level_mut().take_stop());
 }
 
@@ -946,6 +946,6 @@ fn a_sneaking_player_is_still_sneaking_in_the_next_world() {
     server.press(ana, INPUT_STOP_SNEAKING);
     server.ticks(1);
     assert_eq!(sneaks(&server), Some(false));
-    go(&mut server, ana, "main");
+    go(&mut server, ana, "world");
     assert_eq!(sneaks(&server), Some(false));
 }

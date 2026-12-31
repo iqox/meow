@@ -481,7 +481,7 @@ fn a_furnace_goes_on_after_a_stop_and_loses_nothing() -> TestResult {
     server.ticks(100);
     let before = inside(&server).ok_or("no furnace")?;
     assert!(before.is_cooking && before.cooked >= 90);
-    server.console("world tp main Ana");
+    server.console("world tp world Ana");
     server.ticks(2);
     let before = inside(&server).ok_or("no furnace")?;
     server.save();
@@ -627,7 +627,7 @@ impl Module for Copier {
     type Player = ();
 
     fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, _: &ChatLine) {
-        let copy = level.open_copy("main");
+        let copy = level.open_copy("world");
         if let (Ok(copy), Some(mut player)) = (copy, level.player(id)) {
             assert!(player.send_to(&copy));
         }
@@ -641,7 +641,7 @@ fn a_copy_of_a_world_has_its_own_furnace() -> TestResult {
     server
         .prepare(&modules)
         .map_err(|error| error.to_string())?;
-    server.add_template("main", GameMode::Survival, modules)?;
+    server.add_template("world", GameMode::Survival, modules)?;
     server.start();
     let id = server.join("Ana");
     put_block(&mut server, "furnace");
@@ -654,7 +654,7 @@ fn a_copy_of_a_world_has_its_own_furnace() -> TestResult {
     let names = ["raw_iron", "iron_ingot"];
     let held_in = |server: &TestServer, name: &str| {
         let level = match name {
-            "main" => Some(server.level()),
+            "world" => Some(server.level()),
             _ => server.world(name),
         };
         let furnace = level.and_then(|level| level.furnace(PLACE));
@@ -667,7 +667,7 @@ fn a_copy_of_a_world_has_its_own_furnace() -> TestResult {
     assert_eq!(held_in(&server, "main#1"), Some([1, 1]));
     assert!(take(&mut server, id, RESULT, 1));
     assert_eq!(held_in(&server, "main#1"), Some([1, 0]));
-    let left = held_in(&server, "main").ok_or("the first furnace is gone")?;
+    let left = held_in(&server, "world").ok_or("the first furnace is gone")?;
     assert_eq!(left.iter().sum::<u16>(), 2);
     Ok(())
 }

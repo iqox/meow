@@ -7,7 +7,7 @@ use meow_protocol::{GameMode, GamePacket};
 use meow_testing::{SPAWN, TestServer};
 
 const PLACES: [f32; 5] = [0.5, 24.5, 70.5, 150.5, 320.5];
-const WORLDS: [&str; 2] = ["main", "arena"];
+const WORLDS: [&str; 2] = ["world", "arena"];
 const SURELY_SEEN: i32 = 2;
 const SURELY_HIDDEN: i32 = 8;
 

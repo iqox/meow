@@ -39,7 +39,7 @@ impl Module for Arena {
             "end" => {
                 let own = level.name().to_string();
                 level.notify(&own, Kit("last".to_owned()));
-                level.notify("main", Prize(5));
+                level.notify("world", Prize(5));
                 level.close_world(&own);
             }
             _ => {}
@@ -56,7 +56,7 @@ impl Module for Arena {
 
     fn stopping(&mut self, level: &mut Control<'_, Self>) {
         if level.name().is_copy() {
-            level.notify("main", Prize(7));
+            level.notify("world", Prize(7));
         }
     }
 
@@ -90,7 +90,7 @@ impl Module for Echo {
     type Player = u32;
 
     fn joined(&mut self, level: &mut Control<'_, Self>, id: PlayerId) {
-        level.notify("main", id);
+        level.notify("world", id);
     }
 
     fn heard(&mut self, level: &mut Control<'_, Self>, heard: &Note) {
@@ -98,7 +98,7 @@ impl Module for Echo {
             if let Some(count) = level.data(*id) {
                 *count += 1;
             }
-            level.notify("main", *id);
+            level.notify("world", *id);
         }
     }
 
@@ -129,8 +129,8 @@ impl Module for Desk {
     fn said(&mut self, level: &mut Control<'_, Self>, id: PlayerId, line: &ChatLine) {
         match line.message.as_str() {
             "arena" => assert!(level.send_player(id, "arena")),
-            "enter" => assert!(level.notify("main", Entrant(id))),
-            "ready" => assert!(level.notify("main", id)),
+            "enter" => assert!(level.notify("world", Entrant(id))),
+            "ready" => assert!(level.notify("world", id)),
             _ => {}
         }
     }
@@ -180,9 +180,9 @@ fn a_note_reaches_the_modules_of_the_world_it_names() {
     let ana = server.join("Ana");
     taken(&log);
     order(&mut server, ana, "kit arena");
-    assert_eq!(taken(&log), ["known true", "arena heard sword from main"]);
+    assert_eq!(taken(&log), ["known true", "arena heard sword from world"]);
     order(&mut server, ana, "kit main");
-    assert_eq!(taken(&log), ["known true", "main heard sword from main"]);
+    assert_eq!(taken(&log), ["known true", "main heard sword from world"]);
     for name in ["kit nowhere", "kit arena#9", "kit"] {
         order(&mut server, ana, name);
         assert_eq!(taken(&log), ["known false"]);
@@ -198,7 +198,7 @@ fn a_note_for_everyone_is_heard_once_in_each_world() {
     order(&mut server, ana, "all");
     let mut heard = taken(&log);
     heard.sort_unstable();
-    let from_main = ["arena", "main", "mine"].map(|world| format!("{world} heard bow from main"));
+    let from_main = ["arena", "world", "mine"].map(|world| format!("{world} heard bow from world"));
     assert_eq!(heard, from_main);
 
     server.console("world tp arena Ana");
@@ -207,17 +207,18 @@ fn a_note_for_everyone_is_heard_once_in_each_world() {
     order(&mut server, ana, "all");
     let mut heard = taken(&log);
     heard.sort_unstable();
-    let from_arena = ["arena", "main", "mine"].map(|world| format!("{world} heard bow from arena"));
+    let from_arena =
+        ["arena", "world", "mine"].map(|world| format!("{world} heard bow from arena"));
     assert_eq!(heard, from_arena);
 }
 
 #[test]
 fn a_copy_hears_its_notes_before_its_players_arrive() {
-    for world in ["main", "mine"] {
+    for world in ["world", "mine"] {
         let log = Log::default();
         let mut server = server(|| arenas(&log));
         let ana = server.join("Ana");
-        if world != "main" {
+        if world != "world" {
             server.console("world tp mine Ana");
             server.ticks(2);
         }
@@ -250,7 +251,7 @@ fn a_world_that_closes_can_still_tell_its_result() {
         .filter(|line| line.contains("prizes"))
         .collect();
     assert_eq!(prizes, ["main prizes 5", "main prizes 12"]);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
 }
 
 #[test]

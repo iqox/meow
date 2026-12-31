@@ -23,7 +23,6 @@ pub mod paintings;
 pub mod plants;
 mod potions;
 pub mod projectiles;
-pub mod terrain;
 mod trees;
 
 use meow_player::{Feature, Module, Modules, Setup, SetupError};
@@ -43,7 +42,7 @@ pub fn with_appetite(
     appetite: fn() -> hunger::Appetite,
 ) -> Result<Modules, SetupError> {
     let mut before = Modules::default();
-    let mut after = Modules::default().with(terrain::module);
+    let mut after = Modules::default();
     for feature in Feature::ALL {
         if !is_wanted(feature) || setup.is_off(feature) {
             continue;

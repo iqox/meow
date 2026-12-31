@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use crate::error::ConfigError;
 
 pub const WORLD_NAME_CHARACTERS: RangeInclusive<usize> = 1..=32;
-const MAIN: &str = "main";
+const MAIN: &str = "world";
 const COPY_MARK: char = '#';
 const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
 const NUMBERED_DEVICES: [&str; 2] = ["com", "lpt"];

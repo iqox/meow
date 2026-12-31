@@ -1,15 +1,50 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bytes::{Bytes, BytesMut};
 use meow_binary::Reader;
-use meow_gameplay::terrain;
-use meow_player::Modules;
 use meow_protocol::{
     BatchCodec, BatchLimits, BatchMode, BatchStage, ChunkCache, ClientCacheBlobStatus,
     CompressionAlgorithm, GamePacket, LevelChunk, PacketHeader, ProtocolError,
 };
 use meow_server::CACHED_CHUNKS_PER_BATCH;
-use meow_world::World;
+use meow_world::{Column, Generator, MIN_Y, World};
+
+struct Hills {
+    air: u32,
+    grass: u32,
+    dirt: u32,
+    stone: u32,
+    ores: [u32; 2],
+}
+
+impl Generator for Hills {
+    fn column(&self, seed: u64, [column_x, column_z]: [i32; 2]) -> Column {
+        let mut column = Column::empty(self.air);
+        let mut dice = seed ^ u64::from((column_x * 31 + column_z).cast_unsigned());
+        for x in 0..16 {
+            for z in 0..16 {
+                let [far_x, far_z] = [column_x * 16 + x, column_z * 16 + z];
+                let slope = (far_x * far_x + 3 * far_z * far_z) / 97 + far_x * far_z / 53;
+                let top = 64 + (slope.rem_euclid(48) - 24).abs();
+                for y in MIN_Y..=top {
+                    dice = dice.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+                    let block = match top - y {
+                        0 => self.grass,
+                        1..=3 => self.dirt,
+                        _ => match dice >> 58 {
+                            0 => self.ores[0],
+                            1 => self.ores[1],
+                            _ => self.stone,
+                        },
+                    };
+                    column.set([x, y, z], block);
+                }
+            }
+        }
+        column
+    }
+}
 
 fn packet(packet: GamePacket) -> Bytes {
     let mut raw = BytesMut::new();
@@ -305,9 +340,14 @@ fn measure_first_visit_and_return_with_compression() {
     let block = |name| palette.default_state(name).unwrap();
     let air = block("minecraft:air");
     let dirt = block("minecraft:dirt");
-    let mut setup = Modules::default().with(terrain::module).prepare().unwrap();
-    let generators = setup.take_generators().create(&palette).unwrap();
-    let terrain = World::new(air, 1234, generators.find("terrain").unwrap());
+    let hills = Hills {
+        air,
+        grass: block("minecraft:grass_block"),
+        dirt,
+        stone: block("minecraft:stone"),
+        ores: ["minecraft:coal_ore", "minecraft:iron_ore"].map(block),
+    };
+    let hills = World::new(air, 1234, Arc::new(hills));
     let flat = World::flat(
         air,
         &[
@@ -317,7 +357,7 @@ fn measure_first_visit_and_return_with_compression() {
             block("minecraft:grass_block"),
         ],
     );
-    for (name, world) in [("terrain", terrain), ("flat", flat)] {
+    for (name, world) in [("hills", hills), ("flat", flat)] {
         let chunks: Vec<_> = (-4..=4)
             .flat_map(|x| (-4..=4).map(move |z| [x, z]))
             .map(|[x, z]| world.generate([x, z]).packet(x, z))
@@ -330,7 +370,7 @@ fn measure_first_visit_and_return_with_compression() {
         let first = visit(&chunks, &mut cache, &mut known);
         let returned = visit(&chunks, &mut cache, &mut known);
         println!("{name}: plain {plain:?}, first {first:?}, returned {returned:?}");
-        if name == "terrain" {
+        if name == "hills" {
             assert!(first.bytes() * 100 <= plain.bytes() * 103);
             assert!(returned.bytes() * 4 <= plain.bytes());
             assert_eq!(

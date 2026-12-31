@@ -84,7 +84,7 @@ pub(crate) struct WorldOptions {
 impl Default for WorldOptions {
     fn default() -> Self {
         Self {
-            folder: "worlds/main".to_owned(),
+            folder: "worlds/world".to_owned(),
             game_mode: "creative".to_owned(),
             generator: None,
             seed: None,

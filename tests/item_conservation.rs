@@ -750,7 +750,7 @@ impl Shop {
             }
             30 if may_go && self.dice.chance(50) => {
                 let is_away = self.server.whereabouts(id) == Some("arena");
-                let world = if is_away { "main" } else { "arena" };
+                let world = if is_away { "world" } else { "arena" };
                 self.server.console(&format!("world tp {world} {name}"));
                 self.settle(3);
             }
@@ -872,7 +872,7 @@ impl Shop {
             }
             let open = session.open_container().filter(|_| screen.window.is_some());
             let level = self.server.level();
-            let is_here = self.server.whereabouts(*id) == Some("main");
+            let is_here = self.server.whereabouts(*id) == Some("world");
             let chest = open.filter(|_| is_here);
             let Some(items) = chest.and_then(|open| level.chest_items(open)) else {
                 continue;

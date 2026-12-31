@@ -414,7 +414,7 @@ fn a_module_that_fails_in_a_world_does_not_keep_the_camera() {
     server.ticks(14);
     assert_eq!(sets(&server.packets(ana)).len(), 1);
     server.ticks(20);
-    assert_eq!(server.whereabouts(ana), Some("main"));
+    assert_eq!(server.whereabouts(ana), Some("world"));
     assert!(is_given_back(&server.packets(ana)));
 }
 

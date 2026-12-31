@@ -156,12 +156,14 @@ fn the_folder_of_a_world_is_removed_without_the_files_of_others() {
     let backups = BackupFolder::new(folder.0.clone());
     let mut made = Vec::new();
     for day in 0..3 {
-        let backup = backups.begin(on_day(day), &["worlds/main".into()]).unwrap();
-        let place = backup.place_for(Path::new("worlds/main")).unwrap();
+        let backup = backups
+            .begin(on_day(day), &["worlds/world".into()])
+            .unwrap();
+        let place = backup.place_for(Path::new("worlds/world")).unwrap();
         save(&mut open(&place), "minecraft:stone", b"sword", 5);
         made.push(backup.finish().unwrap());
     }
-    let mine = folder.file(&made[0]).join("worlds/main/db/notes.txt");
+    let mine = folder.file(&made[0]).join("worlds/world/db/notes.txt");
     fs::write(&mine, "mine").unwrap();
     assert_eq!(backups.prune(1).unwrap(), 2);
     assert!(!folder.file(&made[1]).exists());
@@ -170,8 +172,8 @@ fn the_folder_of_a_world_is_removed_without_the_files_of_others() {
             .unwrap()
             .count()
     };
-    assert_eq!((left("worlds/main"), left("worlds/main/db")), (1, 1));
-    let last = folder.file(&made[2]).join("worlds/main");
+    assert_eq!((left("worlds/world"), left("worlds/world/db")), (1, 1));
+    let last = folder.file(&made[2]).join("worlds/world");
     assert!(holds(&mut open(&last), "minecraft:stone", b"sword", 5));
 }
 

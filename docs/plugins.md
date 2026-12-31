@@ -842,7 +842,7 @@ fn told(world: String, message: String, kit: &mut ArenaKit) {
 #[command("Wins the match and goes back")]
 fn win(player: Player) {
     if is_copy() {
-        tell_world("main", format!("{} won!", player.name()));
+        tell_world("world", format!("{} won!", player.name()));
         close_copy(world_name());
     }
 }
