@@ -956,7 +956,9 @@ impl DroppedItems {
     }
 
     fn is_destroyed(&self, terrain: &Terrain<'_>, item: &DroppedItem) -> bool {
-        let here = terrain.name_at(item.position.map(|value| value as f32));
+        let probe_block = |point: [f64; 3]| block_at(point.map(|value| f64::from(value as f32)));
+        let center = probe_block(item.position);
+        let here = terrain.name_at_block(center);
         if here == Some("minecraft:cactus") {
             return true;
         }
@@ -969,8 +971,8 @@ impl DroppedItems {
             [x, y, z - reach],
             [x, y, z + reach],
         ];
-        if cactus_probes.into_iter().any(|probe| {
-            terrain.name_at(probe.map(|value| value as f32)) == Some("minecraft:cactus")
+        if cactus_probes.into_iter().map(probe_block).any(|block| {
+            block != center && terrain.name_at_block(block) == Some("minecraft:cactus")
         }) {
             return true;
         }
@@ -1189,7 +1191,11 @@ impl Terrain<'_> {
     }
 
     pub(crate) fn name_at(&self, position: [f32; 3]) -> Option<&str> {
-        let block = self.world.block(block_at(position.map(f64::from)))?;
+        self.name_at_block(block_at(position.map(f64::from)))
+    }
+
+    fn name_at_block(&self, position: [i32; 3]) -> Option<&str> {
+        let block = self.world.block(position)?;
         Some(&self.blocks.state(block)?.name)
     }
 
