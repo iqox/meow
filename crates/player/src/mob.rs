@@ -14,7 +14,7 @@ use xo_world::{MIN_Y, World};
 
 use crate::combat::Combat;
 use crate::dropped_item::{Body, IDENTIFIER, MOTION, POSITION, Terrain, read_vector, to_wire};
-use crate::level::{Moving, chunk_of, is_inside};
+use crate::level::{chunk_of, is_inside};
 use crate::projectile::Target;
 
 mod navigation;
@@ -1008,17 +1008,15 @@ impl Mob {
                 id: id.cast_signed(),
             }))
     }
-}
 
-impl Moving for Mob {
-    fn position(&self) -> [f32; 3] {
+    pub(crate) fn position(&self) -> [f32; 3] {
         to_wire(self.position)
     }
 
     #[allow(clippy::cast_possible_truncation)]
-    fn appearance(&self, id: u64) -> GamePacket {
+    pub(crate) fn appearance(&self, id: u64, ambient_sound: bool) -> GamePacket {
         let mut metadata = self.flags();
-        if let Some(interval) = self.species.ambient {
+        if ambient_sound && let Some(interval) = self.species.ambient {
             metadata.0.insert(
                 METADATA_AMBIENT_SOUND_INTERVAL,
                 MetadataValue::Float(interval),
@@ -1066,7 +1064,7 @@ impl Moving for Mob {
         }))
     }
 
-    fn movement(&self, id: u64) -> Option<GamePacket> {
+    pub(crate) fn movement(&self, id: u64) -> Option<GamePacket> {
         self.moved.map(|position| {
             GamePacket::MoveActorAbsolute(MoveActorAbsolute {
                 runtime_id: id,

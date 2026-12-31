@@ -1,7 +1,10 @@
 use std::time::Instant;
 
 use xo_player::{Control, Module};
-use xo_protocol::{ACTOR_EVENT_DEATH, GameMode, GamePacket, InventoryTransaction};
+use xo_protocol::{
+    ACTOR_EVENT_DEATH, GameMode, GamePacket, InventoryTransaction, METADATA_AMBIENT_SOUND_EVENT,
+    METADATA_AMBIENT_SOUND_INTERVAL, METADATA_AMBIENT_SOUND_INTERVAL_RANGE,
+};
 use xo_testing::{TestServer, catalog};
 
 const AT: [f32; 3] = [2.5, 64.0, 0.5];
@@ -98,6 +101,32 @@ fn a_command_and_a_module_can_create_creatures() {
     let packets = server.packets(player);
     assert_eq!(actors(&packets, "minecraft:cow").len(), 1);
     assert_eq!(actors(&packets, "minecraft:pig").len(), 1);
+}
+
+#[test]
+fn ambient_sound_fields_are_sent_only_with_mob_ai() {
+    for enabled in [false, true] {
+        let mut server = TestServer::new(GameMode::Creative).unwrap();
+        server.level_mut().enable_mob_ai(enabled);
+        let player = server.join("Ana");
+        let cow = server.level_mut().spawn_mob("cow", AT).unwrap();
+        server.tick();
+        let actor = server
+            .packets(player)
+            .into_iter()
+            .find_map(|packet| match packet {
+                GamePacket::AddActor(actor) if actor.runtime_id == cow => Some(actor),
+                _ => None,
+            })
+            .unwrap();
+        for field in [
+            METADATA_AMBIENT_SOUND_EVENT,
+            METADATA_AMBIENT_SOUND_INTERVAL,
+            METADATA_AMBIENT_SOUND_INTERVAL_RANGE,
+        ] {
+            assert_eq!(actor.metadata.0.contains_key(&field), enabled);
+        }
+    }
 }
 
 #[test]

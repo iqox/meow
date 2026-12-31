@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use xo_protocol::{Enchantment, GameMode, GamePacket, RemoveActor};
 
 use super::attack::reach_of;
-use super::{Level, LevelEvent, Moving, PlayerId};
+use super::{Level, LevelEvent, PlayerId};
 use crate::combat::{Cause, Harm, MOB_ATTACK};
 use crate::dropped_item::{Terrain, to_wire};
 use crate::hit::push_from;
@@ -163,7 +163,7 @@ impl Level {
                         member.visible_mobs.entry(new)
                         && let Some(mob) = self.mobs.all.get(&new)
                     {
-                        packets.push(mob.appearance(new));
+                        packets.push(mob.appearance(new, compact));
                         entry.insert(mob.pose(false));
                         added.insert(new);
                     }
