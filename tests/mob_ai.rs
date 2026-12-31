@@ -263,13 +263,14 @@ fn a_hunter_steps_up_one_block() {
 fn a_hunter_routes_around_a_wall_when_the_direct_step_fails() {
     let mut server = arena(GameMode::Survival, false);
     let viewer = server.join("Ana");
-    server.console("fill 2 64 -1 2 67 1 stone");
     let zombie = server
         .level_mut()
         .spawn_mob("zombie", [5.5, 64.0, 0.5])
         .unwrap();
     server.level_mut().enable_mob_ai(true);
-    server.ticks(140);
+    server.ticks(12);
+    server.console("fill 2 64 -1 2 67 1 stone");
+    server.ticks(128);
     let positions = moves(&server.packets(viewer), zombie);
     assert!(
         positions
@@ -573,4 +574,97 @@ fn actor_delta_only_encodes_the_coordinates_and_angles_that_changed() {
         &bytes[..],
         &[111, 7, 1, 0, 0, 192, 63, 0, 0, 0, 0, 1, 128, 1, 0, 0, 0, 2]
     );
+}
+
+#[test]
+fn a_zombie_does_not_track_a_player_it_has_never_seen() {
+    let mut server = arena(GameMode::Survival, false);
+    let viewer = server.join("Ana");
+    server.console("fill 2 64 -8 2 68 8 stone");
+    let zombie = server
+        .level_mut()
+        .spawn_mob("zombie", [5.5, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(25);
+    let positions = moves(&server.packets(viewer), zombie);
+    assert!(positions.iter().all(|p| p[0] > 5.0), "{positions:?}");
+}
+
+#[test]
+fn a_zombie_chases_a_visible_player_past_two_hidden_players() {
+    let mut server = arena(GameMode::Survival, false);
+    let hidden = [server.join("Ana"), server.join("Beto")];
+    let visible = server.join("Celia");
+    server.console("tp Beto 0.5 64 1.5");
+    server.console("tp Celia 5.5 64 8.5");
+    for id in hidden {
+        assert!(server.player(id).unwrap().position()[0] < 1.0);
+    }
+    assert!(server.player(visible).unwrap().position()[2] > 8.0);
+    server.console("fill 2 64 -3 2 68 4 stone");
+    let zombie = server
+        .level_mut()
+        .spawn_mob("zombie", [5.5, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(85);
+    assert!(
+        moves(&server.packets(visible), zombie)
+            .iter()
+            .any(|at| at[2] > 6.0)
+    );
+    assert!(server.player(visible).unwrap().health() < 20.0);
+}
+
+#[test]
+fn a_pig_follows_a_carrot() {
+    let mut server = arena(GameMode::Survival, false);
+    let viewer = server.join("Ana");
+    let pig = server
+        .level_mut()
+        .spawn_mob("pig", [4.5, 64.0, 0.5])
+        .unwrap();
+    assert!(server.hold(viewer, "carrot", 1));
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(24);
+    assert!(
+        moves(&server.packets(viewer), pig)
+            .iter()
+            .any(|p| p[0] < 3.0)
+    );
+}
+
+#[test]
+fn a_skeleton_moves_away_from_a_nearby_wolf() {
+    let mut server = arena(GameMode::Creative, false);
+    let viewer = server.join("Ana");
+    server.console("time set midnight");
+    let skeleton = server
+        .level_mut()
+        .spawn_mob("skeleton", [4.5, 64.0, 0.5])
+        .unwrap();
+    server
+        .level_mut()
+        .spawn_mob("wolf", [5.5, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(24);
+    let positions = moves(&server.packets(viewer), skeleton);
+    assert!(positions.iter().any(|at| at[0] < 2.8), "{positions:?}");
+}
+
+#[test]
+fn a_drowned_swims_across_water_while_chasing() {
+    let mut server = arena(GameMode::Survival, false);
+    let viewer = server.join("Ana");
+    server.console("fill 1 64 -2 8 65 2 water");
+    let drowned = server
+        .level_mut()
+        .spawn_mob("drowned", [6.5, 64.0, 0.5])
+        .unwrap();
+    server.level_mut().enable_mob_ai(true);
+    server.ticks(45);
+    let positions = moves(&server.packets(viewer), drowned);
+    assert!(positions.iter().any(|at| at[0] < 3.5), "{positions:?}");
 }

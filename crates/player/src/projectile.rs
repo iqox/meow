@@ -993,7 +993,7 @@ pub(crate) fn first_solid(
         .min_by(|(left, _), (right, _)| left.total_cmp(right))
 }
 
-fn entry(body: Body, start: [f64; 3], step: [f64; 3]) -> Option<(f64, u8)> {
+pub(crate) fn entry(body: Body, start: [f64; 3], step: [f64; 3]) -> Option<(f64, u8)> {
     let (mut enters, mut leaves, mut face) = (0.0_f64, 1.0_f64, 1);
     for (axis, faces) in [(0, [4, 5]), (1, [0, 1]), (2, [2, 3])] {
         if step[axis] == 0.0 {

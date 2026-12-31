@@ -1032,22 +1032,24 @@ impl Terrain<'_> {
         (low[0]..=high[0])
             .flat_map(move |x| (low[1]..=high[1]).map(move |y| (x, y)))
             .flat_map(move |(x, y)| (low[2]..=high[2]).map(move |z| [x, y, z]))
-            .flat_map(|block| {
-                let boxes = self
-                    .world
-                    .block(block)
-                    .map_or(&[CollisionBox::CUBE][..], |block| {
-                        self.collision.boxes(block)
-                    });
-                let origin = block.map(f64::from);
-                boxes.iter().map(move |shape| {
-                    let body = Body {
-                        low: shape.min.map(f64::from),
-                        high: shape.max.map(f64::from),
-                    };
-                    (block, body.moved(origin))
-                })
-            })
+            .flat_map(|block| self.shapes_at(block).map(move |body| (block, body)))
+    }
+
+    pub(crate) fn shapes_at(&self, block: [i32; 3]) -> impl Iterator<Item = Body> + '_ {
+        let boxes = self
+            .world
+            .block(block)
+            .map_or(&[CollisionBox::CUBE][..], |block| {
+                self.collision.boxes(block)
+            });
+        let origin = block.map(f64::from);
+        boxes.iter().map(move |shape| {
+            Body {
+                low: shape.min.map(f64::from),
+                high: shape.max.map(f64::from),
+            }
+            .moved(origin)
+        })
     }
 
     pub(crate) fn bodies(&self, area: Body) -> Vec<Body> {

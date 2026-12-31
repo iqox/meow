@@ -128,10 +128,43 @@ fn the_creature_table_covers_the_eggs_and_names_real_items() {
         assert!(
             matches!(
                 behavior,
-                "archer" | "flyer" | "grazer" | "hunter" | "still" | "swimmer" | "wander"
+                "archer" | "flyer" | "grazer" | "hover" | "hunter" | "still" | "swimmer" | "wander"
             ),
             "{name}: {behavior}"
         );
+        let navigation = fields.next().unwrap();
+        assert!(
+            matches!(
+                navigation,
+                "walk" | "generic" | "climb" | "fly" | "hover" | "float" | "amphibious"
+            ),
+            "{name}: {navigation}"
+        );
+        for food in fields
+            .next()
+            .unwrap()
+            .split(',')
+            .filter(|food| *food != "-")
+        {
+            if server.level().item(food, 1).is_none() {
+                missing.insert(food);
+            }
+        }
+        fields.next().unwrap();
+        for block in fields
+            .next()
+            .unwrap()
+            .split(',')
+            .filter(|block| *block != "-")
+        {
+            assert!(server.level().block(block).is_some(), "{name}: {block}");
+        }
+        let home = fields.next().unwrap().parse::<f64>().unwrap();
+        assert!((0.0..=32.0).contains(&home), "{name}: {home}");
+        for feature in ["shade", "leap", "doors"] {
+            let flag = fields.next().unwrap();
+            assert!(flag == "-" || flag == feature, "{name}: {flag}");
+        }
         let pace = fields.next().unwrap().parse::<f64>().unwrap();
         assert!(
             pace.is_finite() && (0.0..=0.5).contains(&pace),
@@ -164,7 +197,7 @@ fn the_creature_table_covers_the_eggs_and_names_real_items() {
             }
         }
     }
-    assert!(missing.is_empty(), "unknown loot names: {missing:?}");
+    assert!(missing.is_empty(), "unknown item names: {missing:?}");
     assert_eq!(known, expected);
 }
 

@@ -117,9 +117,14 @@ impl<M: Module> Control<'_, M> {
     ) {
         if let Some(mob) = self.level.mobs.all.get(&id) {
             let push = push.map(|axis| axis * (1.0 - mob.resistance()));
-            self.level
-                .mobs
-                .strike(id, damage, push, fire, shooter.map(|_| 0), self.level.ticks);
+            self.level.mobs.strike(
+                id,
+                damage,
+                push,
+                fire,
+                shooter.map(|player| (player, 0)),
+                self.level.ticks,
+            );
         }
     }
 

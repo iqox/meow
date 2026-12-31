@@ -7,6 +7,7 @@ use super::{Level, LevelEvent, Moving, PlayerId};
 use crate::combat::{Cause, Harm, MOB_ATTACK};
 use crate::dropped_item::{Terrain, to_wire};
 use crate::hit::push_from;
+use crate::interaction::{is_other_half, opened_like, used_block};
 use crate::mob::{Act, MAX_SEEN, NearbyPlayer};
 use crate::projectile::Projectile;
 use crate::stored_item::item_named;
@@ -74,7 +75,7 @@ impl Level {
             strike.power(),
             push,
             fire,
-            Some(looting),
+            Some((id, looting)),
             self.ticks,
         ) {
             self.wear_weapon(id, out);
@@ -215,7 +216,7 @@ impl Level {
         if !self.mobs.cadence.due(self.ticks) {
             return;
         }
-        let wheat = item_named("minecraft:wheat", &self.catalog).map(|item| item.network_id);
+        let items = &self.catalog.items;
         let players: Vec<_> = self
             .members
             .iter()
@@ -229,12 +230,16 @@ impl Level {
                     id,
                     eye: player.eye().map(f64::from),
                     feet: player.position().map(f64::from),
-                    wheat: wheat.is_some_and(|wheat| {
-                        player
-                            .inventory()
-                            .held()
-                            .is_some_and(|held| held.network_id == wheat)
-                    }),
+                    held: player
+                        .inventory()
+                        .held()
+                        .and_then(|held| {
+                            items
+                                .iter()
+                                .find(|item| i32::from(item.runtime_id) == held.network_id)
+                        })
+                        .map(|item| item.name.as_str())
+                        .and_then(|item| item.strip_prefix("minecraft:")),
                     target: matches!(mode, GameMode::Survival | GameMode::Adventure),
                     visible: &member.visible_mobs,
                 })
@@ -246,9 +251,15 @@ impl Level {
             blocks: &self.catalog.blocks,
             collision: &self.catalog.collision,
         };
-        for action in self.mobs.plan(terrain, &players, self.ticks) {
+        for action in self.mobs.plan(
+            terrain,
+            &players,
+            self.ticks,
+            self.time().rem_euclid(24_000) < 12_000,
+        ) {
             match action {
                 Act::Hit(id, away) => self.creature_damage(id, away, false, out),
+                Act::OpenDoor(at) => self.open_creature_door(at, out),
                 Act::Shoot(id, origin, delta) => {
                     let flight = (delta[0].hypot(delta[2]) / 1.45).ceil().max(1.0);
                     let speed = [
@@ -264,6 +275,33 @@ impl Level {
                     );
                 }
             }
+        }
+    }
+
+    fn open_creature_door(&mut self, at: [i32; 3], out: &mut Vec<(PlayerId, LevelEvent)>) {
+        let palette = &self.catalog.blocks;
+        let Some(current) = self.world.block(at) else {
+            return;
+        };
+        let Some(used) = used_block(palette, current, 0.0)
+            .filter(|used| used.sound == xo_protocol::SOUND_DOOR_OPEN)
+        else {
+            return;
+        };
+        let [x, y, z] = at;
+        let Some((other, block)) = [([x, y + 1, z], true), ([x, y - 1, z], false)]
+            .into_iter()
+            .find_map(|(other, above)| {
+                let half = self.world.block(other)?;
+                is_other_half(palette, current, half, above)
+                    .then(|| opened_like(palette, half, used.block).map(|block| (other, block)))
+                    .flatten()
+            })
+        else {
+            return;
+        };
+        if self.set_blocks(&[(at, used.block), (other, block)]).is_ok() {
+            self.sound_at(used.sound, to_wire(at.map(f64::from)), out);
         }
     }
 

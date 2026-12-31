@@ -19,8 +19,9 @@ use crate::projectile::Target;
 
 mod navigation;
 mod thought;
+use navigation::Navigation;
 pub(crate) use thought::{Act, NearbyPlayer};
-use thought::{Behavior, Brain, Cadence};
+use thought::{Brain, Cadence, Goal};
 
 const FIRST_MOB: u64 = 1 << 47;
 const MAX_MOBS: usize = 5_000;
@@ -47,7 +48,15 @@ type Chunk = [i32; 2];
 #[derive(Debug)]
 struct Species {
     name: &'static str,
-    behavior: Behavior,
+    goals: &'static [Goal],
+    navigation: Navigation,
+    food: &'static str,
+    threat: &'static str,
+    avoid: &'static str,
+    home: f64,
+    sun: bool,
+    leaps: bool,
+    doors: bool,
     pace: f64,
     pause: u64,
     ambient: Option<f32>,
@@ -118,7 +127,15 @@ fn species() -> &'static [Species] {
                 let mut fields = line.split_ascii_whitespace();
                 Some(Species {
                     name: fields.next()?,
-                    behavior: Behavior::read(fields.next()?)?,
+                    goals: thought::goals(fields.next()?)?,
+                    navigation: Navigation::read(fields.next()?)?,
+                    food: fields.next()?,
+                    threat: fields.next()?,
+                    avoid: fields.next()?,
+                    home: fields.next()?.parse().ok()?,
+                    sun: fields.next()? == "shade",
+                    leaps: fields.next()? == "leap",
+                    doors: fields.next()? == "doors",
                     pace: fields.next()?.parse().ok()?,
                     pause: fields.next()?.parse().ok()?,
                     ambient: fields.next()?.parse().ok(),
@@ -251,6 +268,7 @@ pub(crate) struct Mob {
     flags_changed: bool,
     credited: Option<(u64, u8)>,
     brain: Brain,
+    home: [f64; 3],
 }
 
 #[derive(Debug)]
@@ -389,7 +407,7 @@ impl Mobs {
         let chunk = chunk_of(mob.position());
         self.chunks.entry(chunk).or_default().insert(id);
         self.dirty.insert(chunk);
-        if mob.species.behavior != Behavior::Still {
+        if !mob.species.goals.is_empty() {
             self.cadence.insert(id);
         }
         self.all.insert(id, mob);
@@ -486,7 +504,7 @@ impl Mobs {
         amount: f32,
         push: [f32; 3],
         fire: u16,
-        looting: Option<u8>,
+        credit: Option<(crate::level::PlayerId, u8)>,
         tick: u64,
     ) -> bool {
         let Some(mob) = self.all.get_mut(&id) else {
@@ -495,11 +513,12 @@ impl Mobs {
         if !mob.hurt(amount, tick) {
             return false;
         }
-        if let Some(looting) = looting {
+        if let Some((_, looting)) = credit {
             mob.credited = Some((tick, looting));
         }
         mob.velocity = push.map(f64::from);
-        mob.brain.pushed(mob.velocity, tick);
+        mob.brain
+            .pushed(mob.velocity, tick, credit.map(|(id, _)| id));
         if mob.species.rules & FIREPROOF == 0 && fire > mob.fire {
             mob.flags_changed |= mob.fire == 0;
             mob.fire = fire;
@@ -586,6 +605,7 @@ impl Mob {
             flags_changed: false,
             credited: None,
             brain: Brain::default(),
+            home: position,
         }
     }
 
@@ -797,10 +817,12 @@ impl Mob {
         } else {
             -3.0
         };
-        let paddling = thinks && wet && !floats && self.species.behavior != Behavior::Swimmer;
-        let sinks = paddling && self.species.rules & WATER != 0;
+        let paddling = thinks && wet && !floats && !self.species.navigation.swims();
+        let sinks = paddling && !self.brain.floats && self.species.rules & WATER != 0;
         self.velocity[1] = if sinks {
             (self.velocity[1] - 0.02).clamp(-0.10, 0.10)
+        } else if thinks && self.brain.floats && underwater {
+            (self.velocity[1] + 0.04).clamp(-0.4, 0.12)
         } else if in_liquid {
             (self.velocity[1] + 0.02).clamp(-0.4, 0.12)
         } else if floats {
@@ -809,7 +831,9 @@ impl Mob {
             (self.velocity[1] - 0.08).max(terminal)
         };
         let drive = if thinks {
-            let target = self.brain.drive(tick, self.position);
+            let target = self
+                .brain
+                .drive(tick, self.position, self.species.navigation);
             self.brain.pace(
                 tick,
                 if self.species.hops && self.ground && tick < self.next_hop {
@@ -836,10 +860,17 @@ impl Mob {
             && !in_liquid
             && tick >= self.next_hop
             && step[0].hypot(step[2]) > 0.01;
-        if thinks && self.ground && (hop || step[1] > 0.6) {
+        let leap = thinks && self.leap() && self.ground && !in_liquid;
+        if thinks && self.ground && (hop || leap || step[1] > 0.6) {
             self.jumping = true;
             self.next_hop = tick + 22;
-            self.velocity[1] = if hop { 0.45 } else { 0.42 };
+            self.velocity[1] = if leap {
+                0.30
+            } else if hop {
+                0.45
+            } else {
+                0.42
+            };
             desired[1] = self.velocity[1];
             step = terrain.clip(body, desired);
         }
@@ -853,7 +884,7 @@ impl Mob {
         self.ground = desired[1] < 0.0 && step[1] > desired[1];
         self.jumping &= !self.ground && !in_liquid;
         let walking = thinks && step[0].hypot(step[2]) > 0.01;
-        let swimming = thinks && self.species.behavior == Behavior::Swimmer && underwater;
+        let swimming = thinks && self.species.navigation.swims() && underwater;
         self.flags_changed |= self.walking != walking || self.swimming != swimming;
         self.walking = walking;
         self.swimming = swimming;
@@ -924,7 +955,7 @@ impl Mob {
     }
 
     fn wire_position(&self, compact: bool) -> [f32; 3] {
-        if compact && self.species.behavior != Behavior::Still {
+        if compact && !self.species.goals.is_empty() {
             self.position()
                 .map(|axis| (axis * POSITION_STEPS_PER_BLOCK).round() / POSITION_STEPS_PER_BLOCK)
         } else {
