@@ -4,9 +4,9 @@
 
 [server]
 # Name shown in the server list, from 1 to 64 characters.
-name = "A meow server"
+name = "Meow"
 # Second line of the server list, up to 64 characters.
-description = "https://github.com/iqox/meow"
+description = "Meow"
 # Port used for both TCP and UDP.
 port = 19132
 # IPv4 or IPv6 address of this computer that the server listens on.

@@ -10,8 +10,8 @@ Stop the server, edit the file, and start it again. If an option is misspelled o
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `name` | `"A meow server"` | Name in the server list, 1 to 64 characters |
-| `description` | the address of the project | Second line, up to 64 characters |
+| `name` | `"Meow"` | Name in the server list, 1 to 64 characters |
+| `description` | `"Meow"` | Second line, up to 64 characters |
 | `port` | `19132` | Port, used for TCP and UDP |
 | `listen_address` | `""` | IPv4 or IPv6 address of this computer where the server listens, or empty for every IPv4 address. `"127.0.0.1"` lets in only this computer, without the LAN list |
 | `public_address` | `""` | Public IPv4 or IPv6 address that your router forwards here, or empty |

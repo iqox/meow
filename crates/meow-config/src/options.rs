@@ -56,8 +56,8 @@ pub(crate) struct ServerOptions {
 impl Default for ServerOptions {
     fn default() -> Self {
         Self {
-            name: "A meow server".to_owned(),
-            description: concat!("https:/", "/github.com/iqox/meow").to_owned(),
+            name: "Meow".to_owned(),
+            description: "Meow".to_owned(),
             port: 19_132,
             listen_address: String::new(),
             public_address: String::new(),

@@ -25,7 +25,8 @@ fn refused(source: &str) -> String {
 fn the_default_file_holds_the_default_values() {
     let config = parse(DEFAULT_FILE);
     assert_eq!(config, parse(""));
-    assert_eq!(config.name, "A meow server");
+    assert_eq!(config.name, "Meow");
+    assert_eq!(config.description, "Meow");
     assert_eq!((config.port, config.max_players), (19_132, 20));
     assert_eq!(config.listen_address, None);
     assert_eq!(config.public_address, None);
