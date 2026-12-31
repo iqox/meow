@@ -1177,7 +1177,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "meow"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -1216,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "meow-auth"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
  "meow-protocol",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "meow-binary"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "thiserror",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "meow-command"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-protocol",
  "thiserror",
@@ -1248,7 +1248,7 @@ dependencies = [
 
 [[package]]
 name = "meow-config"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-protocol",
  "serde",
@@ -1258,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "meow-contract"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "postcard",
  "serde",
@@ -1266,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "meow-gameplay"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-player",
  "meow-protocol",
@@ -1276,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "meow-leveldb"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "flate2",
  "meow-binary",
@@ -1285,7 +1285,7 @@ dependencies = [
 
 [[package]]
 name = "meow-nbt"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-binary",
  "thiserror",
@@ -1293,7 +1293,7 @@ dependencies = [
 
 [[package]]
 name = "meow-nethernet"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "meow-pack"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "flate2",
@@ -1326,7 +1326,7 @@ dependencies = [
 
 [[package]]
 name = "meow-player"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "meow-binary",
@@ -1344,7 +1344,7 @@ dependencies = [
 
 [[package]]
 name = "meow-plugin"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-contract",
  "meow-plugin-macros",
@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "meow-plugin-macros"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "meow-plugins"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "getrandom 0.3.4",
  "meow-command",
@@ -1379,7 +1379,7 @@ dependencies = [
 
 [[package]]
 name = "meow-protocol"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -1399,7 +1399,7 @@ dependencies = [
 
 [[package]]
 name = "meow-raknet"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "meow-binary",
@@ -1411,7 +1411,7 @@ dependencies = [
 
 [[package]]
 name = "meow-server"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "getrandom 0.3.4",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "meow-storage"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "meow-binary",
@@ -1455,7 +1455,7 @@ dependencies = [
 
 [[package]]
 name = "meow-testing"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "flate2",
  "meow-command",
@@ -1470,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "meow-vanilla"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "meow-binary",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "meow-workshop"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-plugins",
  "serde",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "meow-world"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "bytes",
  "meow-binary",

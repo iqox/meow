@@ -16,7 +16,7 @@ members = ["crates/meow-auth", "crates/meow-binary", "crates/meow-command", "cra
 exclude = ["examples/countdown", "examples/demo", "examples/duel", "examples/ruby", "examples/spleef", "examples/welcome", "modules", "target"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.100"
 

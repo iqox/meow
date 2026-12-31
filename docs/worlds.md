@@ -8,7 +8,7 @@ meow keeps each world as Minecraft does: a folder with `level.dat` and a databas
 
 - Stop the server before you copy, move, or open one of these folders, or use `backup now` and take the copy.
 - To see a world of meow in the game, copy its folder into `minecraftWorlds`. The format is the same, but this is not tested yet. Land that nobody changed is made by the game there, so it can look different. The players of meow and what the plugins save do not appear.
-- Up to version 0.0.2 a world was one `.redb` file. The server turns each one into a folder the first time, and keeps the file with `.old` at the end of its name. Delete it when you have seen that the world is fine.
+- Up to version 0.0.2 of `xo`, the old name of `meow`, a world was one `.redb` file. The server turns each one into a folder the first time, and keeps the file with `.old` at the end of its name. Delete it when you have seen that the world is fine.
 
 ## More worlds
 

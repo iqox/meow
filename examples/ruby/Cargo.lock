@@ -25,7 +25,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "meow-contract"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "postcard",
  "serde",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "meow-plugin"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "meow-contract",
  "meow-plugin-macros",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "meow-plugin-macros"
-version = "0.5.0"
+version = "0.0.1"
 dependencies = [
  "proc-macro2",
  "quote",
