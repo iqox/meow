@@ -15,7 +15,6 @@ use crate::access::ACCESS_PATH;
 use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed, wait_after_failures};
 use crate::ledger::{LedgerOrder, PLUGIN_DATA_FOLDER};
 use crate::level::{Answers, LevelCommand};
-use crate::options::{OPTIONS_FOLDER, read_options};
 use crate::world_folder;
 use crate::worlds::WorldOpener;
 use crate::{
@@ -40,7 +39,7 @@ pub(crate) struct Upkeep {
     pub(crate) opener: Arc<WorldOpener>,
     pub(crate) ledger: mpsc::WeakSender<LedgerOrder>,
     pub(crate) settings: watch::Sender<ServerConfig>,
-    pub(crate) option_files: Arc<OptionPlans>,
+    pub(crate) option_plans: Arc<OptionPlans>,
     pub(crate) options: watch::Sender<ModuleOptions>,
     pub(crate) is_closing: watch::Receiver<bool>,
 }
@@ -49,7 +48,7 @@ struct BackupReport {
     name: String,
     worlds: usize,
     missing: Vec<(WorldName, String)>,
-    unread: Vec<io::Error>,
+    unread: Option<io::Error>,
 }
 
 struct Copying {
@@ -139,9 +138,10 @@ impl Upkeep {
     }
 
     async fn reload(&self) -> Reply {
-        let files = Arc::clone(&self.option_files);
+        let plans = Arc::clone(&self.option_plans);
         let read = spawn_blocking(move || {
-            Ok((parse_config(Path::new(CONFIG_PATH))?, read_options(&files)?))
+            let options = plans.read().map_err(io::Error::other)?;
+            Ok((parse_config(Path::new(CONFIG_PATH))?, options))
         });
         let (written, options) = match read.await.map_err(io::Error::other).flatten() {
             Ok(read) => read,
@@ -214,13 +214,25 @@ impl Copying {
         let mut plugin_files = Vec::new();
         find_plugin_files(Path::new(PLUGIN_DATA_FOLDER), 0, &mut plugin_files)?;
         files.extend(plugin_files.iter().cloned());
-        let (settings, unread) = settings_to_copy()?;
-        files.extend(settings.iter().map(|(file, _)| file.clone()));
+        let (settings, unread) = match read_settings(Path::new(CONFIG_PATH), MAX_CONFIG_BYTES) {
+            Ok(settings) => (Some(settings), None),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => (None, None),
+            Err(err) => (None, Some(err)),
+        };
+        files.extend(settings.iter().map(|_| PathBuf::from(CONFIG_PATH)));
         let folder = BackupFolder::new(BACKUPS_FOLDER.into());
         let backup = folder.begin(SystemTime::now(), &files)?;
         let filled = self
             .fill(&backup, &worlds, &plugin_files)
-            .and_then(|missing| write_settings(&backup, &settings).map(|()| missing));
+            .and_then(|missing| {
+                if let Some(settings) = &settings {
+                    private_file::write(
+                        &backup.place_for(Path::new(CONFIG_PATH))?,
+                        settings.as_bytes(),
+                    )?;
+                }
+                Ok(missing)
+            });
         let missing = match filled {
             Ok(missing) => missing,
             Err(err) => {
@@ -314,39 +326,6 @@ fn find_plugin_files(
         if end.is_some_and(|end| PLUGIN_FILES.contains(&end)) && can_be_listed(&path) {
             found.push(path);
         }
-    }
-    Ok(())
-}
-
-type Settings = Vec<(PathBuf, String)>;
-
-fn settings_to_copy() -> Result<(Settings, Vec<io::Error>), io::Error> {
-    let mut files = vec![PathBuf::from(CONFIG_PATH)];
-    match std::fs::read_dir(OPTIONS_FOLDER) {
-        Ok(entries) => {
-            for entry in entries {
-                files.push(Path::new(OPTIONS_FOLDER).join(entry?.file_name()));
-            }
-        }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => return Err(err),
-    }
-    let is_toml = |file: &PathBuf| file.extension().is_some_and(|end| end == "toml");
-    files.retain(|file| is_toml(file) && can_be_listed(file) && file.is_file());
-    let mut settings = Vec::new();
-    let mut unread = Vec::new();
-    for file in files {
-        match read_settings(&file, MAX_CONFIG_BYTES) {
-            Ok(content) => settings.push((file, content)),
-            Err(err) => unread.push(err),
-        }
-    }
-    Ok((settings, unread))
-}
-
-fn write_settings(backup: &NewBackup, settings: &Settings) -> Result<(), io::Error> {
-    for (file, content) in settings {
-        private_file::write(&backup.place_for(file)?, content.as_bytes())?;
     }
     Ok(())
 }

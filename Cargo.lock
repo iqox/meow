@@ -1271,7 +1271,6 @@ dependencies = [
  "meow-player",
  "meow-protocol",
  "meow-world",
- "serde",
 ]
 
 [[package]]
@@ -1339,7 +1338,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "toml",
 ]
 
 [[package]]

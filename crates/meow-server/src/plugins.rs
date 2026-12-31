@@ -12,14 +12,11 @@ use crate::{MAX_CONFIG_BYTES, move_old_file, read_settings, write_defaults};
 
 pub const PLUGINS_FOLDER: &str = "plugins";
 const OPTIONS_FILE: &str = "config.toml";
+const OLD_SERVER_OPTIONS: &str = "combat";
 const EXTENSION: &str = "wasm";
 const WASM_MAGIC: &[u8] = b"\0asm";
 
-pub fn move_old_options(
-    old_folder: &Path,
-    data_folder: &Path,
-    server_options: &[&str],
-) -> io::Result<()> {
+pub fn move_old_options(old_folder: &Path, data_folder: &Path) -> io::Result<()> {
     let entries = match fs::read_dir(old_folder) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
         entries => entries?,
@@ -28,7 +25,7 @@ pub fn move_old_options(
         let old = entry?.path();
         let name = old.file_stem().and_then(|name| name.to_str());
         let Some(name) =
-            name.filter(|name| !server_options.contains(name) && check_options_name(name).is_ok())
+            name.filter(|name| *name != OLD_SERVER_OPTIONS && check_options_name(name).is_ok())
         else {
             continue;
         };

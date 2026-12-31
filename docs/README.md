@@ -90,7 +90,6 @@ The server creates these files in the folder you run it from:
 | `access.toml` | The operators, the banned players, and the allowlist. It is created with the first change. |
 | `plugin_data` | One folder for each plugin: its options in `config.toml` and what it saves, such as coins, in `saved`. Edit the options and type `reload`; stop the server before you edit what is in `saved`. |
 | `worlds` | The worlds, one Minecraft folder for each. `main` is the main one and also keeps the players. Do not copy them while the server runs, use `backup now`. |
-| `config` | The options of the parts of the server, such as `combat.toml`. Edit them and type `reload`. |
 | `plugins` | The plugins in use, one `.wasm` file for each. Change them and type `reload`. |
 | `backups` | The copies of the worlds, one folder for each backup. |
 | `logs` | What the terminal shows, one file for each day in UTC. The last 14 days are kept. They hold names and addresses of players, so do not publish them. |
@@ -131,7 +130,7 @@ To restore a backup:
 1. Stop the server.
 2. Move the file `access.toml` and the folders `worlds` and `plugin_data` of the server to another place.
 3. Copy the ones of the backup to where they were. The file `meow-backup.txt` is only a list and is not needed.
-4. If you lost your settings too, copy `config.toml` and the folder `config` of the backup.
+4. If you lost your settings too, copy `config.toml` of the backup.
 5. Start the server.
 
 To restore one world only, replace only its folder: move the present one away first, never mix the files of both. The players are in the main one, and what the plugins save is in `plugin_data`.
@@ -150,7 +149,7 @@ The original is only read. The copy becomes the main world, so the command refus
 
 ### Settings
 
-Edit `config.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Plugins keep their texts and options in the folder `config`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
+Edit `config.toml` and restart the server, or type `reload` to apply the name, the description, the player limit, the backups, and the logs at once. Plugins keep their texts and options in the folder `plugin_data`, and `reload` reads them too. The file explains each option: the name and description in the server list, the port, the player limit, Xbox accounts, connections per address, the worlds and their game modes, the view distance, the backups, and the days of logs to keep. The server does not start if an option is misspelled or has a value that is not allowed, and says which one. Set the `RUST_LOG` environment variable to `debug` to see more detail in the log.
 
 ### Installing Plugins
 

@@ -9,7 +9,6 @@ mod import;
 mod ledger;
 mod level;
 mod logs;
-mod options;
 mod packs;
 mod plugins;
 mod shutdown;
@@ -33,7 +32,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bytes::{Bytes, BytesMut};
 use meow_auth::{OidcKeys, RefresherConfig, spawn_key_refresher};
 use meow_config::{DEFAULT_FILE, Difficulty, GameplayConfig, ServerConfig};
-use meow_gameplay::{combat::COMBAT_OPTIONS, hunger, with_appetite};
+use meow_gameplay::{hunger, with_appetite};
 use meow_nethernet::{
     DISCOVERY_PORT, LanConfig, MAX_PEERS, NetherNetConnection, ServerIdentity, ServerStatus,
     Signaling, bind_lan, serve_lan,
@@ -69,7 +68,6 @@ pub use status::{TickSummary, TickTimes, WorldStatus, uptime};
 
 use crate::import::WorldToImport;
 use crate::level::{Events, Hub, LEVEL_COMMANDS, LevelCommand, Route, start_main};
-use crate::options::{OPTIONS_FOLDER, read_options};
 use crate::packs::Download;
 use crate::upkeep::{Upkeep, WAITING_REQUESTS};
 use crate::worlds::WorldOpener;
@@ -90,6 +88,7 @@ const LONG_PACKET_BYTES: usize = 16 * 1024;
 const PLAYER_EVENTS: usize = 256;
 const CONFIG_PATH: &str = "config.toml";
 const OLD_CONFIG_PATHS: [&str; 2] = ["configuration.toml", "xo.toml"];
+const OLD_OPTIONS_FOLDER: &str = "config";
 const LOGS_FOLDER: &str = "logs";
 const MAX_CONFIG_BYTES: u64 = 64 * 1024;
 const ALLOWLIST_WITHOUT_ACCOUNTS: &str = "the allowlist in access.toml is on, but it needs `xbox_auth = true` in config.toml to know who joins";
@@ -296,7 +295,7 @@ async fn serve() -> Result<(), io::Error> {
     let modules = Modules::default();
     let mut setup = modules.prepare().map_err(io::Error::other)?;
     let data_folder = Path::new(PLUGIN_DATA_FOLDER);
-    move_old_options(Path::new(OPTIONS_FOLDER), data_folder, &[COMBAT_OPTIONS])?;
+    move_old_options(Path::new(OLD_OPTIONS_FOLDER), data_folder)?;
     let initial_plugins = read_plugins(Path::new(PLUGINS_FOLDER), data_folder)?;
     initial_plugins
         .prepare_in(&mut setup)
@@ -323,8 +322,8 @@ async fn serve() -> Result<(), io::Error> {
     });
     plugins.map_err(io::Error::other)?;
     let ledger = LedgerThread::start(open_data()?, configs)?;
-    let option_files = Arc::new(setup.take_options());
-    let (options_tx, options) = watch::channel(read_options(&option_files)?);
+    let option_plans = Arc::new(setup.take_options());
+    let (options_tx, options) = watch::channel(option_plans.read().map_err(io::Error::other)?);
     let max_players = u32::from(config.max_players);
     let max_connections_per_ip = usize::from(config.max_connections_per_address);
     let mut advertisement = ServerAdvertisement {
@@ -377,7 +376,7 @@ async fn serve() -> Result<(), io::Error> {
         opener: Arc::clone(&opener),
         ledger: ledger.orders().downgrade(),
         settings: settings_tx,
-        option_files,
+        option_plans,
         options: options_tx,
         is_closing,
     };

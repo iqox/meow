@@ -147,22 +147,18 @@ impl Module for Rules {
 }
 
 #[test]
-fn the_owner_chooses_how_much_a_fall_hurts() {
+fn a_module_changes_how_much_a_fall_hurts() {
     for (modules, left) in [
-        (Modules::default(), 16.0),
+        (Modules::default(), 14.0),
         (Modules::default().with(|| Rules(8.0)), 18.0),
     ] {
         let modules = complete(modules, |part| part == Feature::Combat);
         let mut server = TestServer::with_modules(GameMode::Survival, &modules).unwrap();
         server.start();
         let ana = server.join("Ana");
-        server.write_options("combat", "safe_fall = 6");
-        server.reload_options().unwrap();
         server.fall(ana, 10.0);
         let health = server.player(ana).map(|session| session.health());
         assert_eq!(health, Some(left));
-        server.write_options("combat", "safe_fall = \"high\"");
-        assert!(server.reload_options().is_err());
     }
 }
 

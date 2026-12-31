@@ -2176,8 +2176,7 @@ fn old_options_move_to_the_folder_of_their_plugin() {
     std::fs::create_dir_all(new.join("lobby")).unwrap();
     std::fs::write(new.join("lobby/config.toml"), "present").unwrap();
     for _ in 0..2 {
-        meow_server::move_old_options(&old, &new, &[meow_gameplay::combat::COMBAT_OPTIONS])
-            .unwrap();
+        meow_server::move_old_options(&old, &new).unwrap();
         let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
         assert_eq!(read(new.join("arena/config.toml")), "arena.toml");
         assert_eq!(read(new.join("lobby/config.toml")), "present");

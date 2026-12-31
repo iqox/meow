@@ -140,10 +140,10 @@ fn a_backup_is_made_while_the_server_runs() {
         "plugin_data/arena/saved/coins.toml",
         "access.toml",
         "config.toml",
-        "config/combat.toml",
     ] {
         assert!(backup.join(file).is_file(), "{file}");
     }
+    assert!(!server.folder.join("config").exists());
 }
 
 #[test]

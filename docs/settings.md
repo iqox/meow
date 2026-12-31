@@ -131,7 +131,6 @@ Players download from the server at up to 640 KiB per second, so a pack of 10 Mi
 | --- | --- |
 | `access.toml` | Operators, bans, and allowlist. Stop the server before you edit it |
 | `plugins` | The [plugins](plugins.md) in use, one `.wasm` file each |
-| `config/combat.toml` | How many blocks a player can fall unhurt, and how much each block beyond them hurts. It starts at 4, one more than the game. Type `reload` after changing it |
 | `plugin_data/<plugin>/config.toml` | The texts and options of each plugin that has them. The server creates the file the first time; edit it and type `reload` |
 | `nethernet_identity.key` | The private key of your server. Never share it |
 

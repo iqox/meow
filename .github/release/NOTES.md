@@ -13,6 +13,6 @@ The [guide](https://github.com/iqox/meow/blob/main/docs/README.md) explains how 
 
 **If you come from xo**
 
-Type `backup now`, stop the server, and replace the program with `meow`. Your worlds, settings, backups, and compiled plugins keep working. To build a plugin again, change `xo` and `xo-plugin` to `meow` and `meow-plugin` in its `Cargo.toml`, and write `use meow::*;`.
+Type `backup now`, stop the server, and replace the program with `meow`. Your worlds, settings, backups, and compiled plugins keep working. The folder `config` is not used any more, so you can delete it. To build a plugin again, change `xo` and `xo-plugin` to `meow` and `meow-plugin` in its `Cargo.toml`, and write `use meow::*;`.
 
 Check your download with `SHA256SUMS`. License: MIT.

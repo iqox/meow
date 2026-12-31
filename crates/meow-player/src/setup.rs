@@ -5,7 +5,6 @@ use bytes::Bytes;
 use meow_pack::{Pack, PackSet};
 use meow_protocol::SpawnCatalog;
 use meow_world::Generator;
-use serde::de::DeserializeOwned;
 
 use crate::custom::{CustomContent, CustomItem};
 use crate::custom_block::CustomBlock;
@@ -77,14 +76,6 @@ impl Setup {
     #[must_use]
     pub fn is_off(&self, feature: Feature) -> bool {
         self.turned_off.contains(&feature)
-    }
-
-    pub fn options<T: DeserializeOwned + Send + Sync + 'static>(
-        &mut self,
-        name: &'static str,
-        defaults: &'static str,
-    ) -> Result<(), SetupError> {
-        self.options.add::<T>(name, defaults)
     }
 
     pub fn options_from<T: Send + Sync + 'static>(

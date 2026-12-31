@@ -5,9 +5,9 @@ use meow_command::CommandSetError;
 use meow_config::{ConfigError, WorldName};
 use meow_player::{
     AccountKey, Caller, DataAnswer, DataRequest, Dispatch, Ledger, Level, LevelEvent,
-    LevelSettings, LoadedPlayer, MemoryLedger, ModuleOptions, Modules, OptionPlans, Order,
-    PlaySession, PlayerId, PlayerProfile, PlayerRecord, RecipeBook, Report, ServerRequest, Setup,
-    SetupError, UnsavedPlayer, answer_requests, vanilla_commands,
+    LevelSettings, LoadedPlayer, MemoryLedger, Modules, OptionPlans, Order, PlaySession, PlayerId,
+    PlayerProfile, PlayerRecord, RecipeBook, Report, ServerRequest, Setup, SetupError,
+    UnsavedPlayer, answer_requests, vanilla_commands,
 };
 use meow_protocol::{
     Disconnect, GameMode, GamePacket, PackResponse, RequestChunkRadius, ResourcePackClientResponse,
@@ -75,7 +75,6 @@ pub struct TestServer {
     ledger: Box<dyn Ledger>,
     ticks: u64,
     option_plans: OptionPlans,
-    written_options: BTreeMap<String, String>,
 }
 
 impl TestServer {
@@ -125,7 +124,6 @@ impl TestServer {
             ledger: Box::new(MemoryLedger::new()),
             ticks: 0,
             option_plans: OptionPlans::default(),
-            written_options: BTreeMap::new(),
         })
     }
 
@@ -143,7 +141,7 @@ impl TestServer {
             self.level.introduce(level);
         }
         self.option_plans = setup.take_options();
-        let options = self.read_options()?;
+        let options = self.option_plans.read()?;
         self.level.share_options(options.clone());
         for level in self.worlds.values_mut() {
             level.share_options(options.clone());
@@ -151,19 +149,8 @@ impl TestServer {
         Ok(())
     }
 
-    fn read_options(&self) -> Result<ModuleOptions, SetupError> {
-        self.option_plans.read(|name, defaults| {
-            let written = self.written_options.get(name);
-            Ok::<_, SetupError>(written.map_or(defaults, String::as_str).to_owned())
-        })
-    }
-
-    pub fn write_options(&mut self, name: &str, text: &str) {
-        self.written_options.insert(name.into(), text.into());
-    }
-
     pub fn reload_options(&mut self) -> Result<(), SetupError> {
-        let options = self.read_options()?;
+        let options = self.option_plans.read()?;
         self.change(|level, out| level.change_options(options.clone(), out));
         let names: Vec<WorldName> = self.worlds.keys().cloned().collect();
         for name in &names {
