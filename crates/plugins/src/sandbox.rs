@@ -257,14 +257,27 @@ fn fd_read(mut guest: Guest<'_>, file: i32, at: u32, count: u32, read: u32) -> i
     let Some(pieces) = pieces(&guest, at, count) else {
         return INVALID;
     };
+    let Some(memory) = memory(&guest) else {
+        return INVALID;
+    };
+    let (bytes, desk) = memory.data_and_store_mut(&mut guest);
+    let inbox = &mut desk.inbox;
     let mut total = 0_u32;
     for (start, length) in pieces {
-        let inbox = &mut guest.data_mut().inbox;
         let length = length.min(inbox.len());
-        let bytes: Vec<u8> = inbox.drain(..length).collect();
-        if save(&mut guest, start, &bytes).is_none() {
+        let target = usize::try_from(start)
+            .ok()
+            .and_then(|start| bytes.get_mut(start..start.checked_add(length)?));
+        let Some(target) = target else {
+            inbox.drain(..length);
             return INVALID;
-        }
+        };
+        let (front, back) = inbox.as_slices();
+        let front_len = length.min(front.len());
+        let (first, second) = target.split_at_mut(front_len);
+        first.copy_from_slice(&front[..front_len]);
+        second.copy_from_slice(&back[..second.len()]);
+        inbox.drain(..length);
         total = total.saturating_add(u32::try_from(length).unwrap_or_default());
     }
     save(&mut guest, read, &total.to_le_bytes()).map_or(INVALID, |()| DONE)
