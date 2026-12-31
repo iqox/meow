@@ -94,6 +94,7 @@ paintings = true
 fire = true
 # Eggs, summon commands, and plugins can create creatures. They never appear on their own.
 mobs = true
+# Experimental: creatures near players walk, look around, and act on their own.
 mob_ai = false
 
 [view]

@@ -46,7 +46,7 @@ This project is not driven by money. Nothing is being sold here, and there is no
 - Day and night, with the same time for everyone
 - Health, armour, fall damage, and combat between players
 - Hunger, healing with food, cakes, starvation, and experience orbs
-- The creatures of the game, created with their eggs, `/summon`, or a plugin, which take damage, drop their items, and are saved with the world. They do not move on their own yet, and they never appear by themselves
+- The creatures of the game, created with their eggs, `/summon`, or a plugin, which take damage, drop their items, and are saved with the world. They never appear by themselves, and they only move on their own with `mob_ai = true`, which is experimental
 - Effects, such as poison and regeneration, from golden apples, potions, milk, and bad food
 - Bows, crossbows, tridents, pearls, fishing, splash potions, lingering potions, wind charges, firework rockets, experience bottles, snowballs, and eggs
 - Crafting by hand and at the crafting table, furnaces, blast furnaces, and smokers, with the recipes of the game
@@ -65,7 +65,7 @@ This project is not driven by money. Nothing is being sold here, and there is no
 
 **What does not exist yet**
 
-- Creatures that act on their own
+- The complete behaviour of creatures, such as fighting, breeding, and trading
 - The Nether and the End
 - Vehicles and armour stands
 
