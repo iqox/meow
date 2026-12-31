@@ -177,21 +177,7 @@ fn the_folder_of_a_world_is_removed_without_the_files_of_others() {
     assert!(holds(&mut open(&last), "minecraft:stone", b"sword", 5));
 }
 
-#[test]
-fn backups_with_the_list_of_before_are_still_known() {
-    let folder = Folder::new("header");
-    let backups = BackupFolder::new(folder.0.clone());
-    let old = make(&backups, 0, &["world.redb"]);
-    let header = "# A backup made by xo. To restore it, stop the server and copy the files\n\
-        # of this list over the ones of the server.\n";
-    let list = folder.file(&old).join("meow-backup.txt");
-    fs::write(list, format!("{header}world.redb\n")).unwrap();
-    assert_eq!(backups.newest().unwrap(), Some(on_day(0)));
-    make(&backups, 1, &["world.redb"]);
-    assert_eq!(backups.prune(1).unwrap(), 1);
-}
-
-const WORLDS: [&str; 2] = ["world.redb", "worlds/arena.redb"];
+const WORLDS: [&str; 2] = ["world", "worlds/arena"];
 
 #[test]
 fn only_the_newest_backups_are_kept() {
@@ -207,7 +193,7 @@ fn only_the_newest_backups_are_kept() {
         folder.names(),
         ["2025-12-26_00-00-00", "2025-12-27_00-00-00"]
     );
-    let arena = folder.file("2025-12-27_00-00-00/worlds/arena.redb");
+    let arena = folder.file("2025-12-27_00-00-00/worlds/arena");
     assert_eq!(fs::read(arena).unwrap(), b"copy");
     assert_eq!(backups.prune(2).unwrap(), 0);
 }
@@ -219,14 +205,14 @@ fn files_the_server_did_not_make_are_never_removed() {
     let noted = make(&backups, 0, &WORLDS);
     fs::write(folder.file(&noted).join("notes.txt"), "mine").unwrap();
     fs::create_dir(folder.file("2020-01-01_00-00-00")).unwrap();
-    let mine = folder.file("2020-01-01_00-00-00/world.redb");
+    let mine = folder.file("2020-01-01_00-00-00/world");
     fs::write(&mine, "mine").unwrap();
     fs::create_dir(folder.file("old worlds")).unwrap();
-    fs::write(folder.file("world.redb"), "mine").unwrap();
+    fs::write(folder.file("world"), "mine").unwrap();
     make(&backups, 1, &WORLDS);
     make(&backups, 2, &WORLDS);
 
-    let outside = folder.file("world.redb");
+    let outside = folder.file("world");
     assert_eq!(backups.prune(1).unwrap(), 2);
     assert_eq!(fs::read(outside).unwrap(), b"mine");
     assert_eq!(fs::read(mine).unwrap(), b"mine");
@@ -234,26 +220,8 @@ fn files_the_server_did_not_make_are_never_removed() {
         fs::read(folder.file(&noted).join("notes.txt")).unwrap(),
         b"mine"
     );
-    assert!(!folder.file(&noted).join("world.redb").exists());
+    assert!(!folder.file(&noted).join("world").exists());
     assert!(folder.file("old worlds").exists());
-}
-
-#[test]
-fn backups_made_under_the_old_name_are_still_known_and_replaced() {
-    let folder = Folder::new("renamed");
-    let backups = BackupFolder::new(folder.0.clone());
-    let old = make(&backups, 0, &WORLDS);
-    let list = folder.file(&old).join("meow-backup.txt");
-    let written = fs::read_to_string(&list).unwrap();
-    let renamed = written.replace("made by meow", "made by xo");
-    assert_ne!(written, renamed);
-    fs::write(folder.file(&old).join("xo-backup.txt"), renamed).unwrap();
-    fs::remove_file(&list).unwrap();
-    assert_eq!(backups.newest().unwrap(), Some(on_day(0)));
-
-    make(&backups, 1, &WORLDS);
-    assert_eq!(backups.prune(1).unwrap(), 1);
-    assert!(!folder.file(&old).exists());
 }
 
 #[test]
@@ -262,19 +230,19 @@ fn a_list_that_points_outside_its_backup_is_not_followed() {
     let backups = BackupFolder::new(folder.0.clone());
     let old = make(&backups, 0, &WORLDS);
     make(&backups, 1, &WORLDS);
-    fs::write(folder.file("mine.redb"), "mine").unwrap();
+    fs::write(folder.file("mine"), "mine").unwrap();
     let list = folder.file(&old).join("meow-backup.txt");
-    let changed = fs::read_to_string(&list).unwrap() + "../mine.redb\n";
+    let changed = fs::read_to_string(&list).unwrap() + "../mine\n";
     fs::write(&list, changed).unwrap();
     assert_eq!(backups.prune(1).unwrap(), 0);
-    assert!(folder.file("mine.redb").exists());
-    assert!(folder.file(&old).join("world.redb").exists());
+    assert!(folder.file("mine").exists());
+    assert!(folder.file(&old).join("world").exists());
 
-    for wrong in ["../world.redb", "", "meow-backup.txt", "a\nb.redb", "./.."] {
+    for wrong in ["../world", "", "meow-backup.txt", "a\nb", "./.."] {
         let begun = backups.begin(on_day(5), &[PathBuf::from(wrong)]);
         assert!(begun.is_err(), "{wrong:?}");
     }
-    let absolute = folder.file("world.redb");
+    let absolute = folder.file("world");
     assert!(backups.begin(on_day(5), &[absolute]).is_err());
     assert_eq!(folder.names().len(), 3);
 }
@@ -290,7 +258,7 @@ fn the_last_copy_of_a_world_that_is_gone_is_kept() {
     }
     assert_eq!(backups.prune(2).unwrap(), 2);
     assert_eq!(folder.names().len(), 3);
-    assert!(folder.file(&last).join("worlds/arena.redb").exists());
+    assert!(folder.file(&last).join("worlds/arena").exists());
 }
 
 #[test]
@@ -300,9 +268,9 @@ fn settings_that_are_gone_do_not_keep_a_whole_backup() {
     make(
         &backups,
         0,
-        &["world.redb", "config.toml", "config/duels.toml"],
+        &["world", "config.toml", "plugin_data/duels/config.toml"],
     );
-    make(&backups, 1, &["world.redb", "config.toml"]);
+    make(&backups, 1, &["world", "config.toml"]);
     assert_eq!(backups.prune(1).unwrap(), 1);
     assert_eq!(folder.names().len(), 1);
 }

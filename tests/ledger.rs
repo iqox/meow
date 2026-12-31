@@ -14,7 +14,6 @@ use meow_protocol::GameMode;
 use meow_server::{LedgerOrder, LedgerThread};
 use meow_storage::SavedData;
 use meow_testing::TestServer;
-use redb::{Database, TableDefinition};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
@@ -23,8 +22,6 @@ const LIVES: Number = Number::new("test:lives");
 const TITLE: Words = Words::new("test:title");
 const PROFILE: Record = Record::new("test:profile");
 const KITS: Record<Vec<String>> = Record::new("test:kits");
-const OLD_VALUES: TableDefinition<&[u8], &[u8]> = TableDefinition::new("data");
-const OLD_RANKS: TableDefinition<&[u8], &[u8]> = TableDefinition::new("ranks");
 
 struct Folder(PathBuf);
 
@@ -352,58 +349,6 @@ fn a_disk_that_fails_loses_nothing_once_it_works_again() {
     change(&mut data, gone).unwrap();
     data.save().unwrap();
     assert!(!folder.file("lives.toml").exists());
-}
-
-#[test]
-fn the_values_and_the_list_of_an_old_file_are_kept() {
-    let folder = Folder::new("old");
-    let old = folder.0.join("data.redb");
-    let place = |owner: &[u8], key: &str| [owner, key.as_bytes()].concat();
-    let value = |kind: u8, content: &[u8]| [&[1, kind], [9; 8].as_slice(), content].concat();
-    let database = Database::create(&old).unwrap();
-    let transaction = database.begin_write().unwrap();
-    {
-        let mut values = transaction.open_table(OLD_VALUES).unwrap();
-        let mut put = |place: Vec<u8>, value: Vec<u8>| {
-            values.insert(place.as_slice(), value.as_slice()).unwrap();
-        };
-        let uuid = [[3, 16].as_slice(), &[7; 16]].concat();
-        put(
-            place(&[2, 1, b'1'], "test:coins"),
-            value(1, &(-40_i64).to_le_bytes()),
-        );
-        put(
-            place(&[2, 1, b'1'], "test:title"),
-            value(2, "Año".as_bytes()),
-        );
-        put(place(&uuid, "test:lives"), value(1, &3_i64.to_le_bytes()));
-        put(place(&[0, 0], "test:kits"), value(3, b"[\"archer\"]"));
-        put(place(&[2, 1, b'2'], "test:coins"), vec![9, 9]);
-        let mut ranks = transaction.open_table(OLD_RANKS).unwrap();
-        let order = !((-40_i64).cast_unsigned() ^ (1 << 63));
-        let rank = [
-            b"test:coins\0".as_slice(),
-            &order.to_be_bytes(),
-            &[2, 1, b'1'],
-        ]
-        .concat();
-        ranks.insert(rank.as_slice(), b"Ana".as_slice()).unwrap();
-    }
-    transaction.commit().unwrap();
-    drop(database);
-
-    assert_eq!(folder.data().import(&old).unwrap(), 1);
-    let mut data = folder.data();
-    let uuid = Owner::Player(AccountKey::Uuid([7; 16]));
-    assert_eq!(read(&mut data, &player(1), &COINS), Some(-40));
-    assert_eq!(read(&mut data, &player(1), &TITLE), Some("Año".to_owned()));
-    assert_eq!(read(&mut data, &uuid, &LIVES), Some(3));
-    let kits = read(&mut data, &Owner::Server, &KITS);
-    assert_eq!(kits, Some(vec!["archer".to_owned()]));
-    assert_eq!(read(&mut data, &player(2), &COINS), None);
-    let top = data.top(COINS.name(), 9).unwrap();
-    assert_eq!(top.len(), 1);
-    assert_eq!((top[0].name.as_str(), top[0].value), ("Ana", -40));
 }
 
 fn request(change: Change) -> DataRequest {

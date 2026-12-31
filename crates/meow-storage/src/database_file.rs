@@ -1,5 +1,4 @@
 use std::io::Write;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io, thread};
@@ -11,13 +10,6 @@ use crate::world_folder::create_world_folder;
 const PLACE_ATTEMPTS: u32 = 10;
 const PLACE_DELAY: Duration = Duration::from_millis(300);
 pub(crate) const STREAM_BATCH_BYTES: usize = 4 * 1024 * 1024;
-
-pub(crate) fn survive<T>(
-    operation: impl FnOnce() -> Result<T, redb::Error>,
-) -> Result<T, redb::Error> {
-    catch_unwind(AssertUnwindSafe(operation))
-        .unwrap_or_else(|_| Err(redb::Error::Corrupted("the file is damaged".to_owned())))
-}
 
 pub fn put_in_place(unfinished: &Path, path: &Path) -> Result<(), io::Error> {
     let mut attempts = 1;

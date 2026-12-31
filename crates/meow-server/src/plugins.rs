@@ -8,35 +8,12 @@ use meow_plugins::{
 };
 use meow_storage::plugin_folder;
 
-use crate::{MAX_CONFIG_BYTES, move_old_file, read_settings, write_defaults};
+use crate::{MAX_CONFIG_BYTES, read_settings, write_defaults};
 
 pub const PLUGINS_FOLDER: &str = "plugins";
 const OPTIONS_FILE: &str = "config.toml";
-const OLD_SERVER_OPTIONS: &str = "combat";
 const EXTENSION: &str = "wasm";
 const WASM_MAGIC: &[u8] = b"\0asm";
-
-pub fn move_old_options(old_folder: &Path, data_folder: &Path) -> io::Result<()> {
-    let entries = match fs::read_dir(old_folder) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-        entries => entries?,
-    };
-    for entry in entries {
-        let old = entry?.path();
-        let name = old.file_stem().and_then(|name| name.to_str());
-        let Some(name) =
-            name.filter(|name| *name != OLD_SERVER_OPTIONS && check_options_name(name).is_ok())
-        else {
-            continue;
-        };
-        if old.extension().is_some_and(|end| end == "toml") && old.is_file() {
-            let folder = data_folder.join(plugin_folder(name));
-            fs::create_dir_all(&folder)?;
-            move_old_file(&old, &folder.join(OPTIONS_FILE))?;
-        }
-    }
-    Ok(())
-}
 
 pub fn read_plugins(folder: &Path, data_folder: &Path) -> io::Result<Plugins> {
     fs::create_dir_all(folder)?;

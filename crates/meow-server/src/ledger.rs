@@ -15,7 +15,6 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until, timeout};
 
 pub(crate) const PLUGIN_DATA_FOLDER: &str = "plugin_data";
-const OLD_DATA_PATH: &str = "data.redb";
 const SAVE_PAUSE: Duration = Duration::from_secs(1);
 const PAUSE_PER_SAVE_TIME: u32 = 20;
 const BATCH: usize = 256;
@@ -49,25 +48,7 @@ pub(crate) fn ask_ledger(
 }
 
 pub(crate) fn open_data() -> Result<SavedData, io::Error> {
-    let (folder, old) = (Path::new(PLUGIN_DATA_FOLDER), Path::new(OLD_DATA_PATH));
-    let mut data = SavedData::open(folder).map_err(io::Error::other)?;
-    if !old.try_exists()? {
-        return Ok(data);
-    }
-    let unreadable = data
-        .import(old)
-        .map_err(|err| io::Error::other(format!("{OLD_DATA_PATH} was not converted: {err}")))?;
-    if unreadable > 0 {
-        tracing::warn!(unreadable, "values of {OLD_DATA_PATH} that cannot be read");
-    }
-    let kept = format!("{OLD_DATA_PATH}.old");
-    std::fs::rename(old, &kept)?;
-    tracing::info!(
-        kept,
-        new = PLUGIN_DATA_FOLDER,
-        "the data of the plugins has new files"
-    );
-    Ok(data)
+    SavedData::open(Path::new(PLUGIN_DATA_FOLDER)).map_err(io::Error::other)
 }
 
 pub struct LedgerThread {

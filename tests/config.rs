@@ -322,7 +322,7 @@ fn texts_are_bounded_and_have_no_control_characters() {
         Err(ConfigError::ControlCharacter("server.name"))
     );
     assert_eq!(
-        ServerConfig::parse("[world]\nfile = \"\""),
+        ServerConfig::parse("[world]\nfolder = \"\""),
         Err(ConfigError::NoWorldFolder)
     );
     assert_eq!(
@@ -390,7 +390,7 @@ fn a_world_name_cannot_leave_its_folder_or_name_a_device() {
     }
     let long = "a".repeat(33);
     let refused = [
-        "", "..", "../x", "a/b", "a\\b", "c:", "Arena", "a b", "a.redb", "ñ", "nul", "con", "com1",
+        "", "..", "../x", "a/b", "a\\b", "c:", "Arena", "a b", "a.b", "ñ", "nul", "con", "com1",
         "lpt9", &long,
     ];
     for name in refused {
@@ -410,14 +410,14 @@ fn a_world_cannot_be_written_twice_or_be_the_default_one() {
 }
 
 #[test]
-fn each_world_has_its_folder_and_the_files_of_before_name_one() {
+fn each_world_has_its_folder() {
     let config = parse(
         r#"
         [world]
-        file = "default.redb"
+        folder = "default"
         [[worlds]]
         name = "arena"
-        file = "maps/arena.redb"
+        folder = "maps/arena"
         [[worlds]]
         name = "lobby"
         "#,
@@ -518,14 +518,4 @@ fn gameplay_difficulty_defaults_to_easy_and_rejects_unknown_values() {
     for value in ["\"extreme\"", "1"] {
         assert!(refused(&format!("[gameplay]\ndifficulty = {value}")).contains("difficulty"));
     }
-}
-
-#[test]
-fn settings_of_creatures_in_old_files_are_ignored() {
-    let old = "[gameplay]\nplants = false\nmobs = true\nmob_ai = false\n";
-    let config = ServerConfig::parse(old).unwrap();
-    assert!(!config.gameplay.plants);
-    let wrong = "[gameplay]\nmobs = true\nredstone = true\n";
-    let message = ServerConfig::parse(wrong).unwrap_err().to_string();
-    assert!(message.contains("redstone"), "{message}");
 }

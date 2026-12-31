@@ -2,11 +2,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod backup;
-mod convert;
 mod database_file;
 mod import;
 mod level_data;
-mod old_data;
 pub mod private_file;
 mod saved;
 mod snapshot;
@@ -21,7 +19,6 @@ use meow_protocol::BlockPalette;
 use meow_world::{BlockUpgrades, Column, DiskError, MAX_Y, MIN_Y, SavedColumn, UnsavedColumn};
 
 pub use backup::WorldBackup;
-pub use convert::convert;
 pub use database_file::put_in_place;
 pub use import::{ImportError, ImportReport, import};
 pub use level_data::{LevelData, LevelDataError, MAX_LEVEL_DATA_BYTES};
@@ -46,8 +43,6 @@ type StoredRecord = (Vec<u8>, Vec<u8>);
 pub enum StorageError {
     #[error(transparent)]
     File(#[from] std::io::Error),
-    #[error(transparent)]
-    Database(#[from] redb::Error),
     #[error(transparent)]
     LevelDb(#[from] LevelDbError),
     #[error(transparent)]
@@ -327,7 +322,7 @@ impl Storage {
     }
 }
 
-pub(crate) fn level_without_file(
+fn level_without_file(
     land: Option<&StoredLand>,
     time: i64,
     spawn: Option<[i32; 3]>,
@@ -345,7 +340,7 @@ pub(crate) fn level_without_file(
     (level, land.map_or(0, |land| land.seed), layers)
 }
 
-pub(crate) fn decode_land(bytes: &[u8]) -> Result<StoredLand, StorageError> {
+fn decode_land(bytes: &[u8]) -> Result<StoredLand, StorageError> {
     let (seed, rest) = bytes.split_first_chunk().ok_or(StorageError::Land)?;
     let (version, name) = rest.split_first_chunk().ok_or(StorageError::Land)?;
     Ok(StoredLand {

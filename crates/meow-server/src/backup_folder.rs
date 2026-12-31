@@ -9,22 +9,11 @@ use meow_storage::{is_world, put_in_place, remove_world};
 use crate::stamp;
 
 const CONTENTS: &str = "meow-backup.txt";
-const OLD_CONTENTS: &str = "xo-backup.txt";
 const UNFINISHED: &str = ".unfinished";
 const HEADER: &str = "\
 # A backup made by meow. To restore it, stop the server, move away the files
 # and folders of this list that the server has, and copy these in their place.
 ";
-const OLD_HEADERS: [&str; 2] = [
-    "\
-# A backup made by xo. To restore it, stop the server, move away the files
-# and folders of this list that the server has, and copy these in their place.
-",
-    "\
-# A backup made by xo. To restore it, stop the server and copy the files
-# of this list over the ones of the server.
-",
-];
 const MAX_CONTENTS_BYTES: u64 = 1024 * 1024;
 const FIRST_WAIT: Duration = Duration::from_secs(60);
 const MAX_DOUBLINGS: u32 = 6;
@@ -137,11 +126,8 @@ impl BackupFolder {
 
     fn contents_of(&self, name: &str) -> Option<Vec<PathBuf>> {
         let folder = self.path.join(name);
-        let contents = [CONTENTS, OLD_CONTENTS]
-            .iter()
-            .find_map(|list| crate::read_settings(&folder.join(list), MAX_CONTENTS_BYTES).ok())?;
-        let mut headers = std::iter::once(HEADER).chain(OLD_HEADERS);
-        let list = headers.find_map(|header| contents.strip_prefix(header))?;
+        let contents = crate::read_settings(&folder.join(CONTENTS), MAX_CONTENTS_BYTES).ok()?;
+        let list = contents.strip_prefix(HEADER)?;
         let files = list.lines().map(PathBuf::from);
         files.map(|file| is_inside(&file).then_some(file)).collect()
     }
@@ -198,7 +184,7 @@ fn line_of(file: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> = file.iter().map(|part| part.to_str()).collect();
     let line = parts?.join("/");
     let is_plain = is_inside(file) && !line.chars().any(char::is_control);
-    (is_plain && ![CONTENTS, OLD_CONTENTS].contains(&line.as_str())).then_some(line)
+    (is_plain && line != CONTENTS).then_some(line)
 }
 
 fn remove(folder: &Path, files: &[PathBuf]) -> Result<(), io::Error> {
@@ -208,9 +194,7 @@ fn remove(folder: &Path, files: &[PathBuf]) -> Result<(), io::Error> {
         let parents = file.ancestors().skip(1);
         folders.extend(parents.filter(|parent| *parent != Path::new("")));
     }
-    for list in [CONTENTS, OLD_CONTENTS] {
-        remove_entry(&folder.join(list))?;
-    }
+    remove_entry(&folder.join(CONTENTS))?;
     for inner in folders.into_iter().rev() {
         remove_empty(&folder.join(inner))?;
     }

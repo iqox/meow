@@ -73,8 +73,6 @@ Your worlds, players, settings, and plugins are not part of the program, so an u
    - Docker: type `git pull`, build the image again, `docker rm meow`, and start it with the same `docker run`. The volume keeps everything.
 3. Start the server and read the first lines. They say if a [plugin](plugins.md) could not be used.
 
-`meow` was called `xo` before its version 0.0.1. If your server comes from `xo` 0.0.2 or older, the first start turns each `.redb` world into a Minecraft folder, and keeps the file with `.old` at the end of its name. The settings are renamed to `config.toml` by themselves: older versions called them `configuration.toml` or `xo.toml`. What the plugins saved moves from `data.redb` to readable files in `plugin_data`, the old file is kept as `data.redb.old`, and the options of each plugin move from `config/<plugin>.toml` to `plugin_data/<plugin>/config.toml`. You do not have to change your settings. See [worlds](worlds.md#a-world-is-a-minecraft-folder).
-
 New options do not appear in your `config.toml`: they use their defaults, and [settings](settings.md) lists them. To go back, use the old program with the backup, because an older version may not open a world that a newer one has saved.
 
 ## Join

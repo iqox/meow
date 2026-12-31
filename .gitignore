@@ -3,12 +3,8 @@
 /modules/*
 !/modules/.gitkeep
 /nethernet_identity.key
-/world.redb*
 /world/
-/data.redb*
 /plugin_data/
-/xo.toml
-/configuration.toml
 /config.toml
 /worlds/
 /modules.toml

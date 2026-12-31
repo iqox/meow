@@ -74,7 +74,6 @@ impl Default for ServerOptions {
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct WorldOptions {
-    #[serde(alias = "file")]
     pub(crate) folder: String,
     pub(crate) game_mode: String,
     pub(crate) generator: Option<String>,
@@ -96,7 +95,6 @@ impl Default for WorldOptions {
 #[serde(deny_unknown_fields)]
 pub(crate) struct OtherWorldOptions {
     pub(crate) name: String,
-    #[serde(alias = "file")]
     pub(crate) folder: Option<String>,
     pub(crate) game_mode: Option<String>,
     pub(crate) generator: Option<String>,

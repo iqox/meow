@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use meow_config::{ServerConfig, WorldName};
 use meow_player::{Caller, ModuleOptions, OptionPlans, Reply, ServerRequest};
-use meow_storage::{StorageError, WorldBackup};
+use meow_storage::{StorageError, WorldBackup, is_world};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout, timeout_at};
@@ -15,7 +15,6 @@ use crate::access::ACCESS_PATH;
 use crate::backup_folder::{BackupFolder, NewBackup, can_be_listed, wait_after_failures};
 use crate::ledger::{LedgerOrder, PLUGIN_DATA_FOLDER};
 use crate::level::{Answers, LevelCommand};
-use crate::world_folder;
 use crate::worlds::WorldOpener;
 use crate::{
     CONFIG_PATH, MAX_CONFIG_BYTES, logs, parse_config, private_file, read_settings, status,
@@ -201,7 +200,7 @@ impl Copying {
     ) -> Result<BackupReport, io::Error> {
         for (name, folder) in self.opener.folders()? {
             let is_open = worlds.iter().any(|(open, _)| *open == name);
-            if !is_open && world_folder::exists(&folder) {
+            if !is_open && is_world(&folder) {
                 let world = WorldBackup::of_closed(&folder).map_err(|err| err.to_string());
                 worlds.push((name, world));
             }

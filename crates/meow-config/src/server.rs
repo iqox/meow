@@ -24,7 +24,6 @@ pub const BACKUP_MINUTES: RangeInclusive<u16> = 0..=10_080;
 pub const BACKUPS_KEPT: RangeInclusive<u16> = 1..=1_000;
 pub const LOGS_KEPT: RangeInclusive<u16> = 0..=1_000;
 pub const CHUNK_RADIUS: RangeInclusive<u16> = 4..=12;
-const RETIRED_GAMEPLAY: [&str; 2] = ["mobs", "mob_ai"];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LandConfig {
@@ -108,8 +107,6 @@ impl Default for GameplayConfig {
 
 pub const WORLDS_FOLDER: &str = "worlds";
 pub const DEFAULT_WORLD_FOLDER: &str = "worlds/world";
-pub const OLD_DEFAULT_WORLD_FOLDER: &str = "worlds/main";
-pub const OLD_WORLD_EXTENSION: &str = "redb";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ServerConfig {
@@ -173,7 +170,7 @@ impl ServerConfig {
             backups,
             logs,
             packs,
-        } = read_options(source)?;
+        } = toml::from_str(source)?;
         if world.folder.is_empty() {
             return Err(ConfigError::NoWorldFolder);
         }
@@ -199,7 +196,7 @@ impl ServerConfig {
                 &CONNECTIONS_PER_ADDRESS,
             )?,
             max_copies: number("server.max_copies", server.max_copies, &COPIES)?,
-            world_folder: world_folder(world.folder),
+            world_folder: world.folder.into(),
             game_mode: default_mode,
             land: land(world.generator, world.seed)?,
             worlds: other_worlds(worlds, default_mode)?,
@@ -222,25 +219,6 @@ impl ServerConfig {
     }
 }
 
-fn read_options(source: &str) -> Result<Options, ConfigError> {
-    toml::from_str(source).or_else(|err| {
-        let mut written: toml::Table = toml::from_str(source)?;
-        let gameplay = written
-            .get_mut("gameplay")
-            .and_then(|part| part.as_table_mut());
-        let retired = gameplay.map_or(0, |gameplay| {
-            let known = RETIRED_GAMEPLAY.into_iter();
-            known
-                .filter(|name| gameplay.remove(*name).is_some())
-                .count()
-        });
-        if retired == 0 {
-            return Err(err.into());
-        }
-        Ok(written.try_into()?)
-    })
-}
-
 fn other_worlds(
     options: Vec<OtherWorldOptions>,
     default_mode: GameMode,
@@ -259,7 +237,7 @@ fn other_worlds(
         }
         worlds.push(WorldConfig {
             name,
-            folder: world.folder.map(without_extension),
+            folder: world.folder.map(PathBuf::from),
             game_mode: world.game_mode.map_or(Ok(default_mode), game_mode)?,
             land: land(world.generator, world.seed)?,
         });
@@ -380,23 +358,4 @@ fn game_mode(name: String) -> Result<GameMode, ConfigError> {
         "spectator" => Ok(GameMode::Spectator),
         _ => Err(ConfigError::UnknownGameMode(name)),
     }
-}
-
-fn world_folder(written: String) -> PathBuf {
-    let folder = without_extension(written);
-    if folder == Path::new(OLD_DEFAULT_WORLD_FOLDER) {
-        return DEFAULT_WORLD_FOLDER.into();
-    }
-    folder
-}
-
-fn without_extension(written: String) -> PathBuf {
-    let mut folder = PathBuf::from(written);
-    if folder
-        .extension()
-        .is_some_and(|end| end == OLD_WORLD_EXTENSION)
-    {
-        folder.set_extension("");
-    }
-    folder
 }

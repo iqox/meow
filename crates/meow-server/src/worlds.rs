@@ -9,7 +9,7 @@ use meow_player::{
     vanilla_commands,
 };
 use meow_protocol::SpawnCatalog;
-use meow_storage::{CACHE_BYTES, LevelData, Snapshot, Storage, StorageError, StoredLand};
+use meow_storage::{CACHE_BYTES, LevelData, Snapshot, Storage, StorageError, StoredLand, is_world};
 use meow_world::{BlockUpgrades, Column, FlatGenerator, Generator, MAX_Y, MIN_Y, World};
 
 use crate::CONFIG_PATH;
@@ -112,7 +112,7 @@ impl WorldOpener {
     }
 
     pub(crate) fn open(&self, name: &WorldName, is_new: bool) -> Result<OpenWorld, io::Error> {
-        match (world_folder::exists(&self.config.folder_of(name)), is_new) {
+        match (is_world(&self.config.folder_of(name)), is_new) {
             (true, true) => Err(io::Error::other("it already exists, use load")),
             (false, false) => Err(io::Error::other("it does not exist, use create")),
             _ => self.open_other(name),
@@ -161,7 +161,6 @@ impl WorldOpener {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        world_folder::convert_old(path)?;
         let file = path.display();
         let blocks = Arc::clone(&self.catalog.blocks);
         let upgrades = BlockUpgrades::clone(&self.upgrades);

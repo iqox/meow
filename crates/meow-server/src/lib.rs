@@ -63,7 +63,7 @@ pub use ledger::{LedgerOrder, LedgerThread};
 use ledger::{PLUGIN_DATA_FOLDER, open_data};
 pub use logs::{LogFolder, MAX_LOG_BYTES, one_entry, start_logs};
 pub use packs::{MAX_PACKS_FOLDER_FILES, PACKS_FOLDER, read_packs};
-pub use plugins::{PLUGINS_FOLDER, move_old_options, read_plugins, reload_plugins};
+pub use plugins::{PLUGINS_FOLDER, read_plugins, reload_plugins};
 pub use status::{TickSummary, TickTimes, WorldStatus, uptime};
 
 use crate::import::WorldToImport;
@@ -87,8 +87,6 @@ const BATCH_BYTES: usize = 1024 * 1024;
 const LONG_PACKET_BYTES: usize = 16 * 1024;
 const PLAYER_EVENTS: usize = 256;
 const CONFIG_PATH: &str = "config.toml";
-const OLD_CONFIG_PATHS: [&str; 2] = ["configuration.toml", "xo.toml"];
-const OLD_OPTIONS_FOLDER: &str = "config";
 const LOGS_FOLDER: &str = "logs";
 const MAX_CONFIG_BYTES: u64 = 64 * 1024;
 const ALLOWLIST_WITHOUT_ACCOUNTS: &str = "the allowlist in access.toml is on, but it needs `xbox_auth = true` in config.toml to know who joins";
@@ -273,12 +271,8 @@ fn serve_boxed() -> Serving {
 
 async fn serve() -> Result<(), io::Error> {
     let world_to_import = WorldToImport::from_arguments()?;
-    for old in OLD_CONFIG_PATHS {
-        move_old_file(Path::new(old), Path::new(CONFIG_PATH))?;
-    }
     let config = read_config(Path::new(CONFIG_PATH))?;
     logs::write_files(LogFolder::new(LOGS_FOLDER.into(), config.logs_kept))?;
-    world_folder::rename_old_default(&config.world_folder)?;
     if let Some(world) = world_to_import {
         return world.import(&config);
     }
@@ -296,7 +290,6 @@ async fn serve() -> Result<(), io::Error> {
     let modules = Modules::default();
     let mut setup = modules.prepare().map_err(io::Error::other)?;
     let data_folder = Path::new(PLUGIN_DATA_FOLDER);
-    move_old_options(Path::new(OLD_OPTIONS_FOLDER), data_folder)?;
     let initial_plugins = read_plugins(Path::new(PLUGINS_FOLDER), data_folder)?;
     initial_plugins
         .prepare_in(&mut setup)
@@ -632,15 +625,6 @@ async fn serve() -> Result<(), io::Error> {
         }
     }
     outcome
-}
-
-fn move_old_file(old: &Path, new: &Path) -> Result<(), io::Error> {
-    if new.try_exists()? || !old.try_exists()? {
-        return Ok(());
-    }
-    std::fs::rename(old, new)?;
-    tracing::info!(old = %old.display(), new = %new.display(), "file moved to its new name");
-    Ok(())
 }
 
 fn read_config(path: &Path) -> Result<ServerConfig, io::Error> {

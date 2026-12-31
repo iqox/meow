@@ -2,9 +2,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use meow_config::{ServerConfig, WorldName};
+use meow_storage::is_world;
 use meow_world::BlockUpgrades;
-
-use crate::world_folder;
 
 const USAGE: &str = "usage: meow [import <world folder> [world name]]";
 
@@ -40,7 +39,7 @@ impl WorldToImport {
 
     pub(crate) fn import(&self, config: &ServerConfig) -> Result<(), io::Error> {
         let destination = config.folder_of(&self.name);
-        if world_folder::exists(&destination) {
+        if is_world(&destination) {
             let reason = format!(
                 "{} already exists and is not replaced",
                 destination.display()

@@ -2169,30 +2169,6 @@ fn plugin_options_files_are_created_and_kept() {
 }
 
 #[test]
-fn old_options_move_to_the_folder_of_their_plugin() {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("old_options");
-    let _ = std::fs::remove_dir_all(&root);
-    let (old, new) = (root.join("config"), root.join("plugin_data"));
-    std::fs::create_dir_all(&old).unwrap();
-    for name in ["arena.toml", "lobby.toml", "combat.toml", "notes.txt"] {
-        std::fs::write(old.join(name), name).unwrap();
-    }
-    std::fs::create_dir_all(new.join("lobby")).unwrap();
-    std::fs::write(new.join("lobby/config.toml"), "present").unwrap();
-    for _ in 0..2 {
-        meow_server::move_old_options(&old, &new).unwrap();
-        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
-        assert_eq!(read(new.join("arena/config.toml")), "arena.toml");
-        assert_eq!(read(new.join("lobby/config.toml")), "present");
-        assert_eq!(read(old.join("lobby.toml")), "lobby.toml");
-        assert_eq!(read(old.join("combat.toml")), "combat.toml");
-        assert!(old.join("notes.txt").exists() && !old.join("arena.toml").exists());
-        assert!(!new.join("combat").exists());
-    }
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn starting_creates_the_plugins_folder() {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("first_start");
     let _ = std::fs::remove_dir_all(&root);

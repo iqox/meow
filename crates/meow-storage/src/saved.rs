@@ -11,7 +11,6 @@ use meow_player::{
 use serde::Deserialize;
 use toml::Value;
 
-use crate::old_data::read_old_data;
 use crate::{StorageError, private_file};
 
 const SAVED_FOLDER: &str = "saved";
@@ -68,17 +67,6 @@ impl SavedData {
             }
         }
         Ok(data)
-    }
-
-    pub fn import(&mut self, old_file: &Path) -> Result<usize, StorageError> {
-        let old = read_old_data(old_file)?;
-        for value in old.values {
-            self.changed.insert(value.key.clone());
-            self.ledger
-                .put(value.owner, &value.key, value.value, value.ranked_name);
-        }
-        self.save()?;
-        Ok(old.unreadable)
     }
 
     #[must_use]
