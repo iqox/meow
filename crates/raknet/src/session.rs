@@ -958,7 +958,6 @@ impl Session {
         let max_datagram_bytes = usize::from(self.mtu.saturating_sub(UDP_HEADER_OVERHEAD));
         let max_inflight = self.cwnd.limit().min(MAX_RESEND_QUEUE);
         let rto = self.rtt.rto_ms();
-        let mut buf = BytesMut::with_capacity(max_datagram_bytes);
 
         while self.pending_resends.is_empty()
             && !self.outbound_frames.is_empty()
@@ -1007,11 +1006,11 @@ impl Session {
                 sequence: seq,
                 frames,
             };
-            buf.clear();
+            let mut buf = BytesMut::with_capacity(current_len);
             if encode_datagram(&datagram, &mut Writer::new(&mut buf)).is_err() {
                 continue;
             }
-            let wire = buf.split().freeze();
+            let wire = buf.freeze();
             if self.sent_frames > first_frame {
                 self.resend_queue.insert(
                     seq.raw(),
