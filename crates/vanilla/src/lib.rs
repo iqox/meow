@@ -68,14 +68,18 @@ pub enum VanillaError {
 
 pub fn load() -> Result<SpawnCatalog, VanillaError> {
     let items = item_entries(VANILLA_ITEMS_NBT)?;
-    let defaults = default_block_states(BLOCK_STATES_NBT)?;
+    let mut defaults = BTreeMap::new();
+    let blocks = read_palette(BLOCK_STATES_NBT, |name, states| {
+        if !defaults.contains_key(name) {
+            defaults.insert(name.to_owned(), states.clone());
+        }
+    })?;
     let creative = creative_content(CREATIVE_ITEMS_NBT, &items, &defaults)?;
     let voxel_shapes = voxel_shapes(VOXEL_SHAPES_NBT)?;
     let biomes = biome_definitions(BIOME_DEFINITIONS_NBT)?;
     let stack_sizes = stack_sizes(&items, MAX_STACK_SIZES)?;
     let equipment = equipment_slots(&items, EQUIPMENT_SLOTS)?;
     let armour = armour_table(&items, ARMOUR)?;
-    let blocks = block_palette(BLOCK_STATES_NBT)?;
     let collision = collision_shapes(COLLISION_SHAPES_NBT, &blocks)?;
     let item_upgrades = item_upgrades(ITEM_UPGRADES_NBT)?;
     let tables = [BLOCK_MINING, BLOCK_DROPS, TOOLS];
@@ -241,6 +245,13 @@ pub fn armour_table(items: &[ItemEntry], table: &str) -> Result<ArmourTable, Van
 }
 
 pub fn block_palette(source: &[u8]) -> Result<BlockPalette, VanillaError> {
+    read_palette(source, |_, _| {})
+}
+
+fn read_palette(
+    source: &[u8],
+    mut record: impl FnMut(&str, &BlockStates),
+) -> Result<BlockPalette, VanillaError> {
     let mut reader = Reader::new(source);
     let mut entries = Vec::new();
     while reader.remaining() > 0 {
@@ -250,6 +261,7 @@ pub fn block_palette(source: &[u8]) -> Result<BlockPalette, VanillaError> {
         let (_, state) = xo_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian)?;
         let name = string(&state, "name")?.to_owned();
         let states = compound(&state, "states")?.clone();
+        record(&name, &states);
         let hash = network_block_hash(&name, &states)?;
         entries.push((hash, BlockState { name, states }));
     }
