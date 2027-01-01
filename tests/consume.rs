@@ -2,8 +2,8 @@ use std::sync::mpsc::{Sender, channel};
 
 use meow_player::{Control, Decision, Effect, Module, PlaySession, PlayerId, PlayerView, seconds};
 use meow_protocol::{
-    ACTOR_FLAG_USING_ITEM, GameMode, GamePacket, InventoryTransaction, ItemStack, METADATA_FLAGS,
-    MetadataValue,
+    ACTOR_EVENT_EATING, ACTOR_FLAG_USING_ITEM, GameMode, GamePacket, InventoryTransaction,
+    ItemStack, METADATA_FLAGS, MetadataValue,
 };
 use meow_testing::TestServer;
 
@@ -84,6 +84,41 @@ fn a_whole_meal_takes_one_item_and_tells_the_modules() {
     server.tick();
     assert_eq!(count(&server, ana, 0), 4);
     assert!(has_eaten(&server, ana));
+}
+
+#[test]
+fn chewing_is_seen_and_heard_by_the_eater_and_by_others() {
+    let (mut server, ana) = kitchen(GameMode::Survival, false);
+    let bob = server.join("Bob");
+    server.ticks(30);
+    let apple = server
+        .player(ana)
+        .and_then(|player| player.inventory().held())
+        .map(|held| held.network_id << 16);
+    let bites = |server: &mut TestServer, viewer| {
+        let packets = server.packets(viewer).into_iter();
+        let events = packets.filter_map(|packet| match packet {
+            GamePacket::ActorEvent(event) if event.event == ACTOR_EVENT_EATING => Some(event),
+            _ => None,
+        });
+        events
+            .map(|event| {
+                assert_eq!((event.runtime_id, Some(event.data)), (ana, apple));
+            })
+            .count()
+    };
+    for viewer in [ana, bob] {
+        assert_eq!(bites(&mut server, viewer), 0);
+    }
+    server.click_air(ana);
+    server.ticks(60);
+    for viewer in [ana, bob] {
+        assert_eq!(bites(&mut server, viewer), 8);
+    }
+    server.select(ana, 2);
+    server.click_air(ana);
+    server.ticks(20);
+    assert_eq!(bites(&mut server, ana), 0);
 }
 
 #[test]

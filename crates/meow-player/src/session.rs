@@ -105,6 +105,7 @@ pub const MOVE_BLOCKS_PER_TICK: f32 = 6.0;
 pub const MAX_SAVED_MOVE_BLOCKS: f32 = 200.0;
 pub const RESYNC_DISTANCE: f32 = 1.0;
 const FROZEN_DISTANCE: f32 = 1.0;
+const TICKS_BETWEEN_BITES: u8 = 4;
 pub const INPUTS_BEFORE_ANOTHER_CORRECTION: u8 = 60;
 pub const MAX_AIR_SUPPLY: i16 = 300;
 pub const FULL_AIR: u16 = MAX_AIR_SUPPLY.unsigned_abs();
@@ -3024,6 +3025,14 @@ impl PlaySession {
         let mut items = self.items.iter();
         let entry = items.find(|item| i32::from(item.runtime_id) == held.network_id)?;
         Some(&entry.name)
+    }
+
+    pub(crate) fn bite(&self) -> Option<i32> {
+        let (network_id, ticks) = self.using?;
+        let held = self.inventory.held()?;
+        let meal = consumable(self.held_name()?)?;
+        let is_bite = ticks.is_multiple_of(TICKS_BETWEEN_BITES) && ticks <= meal.ticks;
+        is_bite.then(|| (network_id << 16) | held.metadata.cast_signed())
     }
 
     fn release_held(&mut self) {

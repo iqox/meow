@@ -5,17 +5,17 @@ use std::time::Duration;
 use meow_command::{CommandSet, CommandSetError};
 use meow_config::{AccessList, ListedPlayer, WorldName};
 use meow_protocol::{
-    ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_BREATHING, ACTOR_FLAG_CLIMB, ACTOR_FLAG_HAS_GRAVITY,
-    ACTOR_FLAG_SHOW_NAME, ANIMATE_SWING_ARM, ANIMATE_WAKE_UP, ActorMetadata, AddPlayer, Animate,
-    BlockPalette, CollisionBox, DISCONNECT_BAD_PACKET, DISCONNECT_KICKED,
-    DISCONNECT_LOGGED_IN_ELSEWHERE, DISCONNECT_NOT_ALLOWED, DISCONNECT_REASON_NO_REASON,
-    DISCONNECT_SERVER_FULL, Disconnect, Emote, FormAnswer, FormRequest, FormResponse, GameMode,
-    GamePacket, HeldItemUpdate, InventoryTransaction, ItemInstance, ItemStack, METADATA_AIR_SUPPLY,
-    METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS_TWO, METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY,
-    METADATA_NAME, METADATA_TEXT_BELOW_NAME, METADATA_VISIBLE_EFFECTS, METADATA_WIDTH,
-    MetadataValue, MobArmourEquipment, MoveActorAbsolute, PLAYER_EYE_HEIGHT, PacketBudget,
-    PlayerList, PlayerListEntry, RemoveActor, SetActorData, Skin, SpawnAction, SpawnCatalog,
-    SpawnSequence, SpawnSettings, TakeItemActor, Text, Transfer,
+    ACTOR_EVENT_EATING, ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_BREATHING, ACTOR_FLAG_CLIMB,
+    ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_SHOW_NAME, ANIMATE_SWING_ARM, ANIMATE_WAKE_UP, ActorEvent,
+    ActorMetadata, AddPlayer, Animate, BlockPalette, CollisionBox, DISCONNECT_BAD_PACKET,
+    DISCONNECT_KICKED, DISCONNECT_LOGGED_IN_ELSEWHERE, DISCONNECT_NOT_ALLOWED,
+    DISCONNECT_REASON_NO_REASON, DISCONNECT_SERVER_FULL, Disconnect, Emote, FormAnswer,
+    FormRequest, FormResponse, GameMode, GamePacket, HeldItemUpdate, InventoryTransaction,
+    ItemInstance, ItemStack, METADATA_AIR_SUPPLY, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS_TWO,
+    METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY, METADATA_NAME, METADATA_TEXT_BELOW_NAME,
+    METADATA_VISIBLE_EFFECTS, METADATA_WIDTH, MetadataValue, MobArmourEquipment, MoveActorAbsolute,
+    PLAYER_EYE_HEIGHT, PacketBudget, PlayerList, PlayerListEntry, RemoveActor, SetActorData, Skin,
+    SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings, TakeItemActor, Text, Transfer,
 };
 use meow_world::{BlockUpgrades, Column, MIN_Y, SavedColumn, UnsavedColumn, World};
 
@@ -1687,12 +1687,23 @@ impl Level {
         self.pass_harm(out);
         self.pass_sickness(out);
         self.tick_replays();
+        let mut bites = Vec::new();
         for (&id, member) in &mut self.members {
             if let MemberState::Playing(session) = &mut member.state {
                 let mut packets = Vec::new();
                 let chunks = session.pass_tick(&self.world, &mut packets);
                 if !chunks.is_empty() {
                     relocated.insert(id);
+                }
+                if let Some(data) = session.bite() {
+                    let bite = ActorEvent {
+                        runtime_id: id,
+                        event: ACTOR_EVENT_EATING,
+                        data,
+                    };
+                    let watching = member.viewers.iter().copied();
+                    let eater = (!Self::is_puppet(id)).then_some(id);
+                    bites.extend(watching.chain(eater).map(|viewer| (viewer, bite)));
                 }
                 if !Self::is_puppet(id) {
                     let chunks = chunks.into_iter();
@@ -1721,6 +1732,10 @@ impl Level {
                     views.entry(id).or_default().extend(windows);
                 }
             }
+        }
+        for (viewer, bite) in bites {
+            let packets = views.entry(viewer).or_default();
+            packets.push(GamePacket::ActorEvent(bite));
         }
         self.show_containers();
         for (viewer, container, update) in self.containers.take_updates() {

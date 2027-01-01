@@ -80,6 +80,7 @@ pub const ACTOR_EVENT_HURT: u8 = 2;
 pub const ACTOR_EVENT_DEATH: u8 = 3;
 pub const ACTOR_EVENT_FISH_HOOK_BITE: u8 = 13;
 pub const ACTOR_EVENT_FIREWORK: u8 = 25;
+pub const ACTOR_EVENT_EATING: u8 = 57;
 pub const ACTOR_EVENT_STACK_SIZE: u8 = 69;
 
 pub const ATTRIBUTE_ABSORPTION: &str = "minecraft:absorption";
