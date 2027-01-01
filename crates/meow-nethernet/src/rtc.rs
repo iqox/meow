@@ -9,6 +9,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
 use thiserror::Error;
 
+use crate::dtls::crypto;
 use crate::frame::{Channel, MAX_MESSAGE_BYTES, Reassembler, encode_segments};
 
 pub const RELIABLE_LABEL: &str = "ReliableDataChannel";
@@ -103,6 +104,7 @@ impl PeerSession {
         let offer = SdpOffer::from_sdp_string(offer_sdp)
             .map_err(|err| RtcError::InvalidOffer(format!("{:?}", err.to_string())))?;
         let mut rtc = RtcConfig::new()
+            .set_crypto_provider(crypto())
             .set_sctp_max_buffered_amount(MAX_BUFFERED_BYTES)
             .set_stats_interval(Some(LATENCY_INTERVAL))
             .build(now);

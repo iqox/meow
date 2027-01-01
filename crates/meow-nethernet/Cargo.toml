@@ -9,6 +9,7 @@ rust-version.workspace = true
 aes = "0.9"
 base64 = "0.22"
 bytes = "1"
+dimpl = { version = "0.9", default-features = false, features = ["aws-lc-rs"] }
 hmac = "0.13"
 p384 = "0.14"
 serde = { version = "1", features = ["derive"] }
