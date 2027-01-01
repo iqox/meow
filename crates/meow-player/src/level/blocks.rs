@@ -118,6 +118,15 @@ impl Level {
         (MIN_Y..=MAX_Y).contains(&position[1]) && self.schedule.add(awaited, tick)
     }
 
+    pub(super) fn set_block(&mut self, position: [i32; 3], block: u32) -> Result<(), EditError> {
+        let previous = self.world.block(position);
+        self.fill(Zone::between(position, position), block)?;
+        if let Some(previous) = previous.filter(|previous| *previous != block) {
+            self.collapse(position, previous);
+        }
+        Ok(())
+    }
+
     pub(super) fn set_blocks(&mut self, changes: &[([i32; 3], u32)]) -> Result<u32, EditError> {
         if changes.len() > MAX_CHANGED_BLOCKS {
             return Err(EditError::TooManyChanges(changes.len()));

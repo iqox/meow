@@ -616,13 +616,17 @@ fn landing_on_farmland_ruins_it_and_the_crop() {
     };
     let ground = [x, y - 0.1, z].map(|axis| axis.floor() as i32);
     let soil = [x, y - 0.0625, z];
+    let crop = [ground[0], ground[1] + 1, ground[2]];
     fill(&mut server, ground, ground, "farmland");
+    fill(&mut server, crop, crop, "wheat");
     server.fall(ana, 0.4);
     server.walk_to(ana, soil);
     server.ticks(2);
     assert_eq!(server.block_at(ground), Some("minecraft:farmland"));
+    assert_eq!(server.block_at(crop), Some("minecraft:wheat"));
     server.fall(ana, 3.0);
     server.walk_to(ana, soil);
     server.ticks(2);
     assert_eq!(server.block_at(ground), Some("minecraft:dirt"));
+    assert_eq!(server.block_at(crop), Some("minecraft:air"));
 }

@@ -254,7 +254,7 @@ impl<M: Module> Control<'_, M> {
     }
 
     pub fn set_block(&mut self, position: [i32; 3], block: u32) -> Result<(), EditError> {
-        self.level.fill(Zone::between(position, position), block)
+        self.level.set_block(position, block)
     }
 
     pub fn fill(&mut self, zone: Zone, block: u32) -> Result<(), EditError> {
@@ -1594,7 +1594,7 @@ impl Level {
         }
     }
 
-    fn fill(&mut self, zone: Zone, block: u32) -> Result<(), EditError> {
+    pub(super) fn fill(&mut self, zone: Zone, block: u32) -> Result<(), EditError> {
         self.fill_where(zone, |_, _| Some(block)).map(|_| ())
     }
 
