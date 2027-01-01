@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use bytes::Bytes;
 use meow_protocol::{
-    GameMode, GamePacket, PLAYER_EYE_HEIGHT, PackResponse, PlayStatus, PlayStatusKind,
-    ProtocolError, RawPacket, RequestChunkRadius, ResourcePackClientResponse, SPAWN_CHUNK_RADIUS,
-    SetLocalPlayerAsInitialised, SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings,
+    CraftingData, CraftingRecipe, GameMode, GamePacket, ItemStack, PLAYER_EYE_HEIGHT, PackResponse,
+    PlayStatus, PlayStatusKind, ProtocolError, RawPacket, RequestChunkRadius,
+    ResourcePackClientResponse, SPAWN_CHUNK_RADIUS, SetLocalPlayerAsInitialised, SpawnAction,
+    SpawnCatalog, SpawnSequence, SpawnSettings,
 };
 
 fn settings(max_chunk_radius: i32) -> SpawnSettings {
@@ -124,6 +127,48 @@ fn walks_the_full_spawn_sequence_in_order() {
 
     out.clear();
     assert_eq!(spawn.handle(radius(4), &mut out), Ok(()));
+    assert!(out.is_empty());
+}
+
+#[test]
+fn sends_recipes_once_after_the_player_confirms_spawn() {
+    let recipes = Arc::new(CraftingData {
+        recipes: vec![CraftingRecipe {
+            network_id: 1,
+            name: "planks".to_owned(),
+            shape: None,
+            ingredients: Vec::new(),
+            results: vec![ItemStack::empty()],
+            block: "crafting_table".to_owned(),
+            priority: 0,
+        }],
+        ..CraftingData::default()
+    });
+    let mut settings = settings(4);
+    settings.catalog.crafting = Arc::clone(&recipes);
+    let mut spawn = SpawnSequence::new(settings);
+    let mut out = Vec::new();
+    spawn.start(&mut out);
+    for response in [PackResponse::HaveAllPacks, PackResponse::Completed] {
+        spawn.handle(pack(response), &mut out).unwrap();
+    }
+    out.clear();
+    spawn.handle(radius(2), &mut out).unwrap();
+    assert_eq!(&ids(&out)[15..], [2, 145]);
+
+    out.clear();
+    spawn.handle(initialised(7), &mut out).unwrap();
+    assert_eq!(
+        out,
+        [
+            SpawnAction::Send(GamePacket::CraftingData(recipes)),
+            SpawnAction::Spawned,
+        ]
+    );
+    assert!(spawn.is_spawned());
+
+    out.clear();
+    spawn.handle(initialised(7), &mut out).unwrap();
     assert!(out.is_empty());
 }
 

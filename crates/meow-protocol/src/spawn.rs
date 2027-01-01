@@ -118,6 +118,11 @@ impl SpawnSequence {
                         actual: initialised.runtime_id,
                     });
                 }
+                let crafting = &self.settings.catalog.crafting;
+                if !crafting.recipes.is_empty() {
+                    let packet = GamePacket::CraftingData(Arc::clone(crafting));
+                    out.push(SpawnAction::Send(packet));
+                }
                 out.push(SpawnAction::Spawned);
                 self.state = SpawnState::Spawned;
                 Ok(())
@@ -212,11 +217,6 @@ impl SpawnSequence {
         out.push(SpawnAction::Send(GamePacket::CreativeContent(Arc::clone(
             &self.settings.catalog.creative,
         ))));
-        let crafting = &self.settings.catalog.crafting;
-        if !crafting.recipes.is_empty() {
-            let packet = GamePacket::CraftingData(Arc::clone(crafting));
-            out.push(SpawnAction::Send(packet));
-        }
         self.state = SpawnState::AwaitInitialised;
     }
 

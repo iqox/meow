@@ -85,6 +85,7 @@ const CHUNKS_PER_BATCH: usize = 8;
 pub const CACHED_CHUNKS_PER_BATCH: usize = 24;
 const BATCH_BYTES: usize = 1024 * 1024;
 const LONG_PACKET_BYTES: usize = 16 * 1024;
+const PLAYER_LIST_BATCH_BYTES: usize = 64 * 1024;
 const PLAYER_EVENTS: usize = 256;
 const CONFIG_PATH: &str = "config.toml";
 const LOGS_FOLDER: &str = "logs";
@@ -192,6 +193,8 @@ impl Wire {
         let mut ends = Vec::with_capacity(packets.len().min(PACKETS_PER_BATCH));
         let mut chunks = 0;
         let mut all_cached = true;
+        let mut only_catalog = true;
+        let mut only_list = true;
         for packet in packets {
             let start = raw.len();
             let (is_chunk, cached) = if let GamePacket::LevelChunk(chunk) = packet {
@@ -205,27 +208,48 @@ impl Wire {
             } else {
                 CHUNKS_PER_BATCH
             };
+            let catalog = matches!(
+                packet,
+                GamePacket::JigsawStructureData
+                    | GamePacket::VoxelShapes(_)
+                    | GamePacket::ItemRegistry(_)
+                    | GamePacket::BiomeDefinitionList(_)
+                    | GamePacket::CreativeContent(_)
+                    | GamePacket::CraftingData(_)
+            );
+            let list_add = matches!(
+                packet,
+                GamePacket::PlayerList(meow_protocol::PlayerList::Add(_))
+            );
+            let can_group_list = only_list && list_add && raw.len() <= PLAYER_LIST_BATCH_BYTES;
+            let can_group_catalog = only_catalog && catalog && start <= LONG_PACKET_BYTES;
             let full = ends.len() >= PACKETS_PER_BATCH
                 || raw.len() > BATCH_BYTES
-                || raw.len() - start > LONG_PACKET_BYTES
+                || (raw.len() - start > LONG_PACKET_BYTES && !can_group_list && !can_group_catalog)
+                || (only_list && list_add && !can_group_list)
+                || (only_catalog && !catalog && start > LONG_PACKET_BYTES)
                 || chunks >= chunk_limit
                 || (chunks > 0) != is_chunk;
             if full && !ends.is_empty() {
                 let next = raw.split_off(start);
-                self.send_batch(&raw, &ends, chunks).await?;
+                self.send_batch(&raw, &ends, chunks, only_catalog).await?;
                 chunks = 0;
                 all_cached = true;
+                only_catalog = true;
+                only_list = true;
                 raw = next;
                 ends.clear();
             }
             ends.push(raw.len());
             chunks += usize::from(is_chunk);
             all_cached &= cached;
+            only_catalog &= catalog;
+            only_list &= list_add;
         }
         if ends.is_empty() {
             return Ok(());
         }
-        self.send_batch(&raw, &ends, chunks).await
+        self.send_batch(&raw, &ends, chunks, only_catalog).await
     }
 
     async fn send_batch(
@@ -233,6 +257,7 @@ impl Wire {
         raw: &[u8],
         ends: &[usize],
         chunks: usize,
+        only_catalog: bool,
     ) -> Result<(), BoxError> {
         let mut start = 0;
         let slices: Vec<&[u8]> = ends
@@ -244,7 +269,9 @@ impl Wire {
             })
             .collect();
         let mut frame = BytesMut::new();
-        if chunks == 0 {
+        if only_catalog {
+            self.codec.encode_catalog(&slices, &mut frame)?;
+        } else if chunks == 0 {
             self.codec.encode_repeated(&slices, &mut frame)?;
         } else {
             self.codec.encode(&slices, &mut frame)?;
