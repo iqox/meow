@@ -62,6 +62,19 @@ wat = "1"
 codegen-units = 1
 lto = "fat"
 
+[profile.release.package]
+annotate-snippets = { opt-level = "s" }
+granit-parser = { opt-level = "s" }
+hyper = { opt-level = "s" }
+hyper-util = { opt-level = "s" }
+meow-config = { opt-level = "s" }
+meow-workshop = { opt-level = "s" }
+reqwest = { opt-level = "s" }
+rustls = { opt-level = "s" }
+serde-saphyr = { opt-level = "s" }
+toml_edit = { opt-level = "s" }
+winnow = { opt-level = "s" }
+
 [profile.dev.package.wasmi]
 opt-level = 3
 
