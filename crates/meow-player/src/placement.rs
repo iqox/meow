@@ -477,6 +477,7 @@ fn horizontal_facing(name: &str, placing: &Placing) -> Option<Direction> {
     let to_player = placing.direction().opposite();
     match name {
         "bed" => Some(placing.direction()),
+        "cocoa" => Direction::from_face(opposite_face(placing.face)),
         "bell" | "grindstone" => Some(placing.wall_side().unwrap_or(to_player)),
         "loom" | "decorated_pot" | "chiseled_bookshelf" | "bee_nest" | "beehive" => Some(to_player),
         _ => None,

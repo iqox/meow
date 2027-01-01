@@ -40,7 +40,7 @@ use meow_world::{World, column_position, visible_block_data};
 
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement, Surroundings};
 use crate::bed::{BED, Bedroom, bed_data, head_of_bed, lying_on};
-use crate::block_drops::{Harvest, drops_of, picked_item, with_design};
+use crate::block_drops::{BANNERS, Harvest, banner_data, drops_of, picked_item, with_design};
 use crate::chest_menu::ChestContent;
 use crate::chunks::ChunkView;
 use crate::combat::{Cause, POISON, WITHER, blunted, warded};
@@ -3458,6 +3458,12 @@ impl PlaySession {
             let held = self.inventory.held();
             if is_placed && let Some(title) = held.and_then(ItemStack::custom_name) {
                 name_container(&self.blocks, world, position, title);
+            }
+            if is_placed
+                && BANNERS.iter().any(|name| self.has_name(block, name))
+                && let Some(held) = self.inventory.held()
+            {
+                let _ = world.set_block_data(position, banner_data(held));
             }
             if is_placed && self.has_name(block, BED) {
                 let colour = self.inventory.held().map_or(0, |held| held.metadata);

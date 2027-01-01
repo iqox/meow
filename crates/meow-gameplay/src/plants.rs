@@ -18,7 +18,7 @@ const WART: &str = "minecraft:nether_wart";
 const STALKS: [&str; 2] = ["minecraft:reeds", "minecraft:cactus"];
 const FARMLAND: &str = "minecraft:farmland";
 const GROWTH: &str = "growth";
-const AGE: &str = "age";
+pub(crate) const AGE: &str = "age";
 const MOISTURE: &str = "moisturized_amount";
 const FULLY_GROWN: i32 = 7;
 const RIPE_WART: i32 = 3;
@@ -28,6 +28,9 @@ const WART_CHANCE: f64 = 0.1;
 const BUSH: &str = "minecraft:sweet_berry_bush";
 const RIPE_BUSH: i32 = 3;
 const BUSH_CHANCE: f64 = 1.0 / 3.0;
+pub(crate) const COCOA: &str = "minecraft:cocoa";
+pub(crate) const RIPE_COCOA: i32 = 2;
+const COCOA_CHANCE: f64 = 0.2;
 const SAPLING_CHANCE: f64 = 1.0 / 7.0;
 const SLOWNESS: f64 = 25.0;
 const FACING: &str = "facing_direction";
@@ -74,7 +77,7 @@ impl Module for Plants {
                 || is_stem(name)
                 || is_sapling(name)
                 || is_leaves(name)
-                || [WART, BUSH, FARMLAND].contains(&name)
+                || [WART, BUSH, COCOA, FARMLAND].contains(&name)
         });
     }
 
@@ -147,6 +150,7 @@ impl Module for Plants {
             let (property, ripe, chance) = match name.as_str() {
                 WART => (AGE, RIPE_WART, WART_CHANCE),
                 BUSH => (GROWTH, RIPE_BUSH, BUSH_CHANCE),
+                COCOA => (AGE, RIPE_COCOA, COCOA_CHANCE),
                 _ => (GROWTH, FULLY_GROWN, growth_chance(level, position, &name)),
             };
             if is_stem(&name) && level.block_property(block, GROWTH) == Some(FULLY_GROWN) {
@@ -161,7 +165,7 @@ impl Module for Plants {
                 .and_then(|stage| level.with_block_property(block, property, stage + 1));
             if let Some(grown) = grown
                 && level.roll() < chance
-                && (name == WART || is_bright(level, position))
+                && ([WART, COCOA].contains(&name.as_str()) || is_bright(level, position))
             {
                 let _ = level.set_block(position, grown);
             }

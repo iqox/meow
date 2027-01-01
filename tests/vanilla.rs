@@ -543,6 +543,7 @@ fn seeds_place_their_crop_and_the_harvest_places_nothing() {
         ("pitcher_pod", "pitcher_crop"),
         ("carrot", "carrots"),
         ("potato", "potatoes"),
+        ("cocoa_beans", "cocoa"),
         ("sweet_berries", "sweet_berry_bush"),
     ] {
         assert_eq!(placed(item), Some(Some(crop.to_owned())), "{item}");

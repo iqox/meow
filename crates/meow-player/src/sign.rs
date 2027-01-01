@@ -49,10 +49,12 @@ fn sign_id(name: &str) -> Option<&'static str> {
 
 #[must_use]
 pub fn sign_block(palette: &BlockPalette, item: &str, placing: &Placing) -> Option<u32> {
-    let wood = match item.strip_prefix("minecraft:")?.strip_suffix("_sign")? {
-        "oak" => String::new(),
-        "dark_oak" => "darkoak_".to_owned(),
-        wood => format!("{wood}_"),
+    let (wood, thing) = match item.strip_prefix("minecraft:")?.rsplit_once('_') {
+        None if item == "minecraft:banner" => (String::new(), "banner"),
+        Some(("oak", "sign")) => (String::new(), "sign"),
+        Some(("dark_oak", "sign")) => ("darkoak_".to_owned(), "sign"),
+        Some((wood, "sign")) => (format!("{wood}_"), "sign"),
+        _ => return None,
     };
     let (kind, key, value) = match placing.face {
         FACE_DOWN => return None,
@@ -60,7 +62,7 @@ pub fn sign_block(palette: &BlockPalette, item: &str, placing: &Placing) -> Opti
         face => ("wall", FACING, i32::from(face)),
     };
     let states = BTreeMap::from([(key.to_owned(), NbtTag::Int(value))]);
-    palette.hash(&format!("minecraft:{wood}{kind}_sign"), &states)
+    palette.hash(&format!("minecraft:{wood}{kind}_{thing}"), &states)
 }
 
 #[allow(clippy::cast_possible_truncation)]

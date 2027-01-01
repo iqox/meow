@@ -639,6 +639,7 @@ fn placed_by(item: &str) -> &str {
         "minecraft:pitcher_pod" => "minecraft:pitcher_crop",
         "minecraft:carrot" => "minecraft:carrots",
         "minecraft:potato" => "minecraft:potatoes",
+        "minecraft:cocoa_beans" => "minecraft:cocoa",
         "minecraft:sweet_berries" => "minecraft:sweet_berry_bush",
         _ => item,
     }

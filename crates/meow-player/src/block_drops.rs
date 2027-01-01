@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use meow_nbt::NbtTag;
@@ -8,7 +9,7 @@ use meow_protocol::{
 
 use crate::bed::BED;
 
-const BANNERS: [&str; 2] = ["minecraft:standing_banner", "minecraft:wall_banner"];
+pub(crate) const BANNERS: [&str; 2] = ["minecraft:standing_banner", "minecraft:wall_banner"];
 const BANNER_DESIGN: [&str; 2] = ["Patterns", "Type"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,6 +80,18 @@ pub fn picked_item(
         items().find(|item| item.network_id == network_id)
     };
     exact().or_else(named).or_else(dropped).cloned()
+}
+
+pub(crate) fn banner_data(held: &ItemStack) -> NbtTag {
+    let design = held.nbt.as_deref().and_then(NbtTag::as_compound);
+    let mut fields: BTreeMap<_, _> = BANNER_DESIGN
+        .iter()
+        .filter_map(|field| Some(((*field).to_owned(), design?.get(*field)?.clone())))
+        .collect();
+    let colour = i32::try_from(held.metadata).unwrap_or_default();
+    fields.insert("id".to_owned(), NbtTag::String("Banner".to_owned()));
+    fields.insert("Base".to_owned(), NbtTag::Int(colour));
+    NbtTag::Compound(fields)
 }
 
 pub(crate) fn with_design(name: &str, data: &NbtTag, mut stack: ItemStack) -> ItemStack {

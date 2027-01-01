@@ -283,7 +283,11 @@ fn need_of(name: &str, states: &BTreeMap<String, NbtTag>) -> Option<(u8, Need)> 
         let facing = facing.filter(|_| !is_set(states, ATTACHED));
         return is_set(states, HANGING).then_some((FACE_UP, Need::HangingSign(facing)));
     }
-    if name.ends_with("wall_sign") {
+    if name == "cocoa" {
+        let side = quarter_face(states.get(DIRECTION).and_then(integer)?)?;
+        return Some((side, Need::Soil(is_jungle_wood)));
+    }
+    if name.ends_with("wall_sign") || name == "wall_banner" {
         let facing = u8::try_from(states.get(FACING).and_then(integer)?).ok()?;
         return Some((opposite_face(facing), Need::Anything));
     }
@@ -365,10 +369,22 @@ fn floor_need(name: &str) -> Option<Need> {
         _ if name.ends_with("candle_cake") => Need::Anything,
         _ if name.ends_with("_candle") => Need::Center,
         _ if name.ends_with("_sapling") => Need::Soil(is_soil),
-        _ if name.ends_with("_carpet") || name.ends_with("standing_sign") => Need::Anything,
+        _ if name.ends_with("_carpet")
+            || name.ends_with("standing_sign")
+            || name == "standing_banner" =>
+        {
+            Need::Anything
+        }
         _ if name.ends_with("_pressure_plate") => Need::RimOrCenter,
         _ => return None,
     })
+}
+
+fn is_jungle_wood(base: &str) -> bool {
+    matches!(
+        base,
+        "jungle_log" | "jungle_wood" | "stripped_jungle_log" | "stripped_jungle_wood"
+    )
 }
 
 fn is_soil(base: &str) -> bool {

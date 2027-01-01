@@ -1,7 +1,7 @@
 use meow_player::{Control, Level, Particle, PlayerId, Sound};
 use meow_protocol::{GameMode, SOUND_BERRIES_PICKED};
 
-use crate::plants::{Plants, TALLEST_STALK, center};
+use crate::plants::{AGE, COCOA, Plants, RIPE_COCOA, TALLEST_STALK, center};
 use crate::trees::tree;
 
 pub(crate) const BONE_MEAL: &str = "minecraft:bone_meal";
@@ -86,20 +86,23 @@ fn grown(level: &Level, position: [i32; 3], step: usize) -> Vec<Change> {
     let changes = || {
         let block = level.world().block(position)?;
         let name = level.terrain().name_of(block)?;
-        let taller = |ripe: i32, step: i32| {
-            let stage = level.block_property(block, GROWTH)?;
+        let taller = |property, ripe: i32, step: i32| {
+            let stage = level.block_property(block, property)?;
             let stage = (stage < ripe).then(|| (stage + step).min(ripe))?;
             Some(vec![(
                 position,
-                level.with_block_property(block, GROWTH, stage)?,
+                level.with_block_property(block, property, stage)?,
             )])
         };
         match name {
-            "minecraft:sweet_berry_bush" => taller(RIPE_BERRIES, 1),
+            "minecraft:sweet_berry_bush" => taller(GROWTH, RIPE_BERRIES, 1),
+            COCOA => taller(AGE, RIPE_COCOA, 1),
             "minecraft:short_grass" => double(level, position, "minecraft:tall_grass"),
             "minecraft:fern" => double(level, position, "minecraft:large_fern"),
             "minecraft:reeds" => Some(cane(level, position, name)),
-            name if CROPS.contains(&name) => taller(RIPE_CROP, i32::try_from(step + 2).ok()?),
+            name if CROPS.contains(&name) => {
+                taller(GROWTH, RIPE_CROP, i32::try_from(step + 2).ok()?)
+            }
             _ => None,
         }
     };
