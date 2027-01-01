@@ -19,7 +19,7 @@ public_address = ""
 # Small UDP port range for NetherNet players, such as "20000-20099".
 # Forward these UDP ports in your router, or leave empty for any free port.
 peer_ports = ""
-# Players allowed at the same time, from 1 to 256.
+# Players allowed at the same time, from 1 to 500.
 max_players = 20
 # Require an Xbox account. If this is false, anyone can join under any name.
 xbox_auth = true

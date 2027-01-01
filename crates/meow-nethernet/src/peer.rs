@@ -11,7 +11,7 @@ use tokio::time::sleep_until;
 use crate::identity::ClientIdentity;
 use crate::rtc::{PeerEvent, PeerSession};
 
-pub const MAX_PEERS: usize = 256;
+pub const MAX_PEERS: usize = 600;
 pub const PEER_QUEUE: usize = 256;
 
 const MAX_DATAGRAM_BYTES: usize = 2048;

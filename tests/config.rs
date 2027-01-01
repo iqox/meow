@@ -65,7 +65,7 @@ fn every_option_can_be_changed() {
         listen_address = "127.0.0.1"
         public_address = "203.0.113.10"
         peer_ports = "20000-20099"
-        max_players = 256
+        max_players = 500
         xbox_auth = false
         lan = false
         max_connections_per_address = 1
@@ -101,7 +101,7 @@ fn every_option_can_be_changed() {
         listen_address: Some("127.0.0.1".parse().unwrap()),
         public_address: Some("203.0.113.10".parse().unwrap()),
         peer_ports: Some(20_000..=20_099),
-        max_players: 256,
+        max_players: 500,
         worlds: Vec::new(),
         require_xbox_auth: false,
         lan: false,
@@ -255,9 +255,9 @@ fn values_out_of_range_name_the_option_and_the_limits() {
         (
             "[server]\nmax_players",
             "server.max_players",
-            [0, 257],
+            [0, 501],
             1,
-            256,
+            500,
         ),
         (
             "[server]\nmax_connections_per_address",

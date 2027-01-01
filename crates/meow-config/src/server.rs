@@ -16,7 +16,7 @@ pub const DESCRIPTION_CHARACTERS: RangeInclusive<usize> = 0..=64;
 pub const GENERATOR_CHARACTERS: RangeInclusive<usize> = 1..=32;
 pub const PORTS: RangeInclusive<u16> = 1..=u16::MAX;
 pub const MAX_PEER_PORTS: usize = 1_024;
-pub const PLAYERS: RangeInclusive<u16> = 1..=256;
+pub const PLAYERS: RangeInclusive<u16> = 1..=500;
 pub const CONNECTIONS_PER_ADDRESS: RangeInclusive<u16> = 1..=256;
 pub const MAX_COPIES: u16 = 512;
 pub const COPIES: RangeInclusive<u16> = 0..=MAX_COPIES;

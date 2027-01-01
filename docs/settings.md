@@ -16,7 +16,7 @@ Stop the server, edit the file, and start it again. If an option is misspelled o
 | `listen_address` | `""` | IPv4 or IPv6 address of this computer where the server listens, or empty for every IPv4 address. `"127.0.0.1"` lets in only this computer, without the LAN list |
 | `public_address` | `""` | Public IPv4 or IPv6 address that your router forwards here, or empty |
 | `peer_ports` | `""` | Small UDP port range for NetherNet players, up to 1024 ports, such as `"20000-20099"`, or empty for any free port |
-| `max_players` | `20` | Players at the same time, 1 to 256 |
+| `max_players` | `20` | Players at the same time, 1 to 500. On Linux, run `ulimit -n 4096` before the server if you go over 200 |
 | `xbox_auth` | `true` | Only players with an Xbox account can join |
 | `lan` | `true` | Show the server in the LAN list on UDP port 7551 |
 | `max_connections_per_address` | `8` | Connections from one IP address, 1 to 256 |

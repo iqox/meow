@@ -388,6 +388,7 @@ async fn serve() -> Result<(), io::Error> {
         default_world.level.set_access(access_list.clone());
     }
     let mut listener_config = ListenerConfig::new(advertisement.clone());
+    listener_config.max_connections = MAX_PEERS;
     listener_config.max_connections_per_ip = max_connections_per_ip;
     let bind_ip = config
         .listen_address
