@@ -1697,8 +1697,8 @@ impl Level {
         self.show_blocks(&mut views);
         self.show_effects(&mut views);
         let playing = |(id, member): (&PlayerId, &Member)| Some((*id, member.session()?.health()));
-        let playing: Vec<_> = self.members.iter().filter_map(playing).collect();
-        self.scores.show(&playing, &mut views);
+        self.scores
+            .show(self.members.iter().filter_map(playing), &mut views);
         self.show_maps(&mut views);
         self.pass_time(&mut views);
         for (id, packets) in views {

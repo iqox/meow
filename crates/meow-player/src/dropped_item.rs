@@ -678,6 +678,9 @@ impl DroppedItems {
         area: [[f32; 3]; 2],
         mut take: impl FnMut(&ItemStack) -> u16,
     ) {
+        if self.items.is_empty() {
+            return;
+        }
         let side = f64::from(DROPPED_ITEM_SIZE);
         let [low, high] = area.map(|corner| corner.map(f64::from));
         let reachable = self.within(Body { low, high }.grown(side));

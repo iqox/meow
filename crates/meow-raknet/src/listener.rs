@@ -436,7 +436,7 @@ impl Driver {
                     let now_ms = self.now_ms();
                     self.handle_command(cmd, now_ms).await;
                 }
-                _ = ticker.tick() => {
+                _ = ticker.tick(), if !self.sessions.is_empty() => {
                     let now_ms = self.now_ms();
                     self.tick_sessions(now_ms).await;
                 }
@@ -811,9 +811,6 @@ impl Driver {
     }
 
     async fn tick_sessions(&mut self, now_ms: u64) {
-        if self.sessions.is_empty() {
-            return;
-        }
         let handshake_timeout = self.config.handshake_timeout_ms;
         self.tick_peers.clear();
         self.tick_peers.extend(self.sessions.keys().copied());

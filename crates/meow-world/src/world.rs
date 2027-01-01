@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use meow_nbt::NbtTag;
 use meow_protocol::LevelChunk;
@@ -58,6 +58,7 @@ pub struct World {
     seed: u64,
     generator: Arc<dyn Generator>,
     columns: BTreeMap<[i32; 2], LoadedColumn>,
+    absent_sample: OnceLock<BlockSet>,
 }
 
 impl fmt::Debug for World {
@@ -79,6 +80,7 @@ impl World {
             seed,
             generator,
             columns: BTreeMap::new(),
+            absent_sample: OnceLock::new(),
         }
     }
 
@@ -124,11 +126,14 @@ impl World {
     }
 
     pub fn load(&mut self, position: [i32; 2], column: Column) {
-        self.columns.entry(position).or_insert(LoadedColumn {
-            column,
-            revision: 0,
-            saved: 0,
-        });
+        if let Entry::Vacant(entry) = self.columns.entry(position) {
+            entry.insert(LoadedColumn {
+                column,
+                revision: 0,
+                saved: 0,
+            });
+            self.absent_sample.take();
+        }
     }
 
     pub fn unload_unused(&mut self, used: &BTreeSet<[i32; 2]>) {
@@ -175,19 +180,32 @@ impl World {
             return picked;
         }
         let first = next() % self.columns.len();
+        if self
+            .absent_sample
+            .get()
+            .is_some_and(|set| set.is_same(wanted))
+        {
+            return picked;
+        }
         let columns = self.columns.iter().skip(first);
+        let mut has_candidates = false;
         for ([x, z], loaded) in columns.chain(self.columns.iter().take(first)) {
             if loaded.column.is_protected() {
                 continue;
             }
-            let found = loaded.column.pick_blocks(per_sub_chunk, wanted, next);
-            let found = found.into_iter().map(|([local_x, y, local_z], block)| {
-                ([x << 4 | local_x, y, z << 4 | local_z], block)
-            });
-            picked.extend(found.take(limit - picked.len()));
-            if picked.len() == limit {
-                break;
+            if let Some(found) = loaded.column.pick_blocks(per_sub_chunk, wanted, next) {
+                has_candidates = true;
+                let found = found.into_iter().map(|([local_x, y, local_z], block)| {
+                    ([x << 4 | local_x, y, z << 4 | local_z], block)
+                });
+                picked.extend(found.take(limit - picked.len()));
             }
+            if picked.len() == limit {
+                return picked;
+            }
+        }
+        if !has_candidates {
+            self.absent_sample.get_or_init(|| wanted.clone());
         }
         picked
     }
@@ -224,11 +242,25 @@ impl World {
     }
 
     pub fn set(&mut self, position: [i32; 3], block: u32) -> Result<(), WorldError> {
-        self.edit(position, |column| column.set(position, block))
+        self.edit(position, |column| column.set(position, block))?;
+        self.note_sample_block(block);
+        Ok(())
     }
 
     pub fn set_state(&mut self, position: [i32; 3], block: u32) -> Result<(), WorldError> {
-        self.edit(position, |column| column.set_state(position, block))
+        self.edit(position, |column| column.set_state(position, block))?;
+        self.note_sample_block(block);
+        Ok(())
+    }
+
+    fn note_sample_block(&mut self, block: u32) {
+        if self
+            .absent_sample
+            .get()
+            .is_some_and(|set| block == self.air || set.contains(block))
+        {
+            self.absent_sample.take();
+        }
     }
 
     #[must_use]

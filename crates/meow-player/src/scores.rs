@@ -48,10 +48,11 @@ impl Board {
         }
     }
 
-    fn show(&mut self, points: Points, views: &mut Views) {
+    fn show(&mut self, points: impl Iterator<Item = (PlayerId, i32)>, views: &mut Views) {
         let Some(title) = &self.title else {
             return;
         };
+        let points: Points = points.collect();
         let set = |(&id, &score): (&PlayerId, &i32)| ScoreChange::SetPlayer {
             id: score_id(id),
             unique_id: unique_id(id),
@@ -143,13 +144,16 @@ impl Scores {
     }
 
     #[allow(clippy::cast_possible_truncation)]
-    pub(crate) fn show(&mut self, players: &[(PlayerId, f32)], views: &mut Views) {
+    pub(crate) fn show(
+        &mut self,
+        players: impl Iterator<Item = (PlayerId, f32)> + Clone,
+        views: &mut Views,
+    ) {
         let health = players
-            .iter()
-            .map(|(id, health)| (*id, health.ceil() as i32));
-        self.below_names.show(health.collect(), views);
-        let points = players.iter().map(|(id, _)| (*id, self.get(*id)));
-        let points = points.collect();
+            .clone()
+            .map(|(id, health)| (id, health.ceil() as i32));
+        self.below_names.show(health, views);
+        let points = players.map(|(id, _)| (id, self.points.get(&id).copied().unwrap_or_default()));
         self.in_list.show(points, views);
     }
 }

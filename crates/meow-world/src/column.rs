@@ -233,8 +233,7 @@ impl Column {
         per_sub_chunk: u8,
         wanted: &BlockSet,
         next: &mut dyn FnMut() -> usize,
-    ) -> Vec<([i32; 3], u32)> {
-        let mut picked = Vec::new();
+    ) -> Option<Vec<([i32; 3], u32)>> {
         let (known, holders) = self
             .holders
             .get_or_init(|| (wanted.clone(), self.sub_chunks_with(wanted)));
@@ -244,8 +243,9 @@ impl Column {
             self.sub_chunks_with(wanted)
         };
         if holders == 0 {
-            return picked;
+            return None;
         }
+        let mut picked = Vec::new();
         let bases = (MIN_Y..).step_by(16);
         for (index, (sub_chunk, base)) in self.sub_chunks.iter().zip(bases).enumerate() {
             let Some(sub_chunk) = sub_chunk.as_ref().filter(|_| holders >> index & 1 == 1) else {
@@ -261,7 +261,7 @@ impl Column {
                 }
             }
         }
-        picked
+        Some(picked)
     }
 
     fn sub_chunks_with(&self, wanted: &BlockSet) -> u32 {
