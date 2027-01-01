@@ -271,8 +271,9 @@ async fn bind_peer_socket(
     listen_address: Option<IpAddr>,
     peer_ports: Option<&RangeInclusive<u16>>,
 ) -> Result<UdpSocket, BindFailure> {
-    let fallback = listen_address.unwrap_or(local_ip);
-    let preferred = listen_address.unwrap_or_else(|| candidate_ip(local_ip, client_hosts));
+    let fixed = listen_address.filter(|address| !address.is_loopback());
+    let fallback = fixed.unwrap_or(local_ip);
+    let preferred = fixed.unwrap_or_else(|| candidate_ip(local_ip, client_hosts));
     let Some(range) = peer_ports else {
         return match UdpSocket::bind(SocketAddr::new(preferred, 0)).await {
             Ok(socket) => Ok(socket),

@@ -126,6 +126,15 @@ async fn start_server_with(
     peer_ports: Option<RangeInclusive<u16>>,
     require_identity: bool,
 ) -> (SocketAddr, mpsc::Receiver<NetherNetConnection>) {
+    start_listening(None, public_address, peer_ports, require_identity).await
+}
+
+async fn start_listening(
+    listen_address: Option<IpAddr>,
+    public_address: Option<IpAddr>,
+    peer_ports: Option<RangeInclusive<u16>>,
+    require_identity: bool,
+) -> (SocketAddr, mpsc::Receiver<NetherNetConnection>) {
     let listener = meow_nethernet::bind("127.0.0.1:0".parse().unwrap())
         .await
         .unwrap();
@@ -150,7 +159,7 @@ async fn start_server_with(
             identity: Arc::new(ServerIdentity::new(&scalar(3), "self").unwrap()),
             require_identity,
             max_connections_per_ip: MAX_CONNECTIONS_PER_IP,
-            listen_address: None,
+            listen_address,
             public_address,
             peer_ports,
             accept,
@@ -460,6 +469,35 @@ async fn falls_back_when_offer_host_address_is_not_local() {
     );
     assert!(!ranged_body.contains("198.51.100.77"), "{ranged_body}");
     drop(occupied);
+}
+
+#[tokio::test]
+async fn a_server_for_this_computer_answers_where_the_game_talks_from() {
+    let probe = UdpSocket::bind("0.0.0.0:0").await.unwrap();
+    if probe.connect("198.51.100.77:9").await.is_err() {
+        return;
+    }
+    let host = SocketAddr::new(probe.local_addr().unwrap().ip(), 41013);
+    let loopback = Some("127.0.0.1".parse().unwrap());
+    let (server, _accepted) = start_listening(loopback, None, None, true).await;
+    let mut client = RtcConfig::new().build(Instant::now());
+    client.add_local_candidate(Candidate::host(host, Protocol::Udp).unwrap());
+    let mut api = client.sdp_api();
+    api.add_channel_with_config(ChannelConfig {
+        label: "ReliableDataChannel".into(),
+        ..Default::default()
+    });
+    let sdp = api.apply().unwrap().0.to_sdp_string();
+    let signed = with_identity(&sdp, &identity_attribute(&scalar(7), &sdp));
+
+    let reply = post_offer(server, &signed).await;
+    assert!(reply.starts_with("HTTP/1.1 200 OK\r\n"), "{reply}");
+    let body = &reply[reply.find("\r\n\r\n").unwrap() + 4..];
+    let candidate = body
+        .lines()
+        .find(|line| line.contains("typ host"))
+        .unwrap_or_default();
+    assert!(candidate.contains(&format!(" {} ", host.ip())), "{body}");
 }
 
 #[tokio::test]
