@@ -34,7 +34,7 @@ p384 = "0.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
-str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
 bytes = "1"
 toml = { version = "0.8", default-features = false, features = ["parse"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }

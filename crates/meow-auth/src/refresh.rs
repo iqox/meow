@@ -93,6 +93,7 @@ impl OidcTokenVerifier for OidcKeys {
 pub fn spawn_key_refresher(
     config: RefresherConfig,
 ) -> Result<(OidcKeys, JoinHandle<()>), KeyError> {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let client = Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .redirect(redirect::Policy::none())

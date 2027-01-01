@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -191,7 +191,10 @@ impl Write for Waiting {
 }
 
 pub fn start_logs() {
-    let level = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let written = std::env::var("RUST_LOG").ok();
+    let level = written
+        .and_then(|written| written.parse().ok())
+        .unwrap_or_else(|| Targets::new().with_default(LevelFilter::INFO));
     let terminal = tracing_subscriber::fmt::layer().with_writer(|| Terminal);
     let file = tracing_subscriber::fmt::layer()
         .with_ansi(false)
