@@ -116,7 +116,7 @@ fn accepts_a_skin_without_cape_or_extras() {
         "AnimatedImageData",
         "PersonaPieces",
         "PieceTintColors",
-        "SkinGeometryData",
+        "SkinGeometryDataEngineVersion",
     ] {
         data.as_object_mut().map(|object| object.remove(field));
     }
@@ -124,6 +124,7 @@ fn accepts_a_skin_without_cape_or_extras() {
         unreachable!("a plain skin must parse");
     };
     assert!(skin.cape.data.is_empty() && skin.animations.is_empty());
+    assert_eq!(skin.geometry_engine_version, b"0.0.0");
 }
 
 #[test]
@@ -134,6 +135,8 @@ fn rejects_skins_that_lie_about_their_size() {
         ("SkinImageWidth", json!(-1)),
         ("SkinData", json!("not base64!")),
         ("SkinData", json!("")),
+        ("SkinId", json!("")),
+        ("SkinGeometryData", json!("")),
         ("SkinResourcePatch", json!(b64(b"{}"))),
         ("SkinResourcePatch", json!(b64(b"broken"))),
         ("SkinGeometryData", json!(b64(b"{\"a\": /\x2a 1}"))),

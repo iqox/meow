@@ -233,6 +233,9 @@ impl Skin {
     pub fn from_client_data(client_data: &[u8]) -> Result<Self, ProtocolError> {
         let raw: RawSkin = serde_json::from_slice(client_data)
             .map_err(|_| ProtocolError::InvalidSkin("client data"))?;
+        if raw.skin_id.is_empty() {
+            return Err(ProtocolError::InvalidSkin("skin id"));
+        }
         if raw.animated_image_data.len() > MAX_SKIN_ANIMATIONS {
             return Err(ProtocolError::InvalidSkin("too many animations"));
         }
@@ -276,10 +279,12 @@ impl Skin {
             return Err(ProtocolError::InvalidSkin("geometry name"));
         }
         let geometry = decode(&raw.skin_geometry_data)?;
-        if !geometry.is_empty()
-            && serde_json::from_slice::<Value>(&without_comments(&geometry)).is_err()
-        {
+        if serde_json::from_slice::<Value>(&without_comments(&geometry)).is_err() {
             return Err(ProtocolError::InvalidSkin("geometry"));
+        }
+        let mut geometry_engine_version = decode(&raw.skin_geometry_data_engine_version)?;
+        if geometry_engine_version.is_empty() {
+            geometry_engine_version = MODEL_VERSION.to_vec();
         }
         Ok(Self {
             full_id: raw.skin_id.clone(),
@@ -289,7 +294,7 @@ impl Skin {
             animations,
             cape: image_or_empty(raw.cape_image_width, raw.cape_image_height, &raw.cape_data)?,
             geometry,
-            geometry_engine_version: decode(&raw.skin_geometry_data_engine_version)?,
+            geometry_engine_version,
             animation_data: decode(&raw.skin_animation_data)?,
             cape_id: raw.cape_id,
             slim_arms: raw.arm_size.eq_ignore_ascii_case("slim"),
