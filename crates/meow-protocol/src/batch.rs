@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use bytes::{BufMut, Bytes, BytesMut};
 use meow_binary::{Reader, Writer};
 
@@ -14,6 +17,33 @@ pub const DEFAULT_COMPRESSION_THRESHOLD: usize = 256;
 pub const DEFAULT_COMPRESSION_LEVEL: u32 = 6;
 
 const MAX_RETAINED_BUFFER_CAP: usize = 1024 * 1024;
+const MAX_REPEATED_BATCH_BYTES: usize = 8 * 1024;
+const MAX_RECENT_BATCH_BYTES: usize = 2 * 1024 * 1024;
+
+thread_local! {
+    static REPEATED_BATCHES: RefCell<RepeatedBatches> = RefCell::default();
+}
+
+#[derive(Default)]
+struct RepeatedBatches {
+    recent: HashMap<Box<[u8]>, Box<[u8]>>,
+    previous: HashMap<Box<[u8]>, Box<[u8]>>,
+    recent_bytes: usize,
+    compressor: Option<Compressor>,
+    work_buf: Vec<u8>,
+}
+
+impl RepeatedBatches {
+    fn insert(&mut self, raw: Box<[u8]>, compressed: Box<[u8]>) {
+        let bytes = raw.len() + compressed.len();
+        if self.recent_bytes + bytes > MAX_RECENT_BATCH_BYTES {
+            self.previous = std::mem::take(&mut self.recent);
+            self.recent_bytes = 0;
+        }
+        self.recent_bytes += bytes;
+        self.recent.insert(raw, compressed);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BatchMode {
@@ -124,6 +154,23 @@ impl BatchCodec {
     }
 
     pub fn encode(&mut self, packets: &[&[u8]], out: &mut BytesMut) -> Result<(), ProtocolError> {
+        self.encode_batch(packets, out, false)
+    }
+
+    pub fn encode_repeated(
+        &mut self,
+        packets: &[&[u8]],
+        out: &mut BytesMut,
+    ) -> Result<(), ProtocolError> {
+        self.encode_batch(packets, out, true)
+    }
+
+    fn encode_batch(
+        &mut self,
+        packets: &[&[u8]],
+        out: &mut BytesMut,
+        reuse: bool,
+    ) -> Result<(), ProtocolError> {
         let start_len = out.len();
         if packets.len() > self.limits.max_batch_packets {
             return Err(ProtocolError::TooManyPackets {
@@ -183,17 +230,17 @@ impl BatchCodec {
                     Ok(())
                 } else {
                     out.put_u8(algorithm.wire_id());
-                    match self.compressor.compress(
-                        algorithm,
-                        level,
-                        &self.raw_buf,
-                        &mut self.work_buf,
-                    ) {
-                        Ok(()) => {
-                            out.extend_from_slice(&self.work_buf);
-                            Ok(())
-                        }
-                        Err(err) => Err(err),
+                    if reuse
+                        && algorithm == CompressionAlgorithm::Flate
+                        && level == DEFAULT_COMPRESSION_LEVEL
+                        && (DEFAULT_COMPRESSION_THRESHOLD..=MAX_REPEATED_BATCH_BYTES)
+                            .contains(&self.raw_buf.len())
+                    {
+                        self.compress_repeated(out)
+                    } else {
+                        self.compressor
+                            .compress(algorithm, level, &self.raw_buf, &mut self.work_buf)
+                            .map(|()| out.extend_from_slice(&self.work_buf))
                     }
                 }
             }
@@ -209,6 +256,34 @@ impl BatchCodec {
 
         self.trim_buffers();
         result
+    }
+
+    fn compress_repeated(&self, out: &mut BytesMut) -> Result<(), ProtocolError> {
+        REPEATED_BATCHES.with_borrow_mut(|batches| {
+            let raw = &self.raw_buf[..];
+            if let Some(compressed) = batches
+                .recent
+                .get(raw)
+                .or_else(|| batches.previous.get(raw))
+            {
+                out.extend_from_slice(compressed);
+                return Ok(());
+            }
+            batches
+                .compressor
+                .get_or_insert_with(Compressor::new)
+                .compress(
+                    CompressionAlgorithm::Flate,
+                    DEFAULT_COMPRESSION_LEVEL,
+                    raw,
+                    &mut batches.work_buf,
+                )?;
+            let compressed = batches.work_buf.as_slice();
+            out.extend_from_slice(compressed);
+            let stored = compressed.into();
+            batches.insert(raw.into(), stored);
+            Ok(())
+        })
     }
 
     pub fn decode(&mut self, frame: &[u8], out: &mut Vec<Bytes>) -> Result<(), ProtocolError> {

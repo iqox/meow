@@ -244,7 +244,11 @@ impl Wire {
             })
             .collect();
         let mut frame = BytesMut::new();
-        self.codec.encode(&slices, &mut frame)?;
+        if chunks == 0 {
+            self.codec.encode_repeated(&slices, &mut frame)?;
+        } else {
+            self.codec.encode(&slices, &mut frame)?;
+        }
         self.send_frame(frame.freeze(), chunks).await
     }
 }
