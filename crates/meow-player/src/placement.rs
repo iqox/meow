@@ -239,6 +239,7 @@ pub fn oriented_block(palette: &BlockPalette, block: u32, placing: &Placing) -> 
             LEVER_DIRECTION => lever_direction(placing).map(text),
             RAIL_DIRECTION => Some(retyped(value, i32::from(direction.is_east_west()))),
             PERSISTENT => Some(retyped(value, 1)),
+            UPPER_HALF => Some(retyped(value, 0)),
             ATTACHMENT => Some(text(match face {
                 FACE_UP => "standing",
                 FACE_DOWN => "hanging",

@@ -100,3 +100,19 @@ fn a_banner_stands_on_the_floor_or_hangs_from_a_wall_with_its_colour() {
     server.ticks(5);
     assert!(!server.level().is_supported(above));
 }
+
+#[test]
+fn small_dripleaf_stands_on_clay() {
+    for (ground, is_placed) in [("clay", true), ("moss_block", true), ("stone", false)] {
+        let (mut server, ana) = beside(ground);
+        assert!(server.hold(ana, "small_dripleaf_block", 2));
+        server.click_face(ana, WALL, 1);
+        server.ticks(2);
+        for height in [1, 2] {
+            let place = [WALL[0], WALL[1] + height, WALL[2]];
+            let block = server.block_at(place);
+            let is_there = block == Some("minecraft:small_dripleaf_block");
+            assert_eq!(is_there, is_placed, "{ground} {block:?}");
+        }
+    }
+}
