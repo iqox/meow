@@ -18,7 +18,7 @@ pub const DEFAULT_COMPRESSION_LEVEL: u32 = 6;
 
 const MAX_RETAINED_BUFFER_CAP: usize = 1024 * 1024;
 const MAX_REPEATED_BATCH_BYTES: usize = 8 * 1024;
-const MAX_RECENT_BATCH_BYTES: usize = 2 * 1024 * 1024;
+const MAX_RECENT_BATCH_BYTES: usize = 256 * 1024;
 
 thread_local! {
     static REPEATED_BATCHES: RefCell<RepeatedBatches> = RefCell::default();
