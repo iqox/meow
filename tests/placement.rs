@@ -70,7 +70,7 @@ fn variant(name: &str, changes: &[(&str, NbtTag)]) -> u32 {
     let palette = palette();
     let mut states = palette
         .state(block(name))
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     for (key, value) in changes {
         states.insert((*key).to_owned(), value.clone());

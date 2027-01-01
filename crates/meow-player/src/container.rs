@@ -666,7 +666,7 @@ impl Containers {
                     is_open,
                 });
             } else if let Some(block) = palette.state(block).and_then(|state| {
-                let mut states = state.states.clone();
+                let mut states = (*state.states).clone();
                 states.insert(OPEN.to_owned(), NbtTag::Byte(i8::from(is_open)));
                 palette.hash(&state.name, &states)
             }) && world.set_state(*position, block).is_ok()

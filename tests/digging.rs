@@ -114,7 +114,9 @@ fn block_with(name: &str, changes: &[(&str, NbtTag)]) -> u32 {
     let state = blocks
         .default_state(&name)
         .and_then(|hash| blocks.state(hash));
-    let mut states = state.map(|state| state.states.clone()).unwrap_or_default();
+    let mut states = state
+        .map(|state| (*state.states).clone())
+        .unwrap_or_default();
     for (key, value) in changes {
         assert!(states.insert((*key).to_owned(), value.clone()).is_some());
     }

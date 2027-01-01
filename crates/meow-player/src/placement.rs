@@ -219,7 +219,7 @@ pub fn oriented_block(palette: &BlockPalette, block: u32, placing: &Placing) -> 
     let top = placing.is_upper();
     let direction = placing.direction();
     let is_trapdoor = name.ends_with("trapdoor");
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     for (key, value) in &mut states {
         let replacement = match key.as_str() {
             PILLAR_AXIS => face_axis(face).map(text),
@@ -259,7 +259,7 @@ pub fn upper_half(palette: &BlockPalette, block: u32) -> Option<u32> {
     if !is_two_high(state.name.strip_prefix("minecraft:")?) {
         return None;
     }
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     states.insert(UPPER_HALF.to_owned(), NbtTag::Byte(1));
     palette.hash(&state.name, &states)
 }
@@ -309,7 +309,7 @@ pub fn hinged_door(
             Direction::East => z > 0.5,
         }
     };
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     states.insert(DOOR_HINGE.to_owned(), NbtTag::Byte(i8::from(hinge_right)));
     palette.hash(&state.name, &states)
 }
@@ -417,7 +417,7 @@ pub fn stacked_snow(palette: &BlockPalette, existing: u32, placed: u32) -> Optio
         return None;
     }
     let height = existing.states.get(SNOW_HEIGHT).and_then(integer)?;
-    let mut states = existing.states.clone();
+    let mut states = (*existing.states).clone();
     states.insert(SNOW_HEIGHT.to_owned(), NbtTag::Int(height + 1));
     palette.hash(SNOW_LAYER, &states)
 }

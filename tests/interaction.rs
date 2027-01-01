@@ -29,7 +29,7 @@ fn variant(name: &str, changes: &[(&str, NbtTag)]) -> u32 {
     let mut states = blocks
         .default_state(&name)
         .and_then(|block| blocks.state(block))
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     for (key, value) in changes {
         assert!(states.contains_key(*key), "{name} has no {key}");

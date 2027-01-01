@@ -35,7 +35,7 @@ fn variant(name: &str, key: &str, value: NbtTag) -> u32 {
     let blocks = vanilla().blocks;
     let mut states = blocks
         .state(block(name))
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     assert!(states.contains_key(key), "{name} has no {key}");
     states.insert(key.to_owned(), value);
@@ -655,7 +655,7 @@ fn connected(sides: &[&str]) -> u32 {
     let blocks = vanilla().blocks;
     let mut states = blocks
         .state(block("oak_fence"))
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     for side in ["north", "south", "west", "east"] {
         states.insert(
@@ -674,7 +674,7 @@ fn a_post_runs_down_a_whole_column_of_walls_and_back() {
         let blocks = vanilla().blocks;
         let mut states = blocks
             .state(block("cobblestone_wall"))
-            .map(|state| state.states.clone())
+            .map(|state| (*state.states).clone())
             .unwrap_or_default();
         for (side, height) in [
             ("north", height),

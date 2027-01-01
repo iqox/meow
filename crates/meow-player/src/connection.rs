@@ -53,7 +53,7 @@ pub fn connected_block(
         shapes,
         neighbour,
     };
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     if is_wall(&shaped) {
         connect_wall(&around, &mut states);
     } else if is_fence(&shaped) || is_pane(&shaped) {
@@ -65,7 +65,7 @@ pub fn connected_block(
     } else {
         return block;
     }
-    if states == state.states {
+    if states == *state.states {
         return block;
     }
     palette.hash(&state.name, &states).unwrap_or(block)

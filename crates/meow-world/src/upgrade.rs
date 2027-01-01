@@ -144,7 +144,7 @@ impl BlockUpgrades {
 
 fn complete(blocks: &BlockPalette, name: &str, states: States) -> Option<u32> {
     let default = blocks.state(blocks.default_state(name)?)?;
-    let mut completed = default.states.clone();
+    let mut completed = (*default.states).clone();
     completed.extend(states);
     blocks.hash(name, &completed)
 }

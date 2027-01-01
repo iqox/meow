@@ -81,7 +81,7 @@ pub(crate) fn showing(palette: &BlockPalette, frame: u32, item: Option<&NbtTag>)
     let name = item
         .and_then(|item| item.get(NAME))
         .and_then(NbtTag::as_str);
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     let is_map = i8::from(name == Some(MAP));
     states.insert(MAP_BIT.to_owned(), NbtTag::Byte(is_map));
     palette.hash(&state.name, &states)

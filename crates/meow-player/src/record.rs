@@ -517,7 +517,7 @@ pub(crate) fn write_stack(
             .ok_or(RecordError::UnknownBlock(hash))?;
         let block = compound([
             ("name", NbtTag::String(state.name.clone())),
-            ("states", NbtTag::Compound(state.states.clone())),
+            ("states", NbtTag::Compound((*state.states).clone())),
             ("version", NbtTag::Int(BLOCK_STATE_VERSION)),
         ]);
         fields.insert(BLOCK.to_owned(), block);

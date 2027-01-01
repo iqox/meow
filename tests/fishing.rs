@@ -150,7 +150,7 @@ fn a_hook_can_catch_fish_in_a_thin_layer_over_a_solid_floor() {
         .blocks
         .default_state("minecraft:flowing_water")
         .unwrap();
-    let mut states = catalog.blocks.state(base).unwrap().states.clone();
+    let mut states = (*catalog.blocks.state(base).unwrap().states).clone();
     states.insert("liquid_depth".to_owned(), meow_nbt::NbtTag::Int(7));
     let thin = catalog
         .blocks

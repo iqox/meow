@@ -220,7 +220,7 @@ pub fn attached_block(
     } else {
         return is_supported(palette, shapes, block, neighbour).then_some(block);
     };
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     states.insert(key.to_owned(), value);
     palette
         .hash(&state.name, &states)

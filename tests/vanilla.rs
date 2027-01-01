@@ -354,7 +354,7 @@ fn builds_a_block_palette_with_every_state() {
     };
     assert_eq!(state.name, "minecraft:oak_log");
     assert_eq!(palette.hash(&state.name, &state.states), Some(log));
-    let mut sideways = state.states.clone();
+    let mut sideways = (*state.states).clone();
     sideways.insert("pillar_axis".to_owned(), NbtTag::String("x".to_owned()));
     let Some(sideways_hash) = palette.hash(&state.name, &sideways) else {
         unreachable!("sideways logs exist");
@@ -429,7 +429,7 @@ fn boxes(name: &str, changes: &[(&str, NbtTag)]) -> Vec<[f32; 6]> {
     let default = palette.default_state(name).unwrap_or_default();
     let mut states = palette
         .state(default)
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     for (key, value) in changes {
         assert!(states.insert((*key).to_owned(), value.clone()).is_some());

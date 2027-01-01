@@ -55,7 +55,7 @@ fn only_full_stems_change_among_the_current_blocks() {
             unreachable!("every hash has a state");
         };
         let upgraded = UPGRADES.apply(&state.name, &state.states, BLOCK_STATE_VERSION);
-        if upgraded != (state.name.clone(), state.states.clone()) {
+        if upgraded != (state.name.clone(), (*state.states).clone()) {
             assert_eq!(upgraded.0, "minecraft:mushroom_stem");
             let bits = state.states.get("huge_mushroom_bits");
             changed.push((state.name.as_str(), bits.and_then(NbtTag::as_i32)));
@@ -148,7 +148,7 @@ fn properties_the_block_gained_later_take_their_default() {
     let mut expected = states(&stairs);
     expected.insert("minecraft:corner".to_owned(), text("none"));
     let state = PALETTE.state(found.block);
-    assert_eq!(state.map(|state| &state.states), Some(&expected));
+    assert_eq!(state.map(|state| &*state.states), Some(&expected));
     let Ok(again) = resolve(
         "minecraft:oak_stairs",
         &[

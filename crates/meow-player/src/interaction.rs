@@ -67,7 +67,7 @@ pub(crate) fn is_berry_bush(name: &str) -> bool {
 }
 
 fn picked(palette: &BlockPalette, bush: &BlockState) -> Option<UsedBlock> {
-    let mut states = bush.states.clone();
+    let mut states = (*bush.states).clone();
     let growth = states.get_mut(GROWTH)?;
     if integer(growth)? < FIRST_BERRIES {
         return None;
@@ -99,7 +99,7 @@ fn with_pressed(
     button: &BlockState,
     is_pressed: bool,
 ) -> Option<UsedBlock> {
-    let mut states = button.states.clone();
+    let mut states = (*button.states).clone();
     states.insert(PRESSED.to_owned(), NbtTag::Byte(i8::from(is_pressed)));
     let block = palette.hash(&button.name, &states)?;
     Some(UsedBlock {

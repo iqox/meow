@@ -60,7 +60,7 @@ impl<'a> Terrain<'a> {
         properties: &BTreeMap<String, PropertyValue>,
     ) -> Option<u32> {
         let state = self.palette.state(block)?;
-        let mut states = state.states.clone();
+        let mut states = (*state.states).clone();
         for (name, value) in properties {
             let existing = states.get_mut(name)?;
             match (existing, value) {

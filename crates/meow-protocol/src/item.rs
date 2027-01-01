@@ -262,7 +262,7 @@ impl ItemStackSizes {
 #[derive(Clone, Debug, PartialEq)]
 pub struct BlockState {
     pub name: String,
-    pub states: BTreeMap<String, NbtTag>,
+    pub states: Arc<BTreeMap<String, NbtTag>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -328,7 +328,7 @@ impl BlockPalette {
         self.by_name.get(name)?.iter().copied().find(|hash| {
             self.states
                 .get(hash)
-                .is_some_and(|state| &state.states == states)
+                .is_some_and(|state| *state.states == *states)
         })
     }
 }

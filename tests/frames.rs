@@ -430,11 +430,11 @@ fn an_item_meow_does_not_know_stays_in_its_frame() {
     layers.push(state("minecraft:stone"));
     let mut world = meow_world::World::flat(state("minecraft:air"), &layers);
     world.load([0, 0], world.generate([0, 0]));
-    let mut states = catalog
+    let mut states = (*catalog
         .blocks
         .state(state("minecraft:frame"))
         .unwrap()
-        .states
+        .states)
         .clone();
     states.insert("facing_direction".to_owned(), NbtTag::Int(2));
     let frame = catalog.blocks.hash("minecraft:frame", &states).unwrap();

@@ -1888,7 +1888,7 @@ fn button(name: &str, is_pressed: i8) -> u32 {
     let mut states = blocks
         .default_state(&name)
         .and_then(|block| blocks.state(block))
-        .map(|state| state.states.clone())
+        .map(|state| (*state.states).clone())
         .unwrap_or_default();
     let pressed = meow_nbt::NbtTag::Byte(is_pressed);
     states.insert("button_pressed_bit".to_owned(), pressed);

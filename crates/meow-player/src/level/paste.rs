@@ -24,7 +24,7 @@ impl<M: Module> Control<'_, M> {
         let world = &self.level.world;
         let named = |block| {
             let state = self.level.catalog.blocks.state(block)?;
-            Some((state.name.as_str(), &state.states))
+            Some((state.name.as_str(), &*state.states))
         };
         let mut builder = StructureBuilder::new(low, size);
         for position in builder.positions() {

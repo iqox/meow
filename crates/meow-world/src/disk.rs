@@ -256,7 +256,10 @@ fn stored_state(blocks: &BlockPalette, block: u32) -> Result<NbtTag, DiskError> 
     let state = blocks.state(block).ok_or(DiskError::UnknownBlock(block))?;
     Ok(NbtTag::Compound(BTreeMap::from([
         ("name".to_owned(), NbtTag::String(state.name.clone())),
-        ("states".to_owned(), NbtTag::Compound(state.states.clone())),
+        (
+            "states".to_owned(),
+            NbtTag::Compound((*state.states).clone()),
+        ),
         ("version".to_owned(), NbtTag::Int(BLOCK_STATE_VERSION)),
     ])))
 }

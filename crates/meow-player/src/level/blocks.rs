@@ -362,7 +362,7 @@ pub(crate) fn with_block_property(
     value: i32,
 ) -> Option<u32> {
     let state = palette.state(block)?;
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     let property = states.get_mut(name)?;
     let changed = retyped(property, value);
     if integer(&changed) != Some(value) {

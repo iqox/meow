@@ -158,7 +158,7 @@ pub(crate) fn bed_data(colour: u32) -> NbtTag {
 pub(crate) fn head_of_bed(palette: &BlockPalette, foot: u32) -> Option<(u8, u32)> {
     let state = palette.state(foot).filter(|state| state.name == BED)?;
     let side = Direction::from_quarter(state.states.get(DIRECTION).and_then(integer)?)?;
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     states.insert(HEAD_PIECE.to_owned(), NbtTag::Byte(1));
     Some((side.face(), palette.hash(BED, &states)?))
 }

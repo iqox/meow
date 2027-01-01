@@ -3,12 +3,13 @@
 
 mod mining;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::sync::Arc;
 
+use bytes::BytesMut;
 use flate2::read::DeflateDecoder;
-use meow_binary::Reader;
+use meow_binary::{Reader, Writer};
 use meow_nbt::{NbtEncoding, NbtError, NbtTag};
 use meow_protocol::{
     Armour, ArmourTable, BiomeDefinition, BlockEntry, BlockPalette, BlockState, CollisionBox,
@@ -268,18 +269,42 @@ fn read_palette(
 ) -> Result<BlockPalette, VanillaError> {
     let mut reader = Reader::new(source);
     let mut entries = Vec::new();
+    let mut shared: HashMap<BytesMut, Arc<BlockStates>> = HashMap::new();
     while reader.remaining() > 0 {
         if entries.len() >= MAX_BLOCK_STATES {
             return Err(VanillaError::OutOfRange("block states"));
         }
         let (_, state) = meow_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian)?;
         let name = string(&state, "name")?.to_owned();
-        let states = compound(&state, "states")?.clone();
+        let states = shared_states(&mut shared, &state)?;
         record(&name, &states);
         let hash = network_block_hash(&name, &states)?;
         entries.push((hash, BlockState { name, states }));
     }
     Ok(BlockPalette::new(entries))
+}
+
+fn shared_states(
+    shared: &mut HashMap<BytesMut, Arc<BlockStates>>,
+    block: &NbtTag,
+) -> Result<Arc<BlockStates>, VanillaError> {
+    let states = compound(block, "states")?;
+    let tag = block
+        .as_compound()
+        .and_then(|fields| fields.get("states"))
+        .ok_or(VanillaError::MissingField("states"))?;
+    let mut key = BytesMut::new();
+    meow_nbt::encode(
+        &mut Writer::new(&mut key),
+        NbtEncoding::NetworkLittleEndian,
+        "",
+        tag,
+    )?;
+    Ok(Arc::clone(
+        shared
+            .entry(key)
+            .or_insert_with(|| Arc::new(states.clone())),
+    ))
 }
 
 pub fn biome_definitions(source: &[u8]) -> Result<Vec<BiomeDefinition>, VanillaError> {

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use meow_nbt::NbtTag;
 use meow_protocol::{
@@ -253,7 +254,7 @@ impl CustomBlock {
         }
         let named = states.into_iter().map(|states| BlockState {
             name: self.id.clone(),
-            states,
+            states: Arc::new(states),
         });
         named.collect()
     }

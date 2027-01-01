@@ -103,7 +103,7 @@ pub(crate) fn hanging_sign(
     } else {
         0
     };
-    let mut states = state.states.clone();
+    let mut states = (*state.states).clone();
     for (key, value) in [
         (HANGING, i32::from(is_hanging)),
         (ATTACHED, i32::from(is_attached)),

@@ -151,7 +151,7 @@ fn palette() -> &'static BlockPalette {
 fn block_with(name: &str, updates: &[(&str, NbtTag)]) -> u32 {
     let blocks = palette();
     let default = blocks.default_state(name).unwrap();
-    let mut states = blocks.state(default).unwrap().states.clone();
+    let mut states = (*blocks.state(default).unwrap().states).clone();
     for (key, value) in updates {
         states.insert((*key).to_owned(), value.clone());
     }
