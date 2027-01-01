@@ -172,7 +172,7 @@ fn a_world_keeps_everything_it_had() {
     records.insert(chest, b"\x0a\0\0\x08\x02\0id\x04\0Sign\0".to_vec());
     records.insert(b"~local_player".to_vec(), b"player".to_vec());
     records.insert(b"scoreboard".to_vec(), b"scores".to_vec());
-    records.insert(b"xo:time".to_vec(), b"broken".to_vec());
+    records.insert(b"xo:land".to_vec(), b"broken".to_vec());
     let mut nether = [0; 13];
     nether[8] = 1;
     nether[12] = 0x2c;

@@ -53,10 +53,6 @@ pub enum StorageError {
     TooLarge(usize),
     #[error("the latest blocks of the world could not be saved")]
     NotSaved,
-    #[error("the stored spawn is damaged")]
-    Spawn,
-    #[error("the stored time is damaged")]
-    Time,
     #[error("the stored name of the generator is damaged")]
     Land,
     #[error("the backup was interrupted")]
