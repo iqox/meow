@@ -36,7 +36,7 @@ fn the_default_file_holds_the_default_values() {
     assert_eq!(config.max_connections_per_address, 8);
     assert_eq!(config.max_copies, 128);
     assert_eq!(config.world_folder, Path::new("worlds/world"));
-    assert_eq!(config.game_mode, GameMode::Creative);
+    assert_eq!(config.game_mode, GameMode::Survival);
     assert_eq!(config.max_chunk_radius, 8);
     assert_eq!((config.backup_minutes, config.backups_kept), (360, 10));
     assert_eq!(config.logs_kept, 14);

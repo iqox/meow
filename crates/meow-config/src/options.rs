@@ -84,7 +84,7 @@ impl Default for WorldOptions {
     fn default() -> Self {
         Self {
             folder: "worlds/world".to_owned(),
-            game_mode: "creative".to_owned(),
+            game_mode: "survival".to_owned(),
             generator: None,
             seed: None,
         }

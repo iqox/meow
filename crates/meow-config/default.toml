@@ -35,9 +35,9 @@ max_copies = 128
 [world]
 # Folder that keeps the world and its players. Separate folders with /, not \.
 folder = "worlds/world"
-# "creative", "survival", "adventure", or "spectator".
+# "survival", "creative", "adventure", or "spectator".
 # A player whose mode was changed with /gamemode keeps it.
-game_mode = "creative"
+game_mode = "survival"
 
 # Other worlds are opened with the server. Repeat this block for each one.
 # Worlds in the folder `worlds` are opened too, without writing them here.
