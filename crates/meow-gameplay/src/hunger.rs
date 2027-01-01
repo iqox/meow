@@ -294,7 +294,7 @@ impl Module for Appetite {
             && let Some(mut player) = level.player(id)
         {
             player.set_hunger(fed(hunger, SLICE_FOOD, SLICE_SATURATION));
-            player.play_sound(&Sound::new(EATING_SOUND));
+            burp(level, id);
         }
     }
 
@@ -304,6 +304,7 @@ impl Module for Appetite {
             && let Some(hunger) = player.session().map(PlaySession::hunger)
         {
             player.set_hunger(fed(hunger, *food, *saturation));
+            burp(level, id);
         }
     }
 
@@ -327,6 +328,12 @@ fn hunger_of(session: &PlaySession) -> Option<Hunger> {
         GameMode::Survival | GameMode::Adventure
     );
     (is_mortal && session.is_alive() && !session.is_hunger_paused()).then(|| session.hunger())
+}
+
+fn burp(level: &mut Control<'_, Appetite>, id: PlayerId) {
+    if let Some(mouth) = Level::player(level, id).map(PlaySession::position) {
+        level.play_sound(&Sound::new(EATING_SOUND), mouth);
+    }
 }
 
 fn fed(hunger: Hunger, food: u8, saturation: f32) -> Hunger {

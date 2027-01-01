@@ -233,6 +233,37 @@ fn bread_fills_the_bar_and_cannot_be_eaten_with_it_full() {
 }
 
 #[test]
+fn everyone_near_hears_the_end_of_a_meal_or_of_a_slice_of_cake() {
+    const CAKE: [i32; 3] = [0, GROUND + 1, 1];
+    let (mut server, ana) = survival(hunger::module());
+    let bob = server.join("Bob");
+    let [x, y, z] = CAKE;
+    server.console(&format!("fill {x} {y} {z} {x} {y} {z} cake"));
+    feed(&mut server, ana, 5, 0.0);
+    assert!(server.hold(ana, "bread", 5));
+    server.click_air(ana);
+    server.ticks(30);
+    let burps = |server: &mut TestServer| {
+        [ana, bob].map(|id| {
+            let packets = server.packets(id).into_iter();
+            packets
+                .filter(|packet| {
+                    matches!(packet, GamePacket::PlaySound(sound) if sound.name == "random.burp")
+                })
+                .count()
+        })
+    };
+    assert_eq!(burps(&mut server), [0, 0]);
+    server.ticks(2);
+    server.click_air(ana);
+    server.tick();
+    assert_eq!(burps(&mut server), [1, 1]);
+    server.click_block(ana, CAKE);
+    server.ticks(6);
+    assert_eq!(burps(&mut server), [1, 1]);
+}
+
+#[test]
 fn dried_kelp_fills_as_in_the_game() {
     assert!(hunger::FOODS.contains(&("dried_kelp", 1, 0.6)));
 }
