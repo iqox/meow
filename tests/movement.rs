@@ -107,14 +107,16 @@ fn packets_of_one_player_travel_together_and_in_order() {
         LevelEvent::Packets(times.iter().copied().map(GamePacket::SetTime).collect())
     };
     let kick = || LevelEvent::Kick(Disconnect::new(0, "bye"));
+    let shared = |time| LevelEvent::SharedPacket(std::sync::Arc::new(GamePacket::SetTime(time)));
     let events = vec![
         (1, packets(&[1])),
-        (2, packets(&[7])),
+        (2, shared(7)),
         (1, packets(&[2, 3])),
         (1, LevelEvent::Spawned),
-        (1, packets(&[4])),
+        (1, shared(4)),
         (2, packets(&[8])),
-        (1, packets(&[5])),
+        (1, shared(5)),
+        (1, shared(6)),
         (1, kick()),
     ];
     let joined = join_packets(events);
@@ -122,7 +124,7 @@ fn packets_of_one_player_travel_together_and_in_order() {
         (1, packets(&[1, 2, 3])),
         (2, packets(&[7, 8])),
         (1, LevelEvent::Spawned),
-        (1, packets(&[4, 5])),
+        (1, packets(&[4, 5, 6])),
         (1, kick()),
     ];
     assert_eq!(joined, expected);

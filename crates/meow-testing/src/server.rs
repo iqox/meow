@@ -539,7 +539,20 @@ impl TestServer {
 
     fn receive(&mut self, id: PlayerId, event: LevelEvent) {
         match event {
-            LevelEvent::Packets(packets) => self.sent.entry(id).or_default().extend(packets),
+            LevelEvent::Packets(packets) => match self.sent.entry(id) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(packets);
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    entry.get_mut().extend(packets);
+                }
+            },
+            LevelEvent::SharedPacket(packet) => {
+                self.sent
+                    .entry(id)
+                    .or_default()
+                    .push(Arc::unwrap_or_clone(packet));
+            }
             LevelEvent::Kick(reason) => {
                 self.kicked.insert(id, reason);
             }

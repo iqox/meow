@@ -192,6 +192,7 @@ fn packets(out: &Events) -> impl Iterator<Item = (PlayerId, &GamePacket)> {
     out.iter().flat_map(|(id, event)| {
         let packets = match event {
             LevelEvent::Packets(packets) => packets.as_slice(),
+            LevelEvent::SharedPacket(packet) => std::slice::from_ref(packet.as_ref()),
             LevelEvent::Spawned | LevelEvent::Kick(_) => &[],
         };
         packets.iter().map(|packet| (*id, packet))

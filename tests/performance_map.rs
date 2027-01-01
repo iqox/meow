@@ -1,4 +1,5 @@
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -13,6 +14,9 @@ use meow_protocol::{
 use meow_storage::Storage;
 use meow_testing::{GROUND, TestServer, catalog};
 use meow_world::{BlockUpgrades, Column, UnsavedColumn};
+
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const STEPS: usize = 100;
 
@@ -90,8 +94,10 @@ fn output(
     id: PlayerId,
     codec: &mut BatchCodec,
     total: &mut (usize, usize, usize, usize),
+    digest: &mut DefaultHasher,
 ) -> usize {
     let packets = server.packets(id);
+    packets.len().hash(digest);
     let count = packets
         .iter()
         .filter(|packet| matches!(packet, meow_protocol::GamePacket::LevelChunk(_)))
@@ -105,6 +111,7 @@ fn output(
                 let mut bytes = BytesMut::new();
                 packet.encode(&mut bytes).unwrap();
                 total.0 += bytes.len();
+                bytes.as_ref().hash(digest);
                 bytes
             })
             .collect();
@@ -112,6 +119,7 @@ fn output(
         let mut batch = BytesMut::new();
         codec.encode(&slices, &mut batch).unwrap();
         total.1 += batch.len();
+        batch.as_ref().hash(digest);
     }
     count
 }
@@ -211,6 +219,7 @@ fn performance_map() {
     let mut viewers = Vec::new();
     let mut bytes = Vec::new();
     let mut codec = codec();
+    let mut digests = vec![DefaultHasher::new(); players];
     let mut chunks = 0;
     let mut entry_ticks = Vec::new();
     let mut entry_encode = Vec::new();
@@ -223,14 +232,14 @@ fn performance_map() {
         if scene == "join" {
             let total = &mut bytes[n];
             let start = Instant::now();
-            chunks += output(&mut server, id, &mut codec, total);
+            chunks += output(&mut server, id, &mut codec, total, &mut digests[n]);
             entry_encode.push(start.elapsed().as_nanos());
             for _ in 0..10 {
                 let start = Instant::now();
                 server.tick();
                 entry_ticks.push(start.elapsed().as_nanos());
                 let start = Instant::now();
-                chunks += output(&mut server, id, &mut codec, total);
+                chunks += output(&mut server, id, &mut codec, total, &mut digests[n]);
                 entry_encode.push(start.elapsed().as_nanos());
             }
             for &previous in &viewers[..n] {
@@ -303,6 +312,7 @@ fn performance_map() {
     }
     let mut action = Vec::new();
     let mut tick = Vec::new();
+    let mut active = Vec::new();
     let mut network = Vec::new();
     for step in 0..STEPS {
         let start = Instant::now();
@@ -326,9 +336,15 @@ fn performance_map() {
         let start = Instant::now();
         server.tick();
         tick.push(start.elapsed().as_nanos());
+        if scene == "walk"
+            || scene == "build" && step % 2 == 0
+            || scene == "fight" && step % 10 == 0
+        {
+            active.push(action[step] + tick[step]);
+        }
         let start = Instant::now();
-        for (&id, total) in viewers.iter().zip(&mut bytes) {
-            chunks += output(&mut server, id, &mut codec, total);
+        for ((&id, total), digest) in viewers.iter().zip(&mut bytes).zip(&mut digests) {
+            chunks += output(&mut server, id, &mut codec, total, digest);
         }
         network.push(start.elapsed().as_nanos());
     }
@@ -338,6 +354,17 @@ fn performance_map() {
     times("input", &mut action);
     times("tick", &mut tick);
     times("encode", &mut network);
+    if !active.is_empty() {
+        times("active", &mut active);
+    }
+    for (n, (total, digest)) in bytes.iter().zip(&digests).enumerate() {
+        println!(
+            "viewer {n} {} {} {:016x}",
+            total.0,
+            total.1,
+            digest.finish()
+        );
+    }
     traffic(&bytes, chunks);
     println!("columns {}", server.level().world().loaded_columns());
 }

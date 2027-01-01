@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -133,6 +133,7 @@ pub enum LevelEvent {
     Packets(Vec<GamePacket>),
     Spawned,
     Kick(Disconnect),
+    SharedPacket(Arc<GamePacket>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -276,6 +277,33 @@ struct NameTag {
     has_changed: bool,
 }
 
+#[derive(Debug, Default)]
+struct VisiblePlayers(Vec<PlayerId>);
+
+impl VisiblePlayers {
+    fn iter(&self) -> std::slice::Iter<'_, PlayerId> {
+        self.0.iter()
+    }
+
+    fn contains(&self, id: &PlayerId) -> bool {
+        self.0.binary_search(id).is_ok()
+    }
+
+    fn insert(&mut self, id: PlayerId) {
+        if let Err(at) = self.0.binary_search(&id) {
+            self.0.insert(at, id);
+        }
+    }
+
+    fn remove(&mut self, id: &PlayerId) -> bool {
+        let Ok(at) = self.0.binary_search(id) else {
+            return false;
+        };
+        self.0.remove(at);
+        true
+    }
+}
+
 #[derive(Debug)]
 struct Member {
     profile: PlayerProfile,
@@ -283,7 +311,7 @@ struct Member {
     controls: meow_protocol::ClientControls,
     record: Option<PlayerRecord>,
     state: MemberState,
-    visible: BTreeSet<PlayerId>,
+    visible: VisiblePlayers,
     hidden: BTreeSet<PlayerId>,
     visible_things: BTreeSet<u64>,
     shown: Option<Appearance>,
@@ -1053,7 +1081,7 @@ impl Level {
             locale: None,
             controls: meow_protocol::ClientControls::default(),
             state: MemberState::Loading,
-            visible: BTreeSet::new(),
+            visible: VisiblePlayers::default(),
             hidden: BTreeSet::new(),
             visible_things: BTreeSet::new(),
             shown: None,
@@ -1691,11 +1719,11 @@ impl Level {
             show_moving(&mut self.members, &gone, self.paintings.all(), &mut views);
         }
         self.show_gestures(&mut views);
-        for id in relocated {
-            self.refresh_visibility(id, &mut views);
+        let mut arrivals = BTreeMap::new();
+        for &id in &relocated {
+            self.refresh_visibility(id, &relocated, &mut arrivals, &mut views);
         }
         self.show_blocks(&mut views);
-        self.show_effects(&mut views);
         let playing = |(id, member): (&PlayerId, &Member)| Some((*id, member.session()?.health()));
         self.scores
             .show(self.members.iter().filter_map(playing), &mut views);
@@ -2216,18 +2244,31 @@ impl Level {
         if updates.is_empty() {
             return;
         }
+        let mut selected = Vec::new();
         for (&viewer, member) in &self.members {
-            if member.visible.is_empty() {
+            if member.visible.0.is_empty() {
                 continue;
             }
-            let mut visible_updates = updates
-                .iter()
-                .filter(|(id, _)| member.visible.contains(id))
-                .flat_map(|(_, changes)| changes);
-            if let Some(first) = visible_updates.next() {
+            if member.visible.0.len() > updates.len().saturating_mul(2) {
+                selected.extend(
+                    updates
+                        .iter()
+                        .filter(|(id, _)| member.visible.contains(id))
+                        .flat_map(|(_, changes)| changes),
+                );
+            } else {
+                let mut visible = member.visible.iter().peekable();
+                for (id, changes) in &updates {
+                    while visible.next_if(|seen| *seen < id).is_some() {}
+                    if visible.next_if(|seen| *seen == id).is_some() {
+                        selected.extend(changes);
+                    }
+                }
+            }
+            if !selected.is_empty() {
                 let view = views.entry(viewer).or_default();
-                view.push(first.clone());
-                view.extend(visible_updates.cloned());
+                view.reserve_exact(selected.len());
+                view.extend(selected.drain(..).cloned());
             }
         }
     }
@@ -2245,65 +2286,78 @@ impl Level {
                 }
             }
         }
-        for (chunk, changes) in std::mem::take(&mut self.changes) {
-            let viewers = self
-                .members
-                .iter()
-                .filter(|(_, member)| member.has_chunk(chunk));
-            match changes {
-                ChunkChanges::Many(only) => {
-                    for (&viewer, _) in viewers.filter(|(viewer, _)| only != Some(**viewer)) {
-                        views
-                            .entry(viewer)
-                            .or_default()
-                            .extend(self.world.packet(chunk).map(GamePacket::LevelChunk));
-                    }
-                }
-                ChunkChanges::Few(positions) => {
-                    let mut packets = None;
-                    for (&viewer, member) in viewers {
-                        let packets = packets.get_or_insert_with(|| {
-                            positions
-                                .iter()
-                                .flat_map(|(position, author)| {
-                                    block_updates(&self.world, *position)
-                                        .map(|packet| (*author, packet))
-                                })
-                                .collect::<Vec<_>>()
-                        });
-                        let updates = packets
-                            .iter()
-                            .filter(|(author, packet)| {
-                                *author != Some(viewer) && !is_veiled(packet, &veiled, member)
-                            })
-                            .map(|(_, packet)| packet.clone());
-                        views.entry(viewer).or_default().extend(updates);
-                    }
-                }
-            }
-        }
-    }
-
-    fn show_effects(&mut self, views: &mut BTreeMap<PlayerId, Vec<GamePacket>>) {
+        let changes = std::mem::take(&mut self.changes);
         let effects = std::mem::take(&mut self.effects);
-        if effects.is_empty() {
+        if self.members.is_empty() || changes.is_empty() && effects.is_empty() {
             return;
         }
+        let prepared: Vec<_> = changes
+            .into_iter()
+            .map(|(chunk, changes)| {
+                let packets = match changes {
+                    ChunkChanges::Many(only) => self
+                        .world
+                        .packet(chunk)
+                        .map(|packet| (only, None, GamePacket::LevelChunk(packet)))
+                        .into_iter()
+                        .collect(),
+                    ChunkChanges::Few(positions) => positions
+                        .into_iter()
+                        .flat_map(|(position, author)| {
+                            let veiled = veiled.get(&position).copied();
+                            block_updates(&self.world, position).map(move |packet| {
+                                let actor = veiled.and_then(|(actor, block)| {
+                                    matches!(&packet, GamePacket::UpdateBlock(update)
+                                        if update.layer == 0 && update.block == block)
+                                    .then_some(actor)
+                                });
+                                (author, actor, packet)
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                };
+                (chunk, packets)
+            })
+            .collect();
+        let effects: Vec<_> = effects
+            .into_iter()
+            .map(|(author, effect)| {
+                (
+                    author,
+                    block_chunk(effect.position()),
+                    std::cell::OnceCell::new(),
+                    effect,
+                )
+            })
+            .collect();
+        let mut selected = Vec::new();
         for (&viewer, member) in &self.members {
-            let Some(session) = member.session() else {
-                continue;
-            };
-            let mut seen = effects
-                .iter()
-                .filter(|(author, effect)| {
-                    *author != Some(viewer)
-                        && session.chunks().is_sent(block_chunk(effect.position()))
-                })
-                .take(MAX_BLOCK_EFFECTS_PER_TICK)
-                .flat_map(|(_, effect)| effect.packets())
-                .peekable();
-            if seen.peek().is_some() {
-                views.entry(viewer).or_default().extend(seen);
+            for (chunk, packets) in &prepared {
+                if member.has_chunk(*chunk) {
+                    selected.extend(packets.iter().filter_map(|(author, actor, packet)| {
+                        (*author != Some(viewer)
+                            && actor.is_none_or(|actor| !member.visible_things.contains(&actor)))
+                        .then_some(packet)
+                    }));
+                }
+            }
+            if let Some(session) = member.session() {
+                selected.extend(
+                    effects
+                        .iter()
+                        .filter(|(author, chunk, _, _)| {
+                            *author != Some(viewer) && session.chunks().is_sent(*chunk)
+                        })
+                        .take(MAX_BLOCK_EFFECTS_PER_TICK)
+                        .flat_map(|(_, _, packets, effect)| {
+                            packets.get_or_init(|| effect.packets())
+                        }),
+                );
+            }
+            if !selected.is_empty() {
+                let view = views.entry(viewer).or_default();
+                view.reserve_exact(selected.len());
+                view.extend(selected.drain(..).cloned());
             }
         }
     }
@@ -2432,84 +2486,117 @@ impl Level {
     fn refresh_visibility(
         &mut self,
         id: PlayerId,
+        relocated: &BTreeSet<PlayerId>,
+        arrivals: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
         views: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
     ) {
-        let others: Vec<PlayerId> = self
-            .members
-            .iter()
-            .filter(|(other, member)| **other != id && member.session().is_some())
-            .map(|(other, _)| *other)
-            .collect();
-        for other in others {
-            self.update_view(id, other, views);
-            self.update_view(other, id, views);
+        let Some(member) = self.members.get(&id) else {
+            return;
+        };
+        let session = member.session();
+        let location = session.and_then(|session| self.visible_chunk(session));
+        let mut changes = Vec::new();
+        for (&other, viewer) in &self.members {
+            if other == id || session.is_some() && other < id && relocated.contains(&other) {
+                continue;
+            }
+            let Some(other_session) = viewer.session() else {
+                continue;
+            };
+            let other_location = self.visible_chunk(other_session);
+            if let Some(seen) =
+                visibility_change(member, other, other_location.filter(|_| session.is_some()))
+            {
+                changes.push((id, other, seen));
+            }
+            if session.is_some()
+                && let Some(seen) = visibility_change(viewer, id, location)
+            {
+                changes.push((other, id, seen));
+            }
+        }
+        for (viewer, target, seen) in changes {
+            if seen {
+                let packets = arrivals.entry(target).or_insert_with(|| {
+                    let Some(member) = self.members.get(&target) else {
+                        return Vec::new();
+                    };
+                    let Some(session) = member.session() else {
+                        return Vec::new();
+                    };
+                    let inventory = session.inventory();
+                    let has_armour =
+                        inventory.armour() != [const { ItemInstance::empty() }; ARMOUR_SLOTS];
+                    let has_offhand = inventory.offhand() != ItemInstance::empty();
+                    let mut packets =
+                        Vec::with_capacity(1 + usize::from(has_armour) + usize::from(has_offhand));
+                    packets.push(GamePacket::AddPlayer(Box::new(add_player(
+                        target, member, session,
+                    ))));
+                    if has_armour {
+                        packets.push(armour_update(target, session));
+                    }
+                    if has_offhand {
+                        packets.push(offhand_update(target, session));
+                    }
+                    packets
+                });
+                if let Some(member) = self.members.get_mut(&viewer) {
+                    member.visible.insert(target);
+                    views.entry(viewer).or_default().extend_from_slice(packets);
+                }
+            } else if let Some(member) = self.members.get_mut(&viewer) {
+                member.visible.remove(&target);
+                views
+                    .entry(viewer)
+                    .or_default()
+                    .push(GamePacket::RemoveActor(remove_actor(target)));
+            }
         }
     }
 
-    fn update_view(
-        &mut self,
-        viewer: PlayerId,
-        target: PlayerId,
-        views: &mut BTreeMap<PlayerId, Vec<GamePacket>>,
-    ) {
-        let (Some(viewer_member), Some(target_member)) =
-            (self.members.get(&viewer), self.members.get(&target))
-        else {
-            return;
-        };
-        let Some(target_session) = target_member.session() else {
-            return;
-        };
-        let should_see = viewer_member.session().is_some()
-            && target_session.game_mode() != GameMode::Spectator
-            && !self.is_gone(target)
-            && !viewer_member.hidden.contains(&target)
-            && viewer_member.camera.watched() != Some(target)
-            && viewer_member.has_chunk(chunk_of(target_session.position()));
-        let sees = viewer_member.visible.contains(&target);
-        if should_see == sees {
-            return;
-        }
-        let events = if should_see {
-            let mut events = vec![GamePacket::AddPlayer(Box::new(add_player(
-                target,
-                target_member,
-                target_session,
-            )))];
-            let inventory = target_session.inventory();
-            if inventory.armour() != [const { ItemInstance::empty() }; ARMOUR_SLOTS] {
-                events.push(armour_update(target, target_session));
-            }
-            if inventory.offhand() != ItemInstance::empty() {
-                events.push(offhand_update(target, target_session));
-            }
-            events
-        } else {
-            vec![GamePacket::RemoveActor(remove_actor(target))]
-        };
-        if let Some(viewer_member) = self.members.get_mut(&viewer) {
-            if should_see {
-                viewer_member.visible.insert(target);
-            } else {
-                viewer_member.visible.remove(&target);
-            }
-            views.entry(viewer).or_default().extend(events);
-        }
+    fn visible_chunk(&self, session: &PlaySession) -> Option<[i32; 2]> {
+        (session.game_mode() != GameMode::Spectator && !self.is_gone(session))
+            .then(|| chunk_of(session.position()))
     }
 }
 
+fn visibility_change(viewer: &Member, target: PlayerId, chunk: Option<[i32; 2]>) -> Option<bool> {
+    let should_see = chunk.is_some_and(|chunk| {
+        viewer.has_chunk(chunk)
+            && !viewer.hidden.contains(&target)
+            && viewer.camera.watched() != Some(target)
+    });
+    (should_see != viewer.visible.contains(&target)).then_some(should_see)
+}
+
 pub fn keep_last_movements(packets: &mut Vec<GamePacket>) {
-    let mut seen = BTreeSet::new();
-    let mut kept: Vec<bool> = packets
-        .iter()
-        .rev()
-        .map(|packet| match packet {
-            GamePacket::MoveActorAbsolute(movement) => seen.insert((movement.runtime_id, false)),
-            GamePacket::SetActorMotion(motion) => seen.insert((motion.runtime_id, true)),
-            _ => true,
-        })
-        .collect();
-    packets.retain(|_| kept.pop().unwrap_or(true));
+    if packets.len() < 2 {
+        return;
+    }
+    let mut seen = HashSet::new();
+    let mut discard = Vec::new();
+    for (index, packet) in packets.iter().enumerate().rev() {
+        let key = match packet {
+            GamePacket::MoveActorAbsolute(movement) => (movement.runtime_id, false),
+            GamePacket::SetActorMotion(motion) => (motion.runtime_id, true),
+            _ => continue,
+        };
+        if !seen.insert(key) {
+            discard.push(index);
+        }
+    }
+    if !discard.is_empty() {
+        let mut index = 0;
+        packets.retain(|_| {
+            let keep = discard.last() != Some(&index);
+            if !keep {
+                discard.pop();
+            }
+            index += 1;
+            keep
+        });
+    }
 }
 
 fn show_items(member: &mut Member, dropped: &DroppedItems, out: &mut Vec<GamePacket>) {
@@ -2597,19 +2684,6 @@ fn show_item_change(
     }
 }
 
-fn is_veiled(
-    packet: &GamePacket,
-    veiled: &BTreeMap<[i32; 3], (u64, u32)>,
-    member: &Member,
-) -> bool {
-    let GamePacket::UpdateBlock(update) = packet else {
-        return false;
-    };
-    veiled.get(&update.position).is_some_and(|(actor, block)| {
-        update.layer == 0 && update.block == *block && member.visible_things.contains(actor)
-    })
-}
-
 fn show_moving<T: Moving>(
     members: &mut BTreeMap<PlayerId, Member>,
     gone: &[u64],
@@ -2677,13 +2751,37 @@ pub fn join_packets(events: Vec<(PlayerId, LevelEvent)>) -> Vec<(PlayerId, Level
     let mut joined: Vec<(PlayerId, LevelEvent)> = Vec::with_capacity(events.len());
     let mut last: BTreeMap<PlayerId, usize> = BTreeMap::new();
     for (id, event) in events {
-        let previous = last.get(&id).and_then(|index| joined.get_mut(*index));
+        let index = last.entry(id).or_insert(joined.len());
+        let previous = joined.get_mut(*index);
         match (previous, event) {
             (Some((_, LevelEvent::Packets(sent))), LevelEvent::Packets(packets)) => {
                 sent.extend(packets);
             }
+            (Some((_, LevelEvent::Packets(sent))), LevelEvent::SharedPacket(packet)) => {
+                sent.push(Arc::unwrap_or_clone(packet));
+            }
+            (Some((_, sent @ LevelEvent::SharedPacket(_))), event) => match event {
+                LevelEvent::Packets(mut packets) => {
+                    if let LevelEvent::SharedPacket(first) = sent {
+                        packets.insert(0, first.as_ref().clone());
+                        *sent = LevelEvent::Packets(packets);
+                    }
+                }
+                LevelEvent::SharedPacket(packet) => {
+                    if let LevelEvent::SharedPacket(first) = sent {
+                        *sent = LevelEvent::Packets(vec![
+                            first.as_ref().clone(),
+                            Arc::unwrap_or_clone(packet),
+                        ]);
+                    }
+                }
+                event => {
+                    *index = joined.len();
+                    joined.push((id, event));
+                }
+            },
             (_, event) => {
-                last.insert(id, joined.len());
+                *index = joined.len();
                 joined.push((id, event));
             }
         }

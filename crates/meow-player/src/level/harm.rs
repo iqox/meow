@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use meow_protocol::{
     ACTOR_EVENT_DEATH, ACTOR_EVENT_HURT, ActorEvent, DeathInfo, GamePacket, ItemStack,
     PLAYER_ACTION_RESPAWN, RESPAWN_CLIENT_READY, RESPAWN_READY, RESPAWN_SEARCHING, Respawn,
@@ -11,6 +13,7 @@ use crate::combat::{Cause, Damage, Death, Harm, WITHER};
 use crate::effect::Effect;
 use crate::fact::{Fact, News};
 use crate::module::{Author, Decision, MessageFormat};
+use crate::session::PlaySession;
 
 pub const VOID_DEPTH: f32 = 16.0;
 
@@ -468,8 +471,11 @@ impl Level {
     }
 
     pub(super) fn pass_harm(&mut self, out: &mut Events) {
-        let mut gone: Vec<PlayerId> = self.members.keys().copied().collect();
-        gone.retain(|id| self.is_gone(*id));
+        let gone: Vec<_> = self
+            .members
+            .iter()
+            .filter_map(|(&id, member)| self.is_gone(member.session()?).then_some(id))
+            .collect();
         for id in gone {
             self.hide(id, out);
         }
@@ -520,10 +526,8 @@ impl Level {
         }
     }
 
-    pub(super) fn is_gone(&self, id: PlayerId) -> bool {
-        let died = self
-            .player(id)
-            .and_then(|session| session.vitals().died_at());
+    pub(super) fn is_gone(&self, session: &PlaySession) -> bool {
+        let died = session.vitals().died_at();
         died.is_some_and(|tick| self.ticks >= tick + DEATH_VISIBLE_TICKS)
     }
 
@@ -537,11 +541,23 @@ impl Level {
     }
 
     pub(super) fn show_to_viewers(&self, id: PlayerId, packet: &GamePacket, out: &mut Events) {
-        for (&viewer, member) in &self.members {
-            if member.visible.contains(&id) {
-                push_packets(viewer, vec![packet.clone()], out);
-            }
-        }
+        let mut viewers = self
+            .members
+            .iter()
+            .filter(|(_, member)| member.visible.contains(&id));
+        let Some((&first, _)) = viewers.next() else {
+            return;
+        };
+        let Some((&second, _)) = viewers.next() else {
+            return push_packets(first, vec![packet.clone()], out);
+        };
+        let packet = Arc::new(packet.clone());
+        out.extend(
+            [first, second]
+                .into_iter()
+                .chain(viewers.map(|(&viewer, _)| viewer))
+                .map(|viewer| (viewer, LevelEvent::SharedPacket(Arc::clone(&packet)))),
+        );
     }
 }
 

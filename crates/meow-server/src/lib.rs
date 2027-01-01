@@ -979,7 +979,15 @@ async fn play(
                             for packet in &packets {
                                 log_rejected_stacks(peer, packet);
                             }
-                            outbound.extend(packets);
+                            if outbound.is_empty() && packets.len() > outbound.capacity() {
+                                outbound = packets;
+                            } else {
+                                outbound.extend(packets);
+                            }
+                        }
+                        LevelEvent::SharedPacket(packet) => {
+                            log_rejected_stacks(peer, &packet);
+                            outbound.push(Arc::unwrap_or_clone(packet));
                         }
                         LevelEvent::Spawned => {
                             spawned = true;

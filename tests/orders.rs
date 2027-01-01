@@ -80,6 +80,12 @@ impl Server {
         for (id, event) in out {
             match event {
                 LevelEvent::Packets(packets) => self.sent.entry(id).or_default().extend(packets),
+                LevelEvent::SharedPacket(packet) => {
+                    self.sent
+                        .entry(id)
+                        .or_default()
+                        .push(std::sync::Arc::unwrap_or_clone(packet));
+                }
                 LevelEvent::Kick(reason) => self.kicked.push((id, reason)),
                 LevelEvent::Spawned => {}
             }
