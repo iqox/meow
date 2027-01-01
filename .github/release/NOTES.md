@@ -1,17 +1,18 @@
-The first version of meow, a server for Minecraft: Bedrock Edition 1.26.70 (protocol 2259). It runs without Rust.
+This version makes meow smaller and faster. It is for Minecraft: Bedrock Edition 1.26.70 (protocol 2259) and runs without Rust.
 
-meow was called xo before, and its numbers start again here.
+**What changed**
 
-**What it has**
+- The Windows program went from 33 MB to 24 MB.
+- With 200 test players walking in one place, a normal turn of the server takes about half the time. The data sent to each player is the same.
+- Packets that are the same for many players are compressed once.
+- An empty server, or one where players stand still, uses less of the processor.
 
-- Survival and creative, with crafting, furnaces, enchanting, combat, hunger, farming, liquids, and beds.
-- Several worlds at once, imported Bedrock worlds, and backups while the server runs.
-- Plugins in Rust, one `.wasm` file each. Start one with `meow new`.
+These numbers come from simulated players on Windows. We have not measured them on Linux.
+
+**If you update from 0.0.1**
+
+Replace the program. Your worlds, settings and plugins stay as they are. Files that come from xo, the old name of meow, are no longer converted.
 
 The [guide](https://github.com/iqox/meow/blob/main/docs/README.md) explains how to start.
-
-**If you come from xo**
-
-meow does not update the files of xo. Rename the folder `worlds/main` to `worlds/world`, and call the settings file `config.toml`. The server tells you which options it does not know. Worlds in one `.redb` file do not open.
 
 Check your download with `SHA256SUMS`. License: MIT.
