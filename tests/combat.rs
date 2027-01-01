@@ -1,6 +1,6 @@
 use meow_player::{
-    Cause, Combat, Control, Damage, Death, Decision, InventoryItems, Module, PlayerId, PlayerView,
-    Zone, ZoneRules, Zones,
+    Cause, Combat, Control, Damage, Death, Decision, InventoryItems, Module, PlaySession, PlayerId,
+    PlayerView, Zone, ZoneRules, Zones,
 };
 use meow_protocol::{ACTOR_EVENT_HURT, Enchantment, GameMode, GamePacket, ItemStack, Text};
 use meow_testing::{GROUND, SPAWN, TestServer};
@@ -568,4 +568,92 @@ fn each_cause_has_its_own_words_and_credits_who_did_it() {
         assert!(packets.contains(&GamePacket::Text(Text::System(told))));
         assert_eq!(cause.attacker().is_some(), words == 2);
     }
+}
+
+fn mace(server: &TestServer, enchantment: Option<(Enchantment, u8)>) -> ItemStack {
+    let mut mace = item(server, "mace");
+    if let Some((enchantment, level)) = enchantment {
+        mace = mace.enchanted(enchantment, level);
+    }
+    mace
+}
+
+fn drop_on(server: &mut TestServer, id: PlayerId, blocks: f32) {
+    let [x, y, z] = SPAWN;
+    for height in [1.0, blocks + 0.5, 0.5] {
+        server.walk_to(id, [x, y + height, z]);
+    }
+}
+
+fn smash(blocks: f32, enchantment: Option<(Enchantment, u8)>) -> (f32, Vec<[f32; 3]>, Vec<String>) {
+    let (mut server, ana, luis) = duel(Combat::default());
+    let mace = mace(&server, enchantment);
+    arm(&mut server, ana, mace);
+    drop_on(&mut server, ana, blocks);
+    server.packets(ana);
+    server.attack(ana, luis);
+    let packets = server.packets(ana);
+    let heard = sounds(&packets).into_iter().map(str::to_owned).collect();
+    let fallen = server.player(ana).map(PlaySession::fallen_distance);
+    assert_eq!(fallen == Some(0.0), blocks > 1.5);
+    (lost(&server, luis), pushes(&packets, ana), heard)
+}
+
+#[test]
+fn a_mace_hits_harder_the_longer_its_owner_falls() {
+    let (plain, still, _) = smash(1.0, None);
+    let extra = |blocks, enchantment| (smash(blocks, enchantment).0 - plain) / 1.5;
+    assert_eq!(still, NOTHING);
+    assert!(is_near(extra(1.6, None), 6.4));
+    assert!(is_near(extra(1.0, Some((Enchantment::Density, 5))), 0.0));
+    assert!(is_near(extra(1.6, Some((Enchantment::Density, 1))), 7.2));
+    let (_, pushed, heard) = smash(2.0, None);
+    assert_eq!(pushed, NOTHING);
+    assert!(heard.iter().any(|sound| sound == "mace.smash_ground"));
+}
+
+#[test]
+fn a_wind_burst_throws_the_attacker_up_again() {
+    for (level, launch) in [(1, 1.2), (2, 1.75), (3, 2.2)] {
+        let (_, pushed, heard) = smash(2.0, Some((Enchantment::WindBurst, level)));
+        assert_eq!(pushed, [[0.0, launch, 0.0]]);
+        assert!(heard.iter().any(|sound| sound == "wind_charge.burst"));
+    }
+    let (_, pushed, _) = smash(1.0, Some((Enchantment::WindBurst, 3)));
+    assert_eq!(pushed, NOTHING);
+}
+
+#[test]
+fn a_breach_goes_through_part_of_the_armour() {
+    let hit = |level, chestplate: Option<&str>| {
+        let (mut server, ana, luis) = duel(Combat::default());
+        let breach = (level > 0).then_some((Enchantment::Breach, level));
+        let mace = mace(&server, breach);
+        arm(&mut server, ana, mace);
+        let mut items = InventoryItems::default();
+        items.armour[1] = chestplate.map(|name| item(&server, name));
+        dress(&mut server, luis, items);
+        server.attack(ana, luis);
+        lost(&server, luis)
+    };
+    let diamond = Some("diamond_chestplate");
+    let (stopped, pierced, bare) = (hit(0, diamond), hit(4, diamond), hit(4, None));
+    assert!(stopped > 0.0 && stopped < pierced && pierced < bare);
+}
+
+#[test]
+fn a_smash_pushes_whoever_stands_near() {
+    let (mut server, ana, luis) = duel(Combat::default());
+    let eva = server.join("Eva");
+    let [x, y, z] = NEAR;
+    server.walk_to(eva, [x, y, z + 2.0]);
+    server.ticks(3);
+    let mace = mace(&server, None);
+    arm(&mut server, ana, mace);
+    drop_on(&mut server, ana, 3.0);
+    server.packets(eva);
+    server.attack(ana, luis);
+    let pushed = pushes(&server.packets(eva), eva);
+    assert!(pushed.len() == 1 && pushed[0][1] == 0.7 && pushed[0][2] > 0.9);
+    assert!(is_near(lost(&server, eva), 0.0));
 }

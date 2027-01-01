@@ -86,7 +86,11 @@ impl Level {
             } => {
                 let opening = session.vitals().opening(base, self.ticks)?;
                 let damage = Damage {
-                    amount: session.resist(power - opening.already_dealt, cause),
+                    amount: session.resist_weapon(
+                        power - opening.already_dealt,
+                        cause,
+                        weapon.as_ref(),
+                    ),
                     cause,
                     weapon,
                     is_critical,

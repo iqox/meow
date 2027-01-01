@@ -106,6 +106,8 @@ pub const MAX_SAVED_MOVE_BLOCKS: f32 = 200.0;
 pub const RESYNC_DISTANCE: f32 = 1.0;
 const FROZEN_DISTANCE: f32 = 1.0;
 const TICKS_BETWEEN_BITES: u8 = 4;
+const BREACH_PER_LEVEL: f32 = 0.15;
+const SHORTEST_SMASH: f32 = 1.5;
 pub const INPUTS_BEFORE_ANOTHER_CORRECTION: u8 = 60;
 pub const MAX_AIR_SUPPLY: i16 = 300;
 pub const FULL_AIR: u16 = MAX_AIR_SUPPLY.unsigned_abs();
@@ -856,6 +858,17 @@ impl PlaySession {
         self.ward(blunted(amount, cause, pieces, &self.armour), cause)
     }
 
+    pub(crate) fn resist_weapon(
+        &self,
+        amount: f32,
+        cause: Cause,
+        weapon: Option<&ItemStack>,
+    ) -> f32 {
+        let breach = weapon.map_or(0, |weapon| weapon.enchantment_level(Enchantment::Breach));
+        let through = amount * (BREACH_PER_LEVEL * f32::from(breach)).min(1.0);
+        self.resist(amount - through, cause) + self.ward(through, cause)
+    }
+
     pub(crate) fn ward(&self, amount: f32, cause: Cause) -> f32 {
         let armour = self.inventory.armour();
         let pieces = armour.iter().map(|piece| &piece.stack);
@@ -1304,7 +1317,14 @@ impl PlaySession {
             &self.mining,
             self.active.strength_factor(),
             is_critical,
+            self.smashed_blocks(),
         )
+    }
+
+    fn smashed_blocks(&self) -> Option<f32> {
+        let blocks = self.fall.distance();
+        let falls = blocks > SHORTEST_SMASH && !self.flying && !self.pose.gliding;
+        (falls && self.held_name() == Some("minecraft:mace")).then_some(blocks)
     }
 
     pub(crate) fn eye(&self) -> [f32; 3] {

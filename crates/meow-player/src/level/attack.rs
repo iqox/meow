@@ -4,13 +4,19 @@ use super::{Level, LevelEvent, MemberState, PlayerId, push_packets};
 use crate::combat::{Cause, Combat, Harm};
 use crate::display::Touch;
 use crate::fact::{Fact, News};
-use crate::hit::{Strike, push_away};
+use crate::hit::{Smash, Strike, push_away};
+use crate::particle::Particle;
 use crate::session::PlaySession;
 
 const CRITICAL_PARTICLES: u16 = 55;
 const MAGIC_PARTICLES: u16 = 15;
 pub(super) const CREATIVE_REACH: f32 = 5.0;
 pub(super) const REACH_MARGIN: f32 = 1.0;
+
+const HEAVY_SMASH: f32 = 5.0;
+const SMASH_RADIUS: f32 = 3.5;
+const SMASH_PUSH: f32 = 0.7;
+const LAUNCHES: [f32; 3] = [1.2, 1.75, 2.2];
 
 type Events = Vec<(PlayerId, LevelEvent)>;
 
@@ -72,8 +78,75 @@ impl Level {
             return;
         };
         self.animate(target, damage.is_critical, &strike, out);
+        if let Some(smash) = strike.smash {
+            self.smash(id, target, smash, out);
+        }
         self.wear_weapon(id, out);
         self.wear_armour(target, strike.base, out);
+    }
+
+    fn smash(&mut self, id: PlayerId, target: PlayerId, smash: Smash, out: &mut Events) {
+        let Some(victim) = self.player(target) else {
+            return;
+        };
+        let center = victim.position();
+        let is_heavy = smash.blocks > HEAVY_SMASH;
+        let sound = match victim.fallen_distance() > 0.0 {
+            true => "mace.smash_air",
+            false if is_heavy => "mace.heavy_smash_ground",
+            false => "mace.smash_ground",
+        };
+        self.sound_at(sound, center, out);
+        if let Some(dust) = Particle::named("minecraft:smash_ground_particle").at(center) {
+            self.show_around(center, dust, out);
+        }
+        let force = if is_heavy { 2.0 } else { 1.0 } * SMASH_PUSH;
+        let bystanders: Vec<_> = self
+            .members
+            .iter()
+            .filter(|(other, _)| **other != id && **other != target)
+            .filter_map(|(&other, member)| {
+                let session = member.session()?;
+                let [x, y, z] = session.position();
+                let away = [x - center[0], y - center[1], z - center[2]];
+                let distance = away.iter().map(|axis| axis * axis).sum::<f32>().sqrt();
+                let is_pushed = session.is_alive()
+                    && session.is_vulnerable()
+                    && distance > 0.0
+                    && distance < SMASH_RADIUS;
+                let power = (SMASH_RADIUS - distance) * force;
+                let power = power * (1.0 - session.knockback_resistance()) / distance;
+                is_pushed.then_some((other, [away[0] * power, SMASH_PUSH, away[2] * power]))
+            })
+            .collect();
+        for (bystander, velocity) in bystanders {
+            self.shove(bystander, velocity, out);
+        }
+        let Some(attacker) = self.session_mut(id) else {
+            return;
+        };
+        attacker.reset_fall_distance();
+        let feet = attacker.position();
+        let level = usize::from(smash.wind_burst);
+        let launch = level
+            .checked_sub(1)
+            .map(|level| LAUNCHES[level.min(LAUNCHES.len() - 1)]);
+        if let Some(launch) = launch {
+            attacker.lift();
+            self.shove(id, [0.0, launch, 0.0], out);
+            self.sound_at("wind_charge.burst", feet, out);
+            if let Some(burst) = Particle::wind_burst().at(feet) {
+                self.show_around(feet, burst, out);
+            }
+        }
+    }
+
+    fn shove(&mut self, id: PlayerId, velocity: [f32; 3], out: &mut Events) {
+        let mut packets = Vec::new();
+        if let Some(session) = self.session_mut(id) {
+            session.push(velocity, &mut packets);
+        }
+        push_packets(id, packets, out);
     }
 
     pub(super) fn click_player(&mut self, id: PlayerId, target: PlayerId, hotbar_slot: i32) {
