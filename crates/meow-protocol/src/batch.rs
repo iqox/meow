@@ -3,8 +3,9 @@ use std::collections::HashMap;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use meow_binary::{Reader, Writer};
+use sha2::{Digest, Sha256};
 
-use crate::compression::{CompressionAlgorithm, Compressor, max_compressed_payload_len};
+use crate::compression::{CompressionAlgorithm, compress, decompress, max_compressed_payload_len};
 use crate::crypto::{ENCRYPTION_KEY_LEN, ENCRYPTION_TRAILER_LEN, PacketCipher};
 use crate::error::ProtocolError;
 
@@ -16,10 +17,12 @@ pub const DEFAULT_MAX_PACKET_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_COMPRESSION_THRESHOLD: usize = 256;
 pub const DEFAULT_COMPRESSION_LEVEL: u32 = 6;
 
-const MAX_RETAINED_BUFFER_CAP: usize = 1024 * 1024;
+const MAX_RETAINED_BUFFER_CAP: usize = 64 * 1024;
 const MAX_REPEATED_BATCH_BYTES: usize = 8 * 1024;
 const MAX_RECENT_BATCH_BYTES: usize = 256 * 1024;
 const MAX_CATALOG_BATCH_BYTES: usize = 1024 * 1024;
+
+type BatchKey = [u8; 32];
 
 thread_local! {
     static REPEATED_BATCHES: RefCell<RepeatedBatches> = RefCell::default();
@@ -35,16 +38,14 @@ enum Reuse {
 
 #[derive(Default)]
 struct RepeatedBatches {
-    recent: HashMap<Box<[u8]>, Box<[u8]>>,
-    previous: HashMap<Box<[u8]>, Box<[u8]>>,
+    recent: HashMap<BatchKey, Box<[u8]>>,
+    previous: HashMap<BatchKey, Box<[u8]>>,
     recent_bytes: usize,
-    compressor: Option<Compressor>,
-    work_buf: Vec<u8>,
 }
 
 impl RepeatedBatches {
-    fn insert(&mut self, raw: &[u8], compressed: Box<[u8]>, limit: usize) {
-        let bytes = raw.len() + compressed.len();
+    fn insert(&mut self, key: BatchKey, compressed: Box<[u8]>, limit: usize) {
+        let bytes = key.len() + compressed.len();
         if bytes > limit {
             return;
         }
@@ -53,7 +54,7 @@ impl RepeatedBatches {
             self.recent_bytes = 0;
         }
         self.recent_bytes += bytes;
-        self.recent.insert(raw.into(), compressed);
+        self.recent.insert(key, compressed);
     }
 }
 
@@ -104,10 +105,8 @@ pub struct BatchCodec {
     mode: BatchMode,
     stage: BatchStage,
     limits: BatchLimits,
-    compressor: Compressor,
     cipher: Option<PacketCipher>,
     raw_buf: BytesMut,
-    work_buf: Vec<u8>,
     decrypt_buf: Vec<u8>,
 }
 
@@ -118,10 +117,8 @@ impl BatchCodec {
             mode,
             stage: BatchStage::PreSettings,
             limits,
-            compressor: Compressor::new(),
             cipher: None,
             raw_buf: BytesMut::new(),
-            work_buf: Vec::new(),
             decrypt_buf: Vec::new(),
         }
     }
@@ -199,6 +196,12 @@ impl BatchCodec {
         }
 
         self.raw_buf.clear();
+        let most = packets
+            .iter()
+            .map(|packet| packet.len() + MAX_LENGTH_PREFIX_BYTES);
+        let most: usize = most.sum();
+        self.raw_buf
+            .reserve(most.min(self.limits.max_decompressed_bytes));
         let mut writer = Writer::new(&mut self.raw_buf);
         for packet in packets {
             if packet.is_empty() {
@@ -271,9 +274,9 @@ impl BatchCodec {
                     {
                         cache.with_borrow_mut(|batches| self.compress_repeated(batches, out, limit))
                     } else {
-                        self.compressor
-                            .compress(algorithm, level, &self.raw_buf, &mut self.work_buf)
-                            .map(|()| out.extend_from_slice(&self.work_buf))
+                        compress(algorithm, level, &self.raw_buf, |compressed| {
+                            out.extend_from_slice(compressed);
+                        })
                     }
                 }
             }
@@ -298,28 +301,24 @@ impl BatchCodec {
         limit: usize,
     ) -> Result<(), ProtocolError> {
         let raw = &self.raw_buf[..];
+        let key = Sha256::digest(raw).into();
         if let Some(compressed) = batches
             .recent
-            .get(raw)
-            .or_else(|| batches.previous.get(raw))
+            .get(&key)
+            .or_else(|| batches.previous.get(&key))
         {
             out.extend_from_slice(compressed);
             return Ok(());
         }
-        batches
-            .compressor
-            .get_or_insert_with(Compressor::new)
-            .compress(
-                CompressionAlgorithm::Flate,
-                DEFAULT_COMPRESSION_LEVEL,
-                raw,
-                &mut batches.work_buf,
-            )?;
-        let compressed = batches.work_buf.as_slice();
-        out.extend_from_slice(compressed);
-        let stored = compressed.into();
-        batches.insert(raw, stored, limit);
-        Ok(())
+        compress(
+            CompressionAlgorithm::Flate,
+            DEFAULT_COMPRESSION_LEVEL,
+            raw,
+            |compressed| {
+                out.extend_from_slice(compressed);
+                batches.insert(key, compressed.into(), limit);
+            },
+        )
     }
 
     pub fn decode(&mut self, frame: &[u8], out: &mut Vec<Bytes>) -> Result<(), ProtocolError> {
@@ -354,14 +353,7 @@ impl BatchCodec {
             payload
         };
 
-        let result = decode_stage(
-            self.stage,
-            self.limits,
-            &mut self.compressor,
-            &mut self.work_buf,
-            plain,
-            out,
-        );
+        let result = decode_stage(self.stage, self.limits, plain, out);
 
         self.trim_buffers();
         result
@@ -371,12 +363,6 @@ impl BatchCodec {
         self.raw_buf.clear();
         if self.raw_buf.capacity() > MAX_RETAINED_BUFFER_CAP {
             self.raw_buf = BytesMut::new();
-        }
-        let max_work_cap =
-            MAX_RETAINED_BUFFER_CAP.min(self.limits.max_decompressed_bytes.saturating_add(1));
-        self.work_buf.clear();
-        if self.work_buf.capacity() > max_work_cap {
-            self.work_buf = Vec::new();
         }
         self.decrypt_buf.clear();
         if self.decrypt_buf.capacity() > MAX_RETAINED_BUFFER_CAP {
@@ -388,8 +374,6 @@ impl BatchCodec {
 fn decode_stage(
     stage: BatchStage,
     limits: BatchLimits,
-    compressor: &mut Compressor,
-    work_buf: &mut Vec<u8>,
     payload: &[u8],
     out: &mut Vec<Bytes>,
 ) -> Result<(), ProtocolError> {
@@ -411,10 +395,9 @@ fn decode_stage(
                     actual: wire_algo,
                 })
             } else {
-                compressor.decompress(wire_algo, body, limits.max_decompressed_bytes, work_buf)?;
-                let count = validate_batch(work_buf, limits)?;
-                let frozen = Bytes::copy_from_slice(work_buf);
-                split_validated_batch(frozen, count, out)
+                decompress(wire_algo, body, limits.max_decompressed_bytes, |raw| {
+                    decode_uncompressed(raw, limits, out)
+                })?
             }
         }
     }

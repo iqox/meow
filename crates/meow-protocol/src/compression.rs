@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
 use snap::raw::{Decoder, Encoder, decompress_len, max_compress_len};
 
@@ -52,24 +54,73 @@ pub(crate) fn max_compressed_payload_len(max_decompressed_bytes: usize) -> usize
     max_compress_len(max_decompressed_bytes)
 }
 
-pub(crate) struct Compressor {
+const MAX_RETAINED_BUFFER_CAP: usize = 1024 * 1024;
+
+thread_local! {
+    static COMPRESSOR: RefCell<Compressor> = const { RefCell::new(Compressor::new()) };
+}
+
+pub(crate) fn compress<T>(
+    algorithm: CompressionAlgorithm,
+    level: u32,
+    input: &[u8],
+    read: impl FnOnce(&[u8]) -> T,
+) -> Result<T, ProtocolError> {
+    COMPRESSOR.with_borrow_mut(|compressor| {
+        compressor.buffered(
+            |compressor, out| compressor.compress(algorithm, level, input, out),
+            read,
+        )
+    })
+}
+
+pub(crate) fn decompress<T>(
+    algorithm: CompressionAlgorithm,
+    compressed: &[u8],
+    max_bytes: usize,
+    read: impl FnOnce(&[u8]) -> T,
+) -> Result<T, ProtocolError> {
+    COMPRESSOR.with_borrow_mut(|compressor| {
+        compressor.buffered(
+            |compressor, out| compressor.decompress(algorithm, compressed, max_bytes, out),
+            read,
+        )
+    })
+}
+
+struct Compressor {
     flate_compress: Option<(u32, Compress)>,
     flate_decompress: Option<Decompress>,
     snappy_encoder: Option<Encoder>,
     snappy_decoder: Option<Decoder>,
+    buffer: Vec<u8>,
 }
 
 impl Compressor {
-    pub(crate) const fn new() -> Self {
+    const fn new() -> Self {
         Self {
             flate_compress: None,
             flate_decompress: None,
             snappy_encoder: None,
             snappy_decoder: None,
+            buffer: Vec::new(),
         }
     }
 
-    pub(crate) fn compress(
+    fn buffered<T>(
+        &mut self,
+        fill: impl FnOnce(&mut Self, &mut Vec<u8>) -> Result<(), ProtocolError>,
+        read: impl FnOnce(&[u8]) -> T,
+    ) -> Result<T, ProtocolError> {
+        let mut buffer = std::mem::take(&mut self.buffer);
+        let result = fill(self, &mut buffer).map(|()| read(&buffer));
+        if buffer.capacity() <= MAX_RETAINED_BUFFER_CAP {
+            self.buffer = buffer;
+        }
+        result
+    }
+
+    fn compress(
         &mut self,
         algorithm: CompressionAlgorithm,
         level: u32,
@@ -87,7 +138,7 @@ impl Compressor {
         }
     }
 
-    pub(crate) fn decompress(
+    fn decompress(
         &mut self,
         algorithm: CompressionAlgorithm,
         compressed: &[u8],
