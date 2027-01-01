@@ -6,17 +6,17 @@ use meow_command::{CommandSet, CommandSetError};
 use meow_config::{AccessList, ListedPlayer, WorldName};
 use meow_protocol::{
     ACTOR_EVENT_EATING, ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_BREATHING, ACTOR_FLAG_CLIMB,
-    ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_SHOW_NAME, ANIMATE_SWING_ARM, ANIMATE_WAKE_UP, ActorEvent,
-    ActorMetadata, AddPlayer, Animate, BlockPalette, CollisionBox, DISCONNECT_BAD_PACKET,
-    DISCONNECT_KICKED, DISCONNECT_LOGGED_IN_ELSEWHERE, DISCONNECT_NOT_ALLOWED,
-    DISCONNECT_REASON_NO_REASON, DISCONNECT_SERVER_FULL, Disconnect, Emote, FormAnswer,
-    FormRequest, FormResponse, GameMode, GamePacket, HeldItemUpdate, InventoryTransaction,
-    ItemInstance, ItemStack, METADATA_AIR_SUPPLY, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS_TWO,
-    METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY, METADATA_NAME, METADATA_TEXT_BELOW_NAME,
-    METADATA_VISIBLE_EFFECTS, METADATA_WIDTH, MOVE_MODE_NORMAL, MetadataValue, MobArmourEquipment,
-    MoveActorAbsolute, MovePlayer, PLAYER_EYE_HEIGHT, PacketBudget, PlayerList, PlayerListEntry,
-    RemoveActor, SetActorData, Skin, SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings,
-    TakeItemActor, Text, Transfer,
+    ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_HAS_GRAVITY, ACTOR_FLAG_SHOW_NAME, ANIMATE_SWING_ARM,
+    ANIMATE_WAKE_UP, ActorEvent, ActorMetadata, AddPlayer, Animate, BlockPalette, CollisionBox,
+    DISCONNECT_BAD_PACKET, DISCONNECT_KICKED, DISCONNECT_LOGGED_IN_ELSEWHERE,
+    DISCONNECT_NOT_ALLOWED, DISCONNECT_REASON_NO_REASON, DISCONNECT_SERVER_FULL, Disconnect, Emote,
+    FormAnswer, FormRequest, FormResponse, GameMode, GamePacket, HeldItemUpdate,
+    InventoryTransaction, ItemInstance, ItemStack, METADATA_AIR_SUPPLY, METADATA_ALWAYS_SHOW_NAME,
+    METADATA_FLAGS_TWO, METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY, METADATA_NAME,
+    METADATA_TEXT_BELOW_NAME, METADATA_VISIBLE_EFFECTS, METADATA_WIDTH, MOVE_MODE_NORMAL,
+    MetadataValue, MobArmourEquipment, MoveActorAbsolute, MovePlayer, PLAYER_EYE_HEIGHT,
+    PacketBudget, PlayerList, PlayerListEntry, RemoveActor, SetActorData, Skin, SpawnAction,
+    SpawnCatalog, SpawnSequence, SpawnSettings, TakeItemActor, Text, Transfer,
 };
 use meow_world::{BlockUpgrades, Column, MIN_Y, SavedColumn, UnsavedColumn, World};
 
@@ -3001,6 +3001,7 @@ fn player_metadata(member: &Member, look: Look) -> ActorMetadata {
     for flag in [
         ACTOR_FLAG_HAS_GRAVITY,
         ACTOR_FLAG_CLIMB,
+        ACTOR_FLAG_HAS_COLLISION,
         ACTOR_FLAG_BREATHING,
     ] {
         metadata.set_flag(flag);

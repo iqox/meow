@@ -4,9 +4,9 @@ use meow_player::{
     Cause, Combat, Control, Effect, Module, PlayerControl, PlayerId, PlayerProfile, seconds,
 };
 use meow_protocol::{
-    ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_INVISIBLE, ActorMetadata, EffectChange, Emote,
-    GameMode, GamePacket, HudElement, METADATA_FLAGS, METADATA_VISIBLE_EFFECTS, MetadataValue,
-    SetHud, Skin,
+    ACTOR_FLAG_ALWAYS_SHOW_NAME, ACTOR_FLAG_HAS_COLLISION, ACTOR_FLAG_INVISIBLE, ActorMetadata,
+    EffectChange, Emote, GameMode, GamePacket, HudElement, METADATA_FLAGS,
+    METADATA_VISIBLE_EFFECTS, MetadataValue, SetHud, Skin,
 };
 use meow_testing::{SPAWN, TestServer};
 
@@ -458,4 +458,17 @@ fn a_module_hides_the_screen_and_turns_the_compass() {
         found.collect::<Vec<_>>(),
         expected.iter().collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn others_are_told_that_a_player_is_solid() {
+    let (mut server, ana, _) = arena();
+    server.packets(ana);
+    let eva = server.join("Eva");
+    server.ticks(20);
+    let is_solid = server.packets(ana).iter().any(|packet| {
+        matches!(packet, GamePacket::AddPlayer(added)
+            if added.runtime_id == eva && has_flag(&added.metadata, ACTOR_FLAG_HAS_COLLISION))
+    });
+    assert!(is_solid);
 }
