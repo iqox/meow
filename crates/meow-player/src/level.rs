@@ -13,9 +13,10 @@ use meow_protocol::{
     FormRequest, FormResponse, GameMode, GamePacket, HeldItemUpdate, InventoryTransaction,
     ItemInstance, ItemStack, METADATA_AIR_SUPPLY, METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS_TWO,
     METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY, METADATA_NAME, METADATA_TEXT_BELOW_NAME,
-    METADATA_VISIBLE_EFFECTS, METADATA_WIDTH, MetadataValue, MobArmourEquipment, MoveActorAbsolute,
-    PLAYER_EYE_HEIGHT, PacketBudget, PlayerList, PlayerListEntry, RemoveActor, SetActorData, Skin,
-    SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings, TakeItemActor, Text, Transfer,
+    METADATA_VISIBLE_EFFECTS, METADATA_WIDTH, MOVE_MODE_NORMAL, MetadataValue, MobArmourEquipment,
+    MoveActorAbsolute, MovePlayer, PLAYER_EYE_HEIGHT, PacketBudget, PlayerList, PlayerListEntry,
+    RemoveActor, SetActorData, Skin, SpawnAction, SpawnCatalog, SpawnSequence, SpawnSettings,
+    TakeItemActor, Text, Transfer,
 };
 use meow_world::{BlockUpgrades, Column, MIN_Y, SavedColumn, UnsavedColumn, World};
 
@@ -2627,6 +2628,9 @@ pub fn keep_last_movements(packets: &mut Vec<GamePacket>) {
     for (index, packet) in packets.iter().enumerate().rev() {
         let key = match packet {
             GamePacket::MoveActorAbsolute(movement) => (movement.runtime_id, false),
+            GamePacket::MovePlayer(movement) if movement.mode == MOVE_MODE_NORMAL => {
+                (movement.runtime_id, false)
+            }
             GamePacket::SetActorMotion(motion) => (motion.runtime_id, true),
             _ => continue,
         };
@@ -2861,7 +2865,7 @@ fn appearance_updates(
 ) -> Vec<GamePacket> {
     let mut updates = Vec::new();
     if (current.position, current.rotation) != (shown.position, shown.rotation) {
-        updates.push(GamePacket::MoveActorAbsolute(movement(id, session)));
+        updates.push(movement(id, session));
     }
     if swung {
         updates.push(GamePacket::Animate(Animate {
@@ -2917,13 +2921,28 @@ fn eyes([x, y, z]: [f32; 3]) -> [f32; 3] {
     [x, y + PLAYER_EYE_HEIGHT, z]
 }
 
-fn movement(id: PlayerId, session: &PlaySession) -> MoveActorAbsolute {
-    MoveActorAbsolute {
-        runtime_id: id,
-        flags: 0,
-        position: eyes(session.position()),
-        rotation: session.rotation(),
+fn movement(id: PlayerId, session: &PlaySession) -> GamePacket {
+    let position = eyes(session.position());
+    let rotation = session.rotation();
+    if !session.pose().gliding {
+        return GamePacket::MoveActorAbsolute(MoveActorAbsolute {
+            runtime_id: id,
+            flags: 0,
+            position,
+            rotation,
+        });
     }
+    let [pitch, yaw, head_yaw] = rotation;
+    GamePacket::MovePlayer(MovePlayer {
+        runtime_id: id,
+        position,
+        pitch,
+        yaw,
+        head_yaw,
+        mode: MOVE_MODE_NORMAL,
+        on_ground: false,
+        tick: 0,
+    })
 }
 
 fn held_item(session: &PlaySession) -> (u8, Option<ItemInstance>) {

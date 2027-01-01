@@ -6,8 +6,8 @@ use meow_player::{
 };
 use meow_protocol::{
     ACTOR_FLAG_GLIDING, CONTAINER_ARMOUR, Disconnect, Enchantment, GameMode, GamePacket,
-    INPUT_START_GLIDING, INPUT_STOP_GLIDING, METADATA_FLAGS, MOVE_MODE_RESET, MetadataValue,
-    PLAYER_EYE_HEIGHT, PlayerAuthInput, SlotRef, StackAction,
+    INPUT_START_GLIDING, INPUT_STOP_GLIDING, METADATA_FLAGS, MOVE_MODE_NORMAL, MOVE_MODE_RESET,
+    MetadataValue, PLAYER_EYE_HEIGHT, PlayerAuthInput, SlotRef, StackAction,
 };
 use meow_testing::{SPAWN, TestServer};
 
@@ -504,4 +504,32 @@ fn elytra_respects_unbreaking_and_spares_creative_spectator_and_dead_players() {
     server.console("kill Pilot");
     server.ticks(40);
     assert!(!server.player(pilot).unwrap().is_alive());
+}
+
+#[test]
+fn others_see_a_glide_through_the_movement_of_a_player() {
+    let glider = Glider {
+        damage: 0,
+        unbreaking: 0,
+        unbreakable: false,
+        levels: 0,
+    };
+    let (mut server, pilot, viewer) = glide_server(GameMode::Survival, glider);
+    server.ticks(2);
+    for (flag, is_gliding) in [(INPUT_START_GLIDING, true), (INPUT_STOP_GLIDING, false)] {
+        server.press(pilot, flag);
+        server.packets(viewer);
+        let [x, y, z] = server.player(pilot).unwrap().position();
+        server.walk_to(pilot, [x + 0.2, y, z]);
+        server.tick();
+        let moved = server.packets(viewer);
+        let by_player = moved.iter().any(|packet| {
+            matches!(packet, GamePacket::MovePlayer(moved)
+                if moved.runtime_id == pilot && moved.mode == MOVE_MODE_NORMAL)
+        });
+        let by_actor = moved.iter().any(|packet| {
+            matches!(packet, GamePacket::MoveActorAbsolute(moved) if moved.runtime_id == pilot)
+        });
+        assert_eq!((by_player, by_actor), (is_gliding, !is_gliding));
+    }
 }
