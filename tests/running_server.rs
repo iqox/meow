@@ -106,6 +106,24 @@ fn a_closed_terminal_saves_the_world() {
 }
 
 #[test]
+fn a_busy_port_is_explained_before_any_world_runs() {
+    let first = RunningServer::start("busy");
+    let folder = std::env::temp_dir().join(format!("meow-busy-second-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(first.folder.join("config.toml"), folder.join("config.toml")).unwrap();
+    let second = Command::new(env!("CARGO_BIN_EXE_meow"))
+        .current_dir(&folder)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    let said = String::from_utf8_lossy(&second.stdout);
+    assert!(!second.status.success(), "{said}");
+    assert!(said.contains("is used by another program"), "{said}");
+    assert!(!said.contains("something failed"), "{said}");
+}
+
+#[test]
 fn only_the_owner_reads_the_key_the_access_list_and_the_data() {
     let server = RunningServer::start("private");
     assert_eq!(server.mode("nethernet_identity.key"), 0o600);

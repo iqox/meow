@@ -387,6 +387,19 @@ async fn serve() -> Result<(), io::Error> {
         }
         default_world.level.set_access(access_list.clone());
     }
+    let mut listener_config = ListenerConfig::new(advertisement.clone());
+    listener_config.max_connections_per_ip = max_connections_per_ip;
+    let bind_ip = config
+        .listen_address
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let bind_addr = SocketAddr::new(bind_ip, config.port);
+    let mut listener = RakNetListener::bind(bind_addr, listener_config)
+        .await
+        .map_err(|err| port_error(bind_addr, &err))?;
+    tracing::info!(addr = %listener.local_addr(), "raknet listening");
+    let signaling = meow_nethernet::bind(bind_addr)
+        .await
+        .map_err(|err| port_error(bind_addr, &err))?;
     let (level, level_commands) = mpsc::channel(LEVEL_COMMANDS);
     let (online_tx, mut online) = watch::channel(0_u32);
     let (stop_tx, mut stop) = mpsc::channel(1);
@@ -422,19 +435,6 @@ async fn serve() -> Result<(), io::Error> {
     let mut level_task = start_default(default_world, other_worlds, hub, level_commands)?;
     console::read_console(level.downgrade())?;
     let mut next_id: PlayerId = 0;
-
-    let mut listener_config = ListenerConfig::new(advertisement.clone());
-    listener_config.max_connections_per_ip = max_connections_per_ip;
-    let bind_ip = config
-        .listen_address
-        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    let bind_addr = SocketAddr::new(bind_ip, config.port);
-    let mut listener = RakNetListener::bind(bind_addr, listener_config)
-        .await
-        .map_err(|err| port_error(bind_addr, &err))?;
-
-    tracing::info!(addr = %listener.local_addr(), "raknet listening");
-
     let (status_publisher, status) = watch::channel(ServerStatus {
         name: config.name,
         protocol: PROTOCOL_VERSION.unsigned_abs(),
@@ -461,9 +461,6 @@ async fn serve() -> Result<(), io::Error> {
             "public_address will not be advertised because the server listens on {family}"
         );
     }
-    let signaling = meow_nethernet::bind(bind_addr)
-        .await
-        .map_err(|err| port_error(bind_addr, &err))?;
     tracing::info!(addr = %signaling.local_addr()?, "nethernet signaling listening");
     let lan_sockets = if !config.lan {
         None
