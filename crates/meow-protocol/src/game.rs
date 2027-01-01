@@ -420,6 +420,18 @@ pub enum GamePacket {
 
 impl GamePacket {
     #[must_use]
+    pub const fn is_catalog(&self) -> bool {
+        matches!(
+            self,
+            Self::VoxelShapes(_)
+                | Self::ItemRegistry(_)
+                | Self::BiomeDefinitionList(_)
+                | Self::CreativeContent(_)
+                | Self::CraftingData(_)
+        )
+    }
+
+    #[must_use]
     pub const fn packet_id(&self) -> u16 {
         match self {
             Self::ResourcePacksInfo(_) => ID_RESOURCE_PACKS_INFO,

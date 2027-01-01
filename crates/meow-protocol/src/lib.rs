@@ -7,6 +7,7 @@ mod batch;
 mod biome;
 mod budget;
 mod camera;
+mod catalog;
 mod chunk_cache;
 mod combat;
 mod command;
@@ -82,6 +83,7 @@ pub use camera::{
     INPUT_LOCK_LEFT, INPUT_LOCK_MOUNT, INPUT_LOCK_MOVEMENT, INPUT_LOCK_RIGHT, INPUT_LOCK_SNEAK,
     MAX_SPLINE_POINTS, MIN_CURVED_SPLINE_POINTS, MIN_STRAIGHT_SPLINE_POINTS, ShakeKind,
 };
+pub use catalog::{MAX_PACKED_CATALOGS, PackedCatalogs};
 pub use chunk_cache::{
     CacheBlob, ChunkCache, ClientCacheBlobStatus, ID_CLIENT_CACHE_BLOB_STATUS,
     ID_CLIENT_CACHE_MISS_RESPONSE, ID_CLIENT_CACHE_STATUS,

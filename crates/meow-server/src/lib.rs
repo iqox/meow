@@ -47,7 +47,7 @@ use meow_protocol::{
     DISCONNECT_SHUTDOWN, DISCONNECT_SKIN_ISSUE, DISCONNECT_TIMEOUT, Disconnect, GAME_VERSION,
     GamePacket, HandshakePacket, ID_DISCONNECT, LoginAction, LoginSequence, LoginSettings,
     LoginVerifier, NetworkSettings, PACKET_BUDGET_CAPACITY, PACKET_BUDGET_PER_SECOND,
-    PROTOCOL_VERSION, PacketBudget, SctpRecoveryProfile, Skin, StackOutcome,
+    PROTOCOL_VERSION, PackedCatalogs, PacketBudget, SctpRecoveryProfile, Skin, StackOutcome,
     UNPACKED_KIB_BUDGET_CAPACITY, UNPACKED_KIB_BUDGET_PER_SECOND, VerifiedLogin,
     public_key_spki_from_scalar,
 };
@@ -160,6 +160,7 @@ struct Wire {
     pace: ChunkPace,
     opened_at: Instant,
     allowed_chunks: watch::Sender<u64>,
+    catalogs: watch::Sender<PackedCatalogs>,
     sent: u64,
 }
 
@@ -189,11 +190,39 @@ impl Wire {
     }
 
     async fn send_game(&mut self, packets: &[GamePacket]) -> Result<(), BoxError> {
+        for part in packets.chunk_by(|one, next| !one.is_catalog() && !next.is_catalog()) {
+            match part {
+                [packet] if packet.is_catalog() => self.send_catalog(packet).await?,
+                _ => self.send_packets(part).await?,
+            }
+        }
+        Ok(())
+    }
+
+    async fn send_catalog(&mut self, packet: &GamePacket) -> Result<(), BoxError> {
+        let stage = self.codec.stage();
+        let packed = self.catalogs.borrow().find(packet, stage);
+        let body = if let Some(body) = packed {
+            body
+        } else {
+            let mut raw = BytesMut::new();
+            packet.encode(&mut raw)?;
+            let body = self.codec.pack(&[&raw])?;
+            let kept = body.clone();
+            self.catalogs
+                .send_modify(|catalogs| catalogs.keep(packet, stage, kept));
+            body
+        };
+        let mut frame = BytesMut::new();
+        self.codec.encode_packed(&body, &mut frame)?;
+        self.send_frame(frame.freeze(), 0).await
+    }
+
+    async fn send_packets(&mut self, packets: &[GamePacket]) -> Result<(), BoxError> {
         let mut raw = BytesMut::new();
         let mut ends = Vec::with_capacity(packets.len().min(PACKETS_PER_BATCH));
         let mut chunks = 0;
         let mut all_cached = true;
-        let mut only_catalog = true;
         let mut only_list = true;
         for packet in packets {
             let start = raw.len();
@@ -208,34 +237,22 @@ impl Wire {
             } else {
                 CHUNKS_PER_BATCH
             };
-            let catalog = matches!(
-                packet,
-                GamePacket::JigsawStructureData
-                    | GamePacket::VoxelShapes(_)
-                    | GamePacket::ItemRegistry(_)
-                    | GamePacket::BiomeDefinitionList(_)
-                    | GamePacket::CreativeContent(_)
-                    | GamePacket::CraftingData(_)
-            );
             let list_add = matches!(
                 packet,
                 GamePacket::PlayerList(meow_protocol::PlayerList::Add(_))
             );
             let can_group_list = only_list && list_add && raw.len() <= PLAYER_LIST_BATCH_BYTES;
-            let can_group_catalog = only_catalog && catalog && start <= LONG_PACKET_BYTES;
             let full = ends.len() >= PACKETS_PER_BATCH
                 || raw.len() > BATCH_BYTES
-                || (raw.len() - start > LONG_PACKET_BYTES && !can_group_list && !can_group_catalog)
+                || (raw.len() - start > LONG_PACKET_BYTES && !can_group_list)
                 || (only_list && list_add && !can_group_list)
-                || (only_catalog && !catalog && start > LONG_PACKET_BYTES)
                 || chunks >= chunk_limit
                 || (chunks > 0) != is_chunk;
             if full && !ends.is_empty() {
                 let next = raw.split_off(start);
-                self.send_batch(&raw, &ends, chunks, only_catalog).await?;
+                self.send_batch(&raw, &ends, chunks).await?;
                 chunks = 0;
                 all_cached = true;
-                only_catalog = true;
                 only_list = true;
                 raw = next;
                 ends.clear();
@@ -243,13 +260,12 @@ impl Wire {
             ends.push(raw.len());
             chunks += usize::from(is_chunk);
             all_cached &= cached;
-            only_catalog &= catalog;
             only_list &= list_add;
         }
         if ends.is_empty() {
             return Ok(());
         }
-        self.send_batch(&raw, &ends, chunks, only_catalog).await
+        self.send_batch(&raw, &ends, chunks).await
     }
 
     async fn send_batch(
@@ -257,7 +273,6 @@ impl Wire {
         raw: &[u8],
         ends: &[usize],
         chunks: usize,
-        only_catalog: bool,
     ) -> Result<(), BoxError> {
         let mut start = 0;
         let slices: Vec<&[u8]> = ends
@@ -269,9 +284,7 @@ impl Wire {
             })
             .collect();
         let mut frame = BytesMut::new();
-        if only_catalog {
-            self.codec.encode_catalog(&slices, &mut frame)?;
-        } else if chunks == 0 {
+        if chunks == 0 {
             self.codec.encode_repeated(&slices, &mut frame)?;
         } else {
             self.codec.encode(&slices, &mut frame)?;
@@ -512,6 +525,7 @@ async fn serve() -> Result<(), io::Error> {
         server_scalar,
         require_xbox_auth: config.require_xbox_auth,
     };
+    let (catalogs, _) = watch::channel(PackedCatalogs::default());
     let mut sessions = JoinSet::new();
     let mut raknet_open = true;
     let mut nethernet_open = true;
@@ -599,6 +613,7 @@ async fn serve() -> Result<(), io::Error> {
             salt,
             level.clone(),
             Arc::clone(&packs),
+            catalogs.clone(),
         ));
     };
     if let Err(err) = &outcome {
@@ -799,6 +814,7 @@ async fn serve_connection(
     salt: [u8; 16],
     level: mpsc::Sender<LevelCommand>,
     packs: Arc<PackSet>,
+    catalogs: watch::Sender<PackedCatalogs>,
 ) {
     let peer = link.peer();
     let mode = match &link {
@@ -819,6 +835,7 @@ async fn serve_connection(
         pace: ChunkPace::default(),
         opened_at: Instant::now(),
         allowed_chunks,
+        catalogs,
         sent: 0,
     };
 
