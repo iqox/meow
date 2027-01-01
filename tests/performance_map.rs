@@ -19,6 +19,71 @@ use meow_world::{BlockUpgrades, Column, UnsavedColumn};
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const STEPS: usize = 100;
+const BUILD_BLOCKS: [&str; 5] = ["dirt", "stone", "cobblestone", "oak_planks", "brick_block"];
+const ROW_WIDTH: usize = 15;
+
+fn build_site(x: i32, z: i32, player: usize, round: usize) -> [i32; 3] {
+    const STRIDES: [usize; 8] = [1, 2, 4, 7, 8, 11, 13, 14];
+    let cycle = round / 15;
+    let stride = STRIDES[(player + cycle) % STRIDES.len()];
+    let spot = (round * stride + player / STRIDES.len() + cycle) % 15;
+    let spot = spot + usize::from(spot >= 5);
+    [x + (spot % 4) as i32 - 1, GROUND, z + (spot / 4) as i32 - 1]
+}
+
+fn build_slot(player: usize, round: usize) -> usize {
+    let pace = 2 + player % 7;
+    (player + round + round / pace) % BUILD_BLOCKS.len()
+}
+
+fn fight_targets(players: usize, round: usize) -> Vec<usize> {
+    let mut targets: Vec<_> = (0..players).collect();
+    let mut alone = Vec::new();
+    let shift = round % 2;
+    for row in (0..players.div_ceil(ROW_WIDTH)).step_by(2) {
+        let columns = (shift..ROW_WIDTH)
+            .step_by(2)
+            .map(|col| (col, (col + 2).min(ROW_WIDTH)));
+        for (col, end) in (0..shift).map(|_| (0, 1)).chain(columns) {
+            let group: Vec<_> = (row..row + 2)
+                .flat_map(|y| (col..end).map(move |x| y * ROW_WIDTH + x))
+                .filter(|&n| n < players)
+                .collect();
+            let tile = col / 2 + row / 2;
+            let pace = if tile % 2 == 0 { 1 } else { 3 };
+            let choice = (tile + round / pace) % 3;
+            match *group.as_slice() {
+                [a, b, c, d] => {
+                    let opponents = [[b, a, d, c], [c, d, a, b], [d, c, b, a]];
+                    for (player, target) in [a, b, c, d].into_iter().zip(opponents[choice]) {
+                        targets[player] = target;
+                    }
+                }
+                [a, b, c] => {
+                    [targets[a], targets[b], targets[c]] =
+                        if choice == 0 { [b, c, a] } else { [c, a, b] };
+                }
+                [a, b] => [targets[a], targets[b]] = [b, a],
+                [a] => alone.push(a),
+                _ => {}
+            }
+        }
+    }
+    for a in alone {
+        let neighbour = if a % ROW_WIDTH > 0 {
+            a - 1
+        } else if a + 1 < players {
+            a + 1
+        } else if a >= ROW_WIDTH {
+            a - ROW_WIDTH
+        } else {
+            continue;
+        };
+        targets[a] = targets[neighbour];
+        targets[neighbour] = a;
+    }
+    targets
+}
 
 #[derive(Default)]
 struct Populate {
@@ -258,7 +323,10 @@ fn performance_map() {
     }
     let position = |n: usize| {
         let spacing = if scene == "build" { 4 } else { 2 };
-        [(n % 15 * spacing) as i32, (n / 15 * spacing) as i32]
+        [
+            (n % ROW_WIDTH * spacing) as i32,
+            (n / ROW_WIDTH * spacing) as i32,
+        ]
     };
     for (n, &id) in viewers.iter().enumerate() {
         assert!(server.player(id).is_some());
@@ -270,7 +338,9 @@ fn performance_map() {
             f64::from(z) + 0.5
         ));
         if scene == "build" {
-            assert!(server.hold(id, "dirt", 1));
+            for block in BUILD_BLOCKS {
+                assert!(server.hold(id, block, 1));
+            }
         }
     }
     server.ticks(100);
@@ -314,7 +384,15 @@ fn performance_map() {
     let mut tick = Vec::new();
     let mut active = Vec::new();
     let mut network = Vec::new();
+    let opponents: Vec<_> = if scene == "fight" {
+        (0..STEPS.div_ceil(10))
+            .map(|round| fight_targets(players, round))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for step in 0..STEPS {
+        let round = step / 4;
         let start = Instant::now();
         for (n, &id) in viewers.iter().enumerate() {
             let [x, z] = position(n);
@@ -324,11 +402,16 @@ fn performance_map() {
                     server.walk_to(id, [x as f32 + wobble, 64.0, z as f32 + 0.5]);
                 }
                 "fight" if step % 10 == 0 => {
-                    let target = viewers[(n ^ 1).min(viewers.len() - 1)];
-                    server.attack(id, target);
+                    server.attack(id, viewers[opponents[step / 10][n]]);
                 }
-                "build" if step % 4 == 0 => server.click_block(id, [x, GROUND, z + 1]),
-                "build" if step % 4 == 2 => server.break_block(id, [x, GROUND + 1, z + 1]),
+                "build" if step % 4 == 0 => {
+                    server.select(id, build_slot(n, round) as u8);
+                    server.click_block(id, build_site(x, z, n, round));
+                }
+                "build" if step % 4 == 2 => {
+                    let [bx, by, bz] = build_site(x, z, n, round);
+                    server.break_block(id, [bx, by + 1, bz]);
+                }
                 _ => {}
             }
         }
@@ -347,6 +430,25 @@ fn performance_map() {
             chunks += output(&mut server, id, &mut codec, total, digest);
         }
         network.push(start.elapsed().as_nanos());
+        if scene == "build" && step % 2 == 0 {
+            for n in 0..players {
+                let [x, z] = position(n);
+                let [bx, by, bz] = build_site(x, z, n, round);
+                let block = if step % 4 == 0 {
+                    BUILD_BLOCKS[build_slot(n, round)]
+                } else {
+                    "air"
+                };
+                assert_eq!(
+                    server
+                        .block_at([bx, by + 1, bz])
+                        .unwrap()
+                        .strip_prefix("minecraft:"),
+                    Some(block),
+                    "builder {n}, step {step}"
+                );
+            }
+        }
     }
     if scene == "items" {
         assert_eq!(server.level().dropped_items().iter().count(), 5_000);

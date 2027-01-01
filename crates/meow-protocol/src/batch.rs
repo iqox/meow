@@ -19,7 +19,7 @@ pub const DEFAULT_COMPRESSION_LEVEL: u32 = 6;
 
 const MAX_RETAINED_BUFFER_CAP: usize = 64 * 1024;
 const MAX_REPEATED_BATCH_BYTES: usize = 8 * 1024;
-const MAX_RECENT_BATCH_BYTES: usize = 256 * 1024;
+const MAX_RECENT_BATCH_BYTES: usize = 512 * 1024;
 
 type BatchKey = [u8; 32];
 
