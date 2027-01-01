@@ -6,9 +6,8 @@ use meow_protocol::BlockPalette;
 use meow_storage::{MAX_SNAPSHOT_BYTES, Snapshot, Storage, StorageError, StoredPlayer};
 use meow_world::{BlockUpgrades, Column, DiskError, MIN_Y, SavedColumn, UnsavedColumn};
 
-static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
-});
+static PALETTE: LazyLock<Arc<BlockPalette>> =
+    LazyLock::new(|| Arc::new(meow_vanilla::block_palette().unwrap_or_default()));
 
 struct Folder(PathBuf);
 

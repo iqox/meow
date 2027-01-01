@@ -4,8 +4,10 @@
 mod mining;
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::sync::Arc;
 
+use flate2::read::DeflateDecoder;
 use meow_binary::Reader;
 use meow_nbt::{NbtEncoding, NbtError, NbtTag};
 use meow_protocol::{
@@ -19,15 +21,16 @@ use thiserror::Error;
 use mining::number;
 pub use mining::{BLOCK_DROPS, BLOCK_MINING, TOOLS, mining_table};
 
-pub const VANILLA_ITEMS_NBT: &[u8] = include_bytes!("../data/vanilla_items.nbt");
-pub const CREATIVE_ITEMS_NBT: &[u8] = include_bytes!("../data/creative_items.nbt");
-pub const VOXEL_SHAPES_NBT: &[u8] = include_bytes!("../data/voxel_shapes.nbt");
-pub const BLOCK_STATES_NBT: &[u8] = include_bytes!("../data/block_states.nbt");
-pub const DESCRIBED_BLOCKS_NBT: &[u8] = include_bytes!("../data/data_driven_blocks.nbt");
-pub const COLLISION_SHAPES_NBT: &[u8] = include_bytes!("../data/collision_shapes.nbt");
-pub const BLOCK_UPGRADES_NBT: &[u8] = include_bytes!("../data/block_upgrades.nbt");
-pub const BIOME_DEFINITIONS_NBT: &[u8] = include_bytes!("../data/biome_definitions.nbt");
-pub const ITEM_UPGRADES_NBT: &[u8] = include_bytes!("../data/item_upgrades.nbt");
+pub static VANILLA_ITEMS_NBT: &[u8] = include_bytes!("../data/vanilla_items.nbt");
+pub static CREATIVE_ITEMS_NBT: &[u8] = include_bytes!("../data/creative_items.nbt");
+pub static VOXEL_SHAPES_NBT: &[u8] = include_bytes!("../data/voxel_shapes.nbt");
+static PACKED_BLOCK_STATES: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/block_states.deflate"));
+pub static DESCRIBED_BLOCKS_NBT: &[u8] = include_bytes!("../data/data_driven_blocks.nbt");
+pub static COLLISION_SHAPES_NBT: &[u8] = include_bytes!("../data/collision_shapes.nbt");
+pub static BLOCK_UPGRADES_NBT: &[u8] = include_bytes!("../data/block_upgrades.nbt");
+pub static BIOME_DEFINITIONS_NBT: &[u8] = include_bytes!("../data/biome_definitions.nbt");
+pub static ITEM_UPGRADES_NBT: &[u8] = include_bytes!("../data/item_upgrades.nbt");
 pub const MAX_STACK_SIZES: &str = include_str!("../data/max_stack_sizes.txt");
 
 pub const EQUIPMENT_SLOTS: &str = include_str!("../data/equipment_slots.txt");
@@ -48,6 +51,8 @@ pub type BlockStates = BTreeMap<String, NbtTag>;
 pub enum VanillaError {
     #[error(transparent)]
     Nbt(#[from] NbtError),
+    #[error("the built-in block states cannot be unpacked")]
+    Packed,
     #[error("missing or mistyped field `{0}`")]
     MissingField(&'static str),
     #[error("field `{0}` is out of range")]
@@ -69,7 +74,7 @@ pub enum VanillaError {
 pub fn load() -> Result<SpawnCatalog, VanillaError> {
     let items = item_entries(VANILLA_ITEMS_NBT)?;
     let mut defaults = BTreeMap::new();
-    let blocks = read_palette(BLOCK_STATES_NBT, |name, states| {
+    let blocks = read_palette(&block_states_nbt()?, |name, states| {
         if !defaults.contains_key(name) {
             defaults.insert(name.to_owned(), states.clone());
         }
@@ -141,8 +146,9 @@ pub fn item_entries(source: &[u8]) -> Result<Vec<ItemEntry>, VanillaError> {
         .collect()
 }
 
-pub fn default_block_states(source: &[u8]) -> Result<BTreeMap<String, BlockStates>, VanillaError> {
-    let mut reader = Reader::new(source);
+pub fn default_block_states() -> Result<BTreeMap<String, BlockStates>, VanillaError> {
+    let source = block_states_nbt()?;
+    let mut reader = Reader::new(&source);
     let mut defaults = BTreeMap::new();
     while reader.remaining() > 0 {
         let (_, state) = meow_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian)?;
@@ -244,8 +250,16 @@ pub fn armour_table(items: &[ItemEntry], table: &str) -> Result<ArmourTable, Van
     Ok(ArmourTable::new(pieces))
 }
 
-pub fn block_palette(source: &[u8]) -> Result<BlockPalette, VanillaError> {
-    read_palette(source, |_, _| {})
+pub fn block_states_nbt() -> Result<Vec<u8>, VanillaError> {
+    let mut states = Vec::new();
+    DeflateDecoder::new(PACKED_BLOCK_STATES)
+        .read_to_end(&mut states)
+        .map_err(|_| VanillaError::Packed)?;
+    Ok(states)
+}
+
+pub fn block_palette() -> Result<BlockPalette, VanillaError> {
+    read_palette(&block_states_nbt()?, |_, _| {})
 }
 
 fn read_palette(

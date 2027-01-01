@@ -36,7 +36,7 @@ fn start_with_world(name: &str, settings: &str, stored: Option<&str>) -> (PathBu
     let settings = format!("[server]\nxbox_auth = false\n{settings}");
     std::fs::write(folder.join("config.toml"), settings).unwrap();
     if let Some(generator) = stored {
-        let palette = meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap();
+        let palette = meow_vanilla::block_palette().unwrap();
         let air = palette.default_state("minecraft:air").unwrap();
         let path = folder.join("worlds/world");
         let upgrades = BlockUpgrades::default();

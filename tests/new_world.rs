@@ -8,9 +8,8 @@ use meow_protocol::BlockPalette;
 use meow_storage::{LevelData, Storage};
 use meow_world::BlockUpgrades;
 
-static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
-});
+static PALETTE: LazyLock<Arc<BlockPalette>> =
+    LazyLock::new(|| Arc::new(meow_vanilla::block_palette().unwrap_or_default()));
 
 struct Folder(PathBuf);
 

@@ -7,7 +7,11 @@ rust-version.workspace = true
 
 [dependencies]
 bytes = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 thiserror = "2"
 meow-binary = { path = "../meow-binary" }
 meow-nbt = { path = "../meow-nbt" }
 meow-protocol = { path = "../meow-protocol" }
+
+[build-dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

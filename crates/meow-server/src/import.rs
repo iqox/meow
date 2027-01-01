@@ -51,8 +51,7 @@ impl WorldToImport {
 }
 
 fn import_world(world: &Path, destination: &Path) -> Result<(), io::Error> {
-    let blocks =
-        meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).map_err(io::Error::other)?;
+    let blocks = meow_vanilla::block_palette().map_err(io::Error::other)?;
     let upgrades =
         BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT).map_err(io::Error::other)?;
     tracing::info!(world = %world.display(), "importing, the original is only read");

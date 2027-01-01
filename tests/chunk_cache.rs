@@ -336,7 +336,7 @@ fn visit(chunks: &[LevelChunk], cache: &mut ChunkCache, known: &mut BTreeSet<u64
 
 #[test]
 fn measure_first_visit_and_return_with_compression() {
-    let palette = meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap();
+    let palette = meow_vanilla::block_palette().unwrap();
     let block = |name| palette.default_state(name).unwrap();
     let air = block("minecraft:air");
     let dirt = block("minecraft:dirt");

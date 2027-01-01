@@ -9,9 +9,8 @@ use meow_world::{BLOCK_STATE_VERSION, BlockUpgrades, UpgradeError};
 
 type States = BTreeMap<String, NbtTag>;
 
-static PALETTE: LazyLock<BlockPalette> = LazyLock::new(|| {
-    meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()
-});
+static PALETTE: LazyLock<BlockPalette> =
+    LazyLock::new(|| meow_vanilla::block_palette().unwrap_or_default());
 
 static UPGRADES: LazyLock<BlockUpgrades> = LazyLock::new(|| {
     let upgrades = BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT);

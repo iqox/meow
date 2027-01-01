@@ -12,9 +12,8 @@ use meow_storage::{Storage, StorageError, StoredPlayer, WorldBackup};
 use meow_testing::TestServer;
 use meow_world::{BlockUpgrades, Column, UnsavedColumn};
 
-static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
-});
+static PALETTE: LazyLock<Arc<BlockPalette>> =
+    LazyLock::new(|| Arc::new(meow_vanilla::block_palette().unwrap_or_default()));
 
 struct Folder(PathBuf);
 

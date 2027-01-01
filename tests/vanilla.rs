@@ -9,9 +9,9 @@ use meow_protocol::{
     ItemStack,
 };
 use meow_vanilla::{
-    BLOCK_STATES_NBT, BlockStates, COLLISION_SHAPES_NBT, EQUIPMENT_SLOTS, MAX_STACK_SIZES,
-    UNKNOWN_BLOCK, UNKNOWN_BLOCK_HASH, VANILLA_ITEMS_NBT, VanillaError, block_palette,
-    collision_shapes, creative_content, default_block_states, equipment_slots, item_entries, load,
+    BlockStates, COLLISION_SHAPES_NBT, EQUIPMENT_SLOTS, MAX_STACK_SIZES, UNKNOWN_BLOCK,
+    UNKNOWN_BLOCK_HASH, VANILLA_ITEMS_NBT, VanillaError, block_palette, collision_shapes,
+    creative_content, default_block_states, equipment_slots, item_entries, load,
     network_block_hash, stack_sizes,
 };
 use sha2::{Digest, Sha256};
@@ -158,7 +158,7 @@ fn hashes_block_states_like_dragonfly() {
         Ok(UNKNOWN_BLOCK_HASH)
     );
 
-    let Ok(defaults) = default_block_states(BLOCK_STATES_NBT) else {
+    let Ok(defaults) = default_block_states() else {
         unreachable!("embedded block states load");
     };
     assert_eq!(defaults.len(), 1_507);
@@ -341,7 +341,7 @@ fn rejects_malformed_stack_size_tables() {
 
 #[test]
 fn builds_a_block_palette_with_every_state() {
-    let Ok(palette) = block_palette(BLOCK_STATES_NBT) else {
+    let Ok(palette) = block_palette() else {
         unreachable!("the block palette must decode");
     };
     assert_eq!(palette.len(), 25_047);
@@ -420,7 +420,7 @@ fn rejects_malformed_equipment_tables() {
 }
 
 fn boxes(name: &str, changes: &[(&str, NbtTag)]) -> Vec<[f32; 6]> {
-    let Ok(palette) = block_palette(BLOCK_STATES_NBT) else {
+    let Ok(palette) = block_palette() else {
         unreachable!("the palette must decode");
     };
     let Ok(shapes) = collision_shapes(COLLISION_SHAPES_NBT, &palette) else {

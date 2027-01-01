@@ -11,9 +11,8 @@ use meow_world::{
     visible_block_data,
 };
 
-static PALETTE: LazyLock<BlockPalette> = LazyLock::new(|| {
-    meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()
-});
+static PALETTE: LazyLock<BlockPalette> =
+    LazyLock::new(|| meow_vanilla::block_palette().unwrap_or_default());
 
 static UPGRADES: LazyLock<BlockUpgrades> =
     LazyLock::new(|| BlockUpgrades::decode(meow_vanilla::BLOCK_UPGRADES_NBT).unwrap_or_default());
@@ -29,7 +28,8 @@ fn air() -> u32 {
 }
 
 fn every_state() -> Vec<u32> {
-    let mut reader = Reader::new(meow_vanilla::BLOCK_STATES_NBT);
+    let source = meow_vanilla::block_states_nbt().unwrap_or_default();
+    let mut reader = Reader::new(&source);
     let mut hashes = Vec::new();
     while let Ok((_, state)) = meow_nbt::decode(&mut reader, NbtEncoding::NetworkLittleEndian) {
         let name = state.get("name").and_then(NbtTag::as_str);

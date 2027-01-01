@@ -1469,6 +1469,7 @@ name = "meow-vanilla"
 version = "0.0.1"
 dependencies = [
  "bytes",
+ "flate2",
  "meow-binary",
  "meow-nbt",
  "meow-protocol",

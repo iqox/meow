@@ -79,7 +79,7 @@ impl Deref for Player {
 
 fn blocks() -> Arc<BlockPalette> {
     static BLOCKS: LazyLock<Arc<BlockPalette>> =
-        LazyLock::new(|| Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()));
+        LazyLock::new(|| Arc::new(meow_vanilla::block_palette().unwrap_or_default()));
     Arc::clone(&BLOCKS)
 }
 

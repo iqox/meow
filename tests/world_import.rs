@@ -10,9 +10,8 @@ use meow_protocol::BlockPalette;
 use meow_storage::{ImportError, ImportReport, LevelData, Storage, import};
 use meow_world::{BlockUpgrades, Column, MIN_Y, UnsavedColumn};
 
-static PALETTE: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-    Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
-});
+static PALETTE: LazyLock<Arc<BlockPalette>> =
+    LazyLock::new(|| Arc::new(meow_vanilla::block_palette().unwrap_or_default()));
 
 const FLAT: &str = r#"{"block_layers":[{"block_name":"minecraft:bedrock","count":1},
     {"block_name":"minecraft:dirt","count":2}],"world_version":"version.post_1_18"}"#;
