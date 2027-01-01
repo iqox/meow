@@ -162,15 +162,20 @@ pub enum Caller {
 
 impl Level {
     pub fn set_commands(&mut self, commands: CommandSet) {
-        let creative = &self.catalog.creative.items;
+        let mut creative: Vec<i32> = self
+            .catalog
+            .creative
+            .items
+            .iter()
+            .map(|created| created.item.network_id)
+            .collect();
+        creative.sort_unstable();
+        creative.dedup();
         let mut names: Vec<String> = self
             .catalog
             .items
             .iter()
-            .filter(|entry| {
-                let id = i32::from(entry.runtime_id);
-                creative.iter().any(|created| created.item.network_id == id)
-            })
+            .filter(|entry| creative.binary_search(&i32::from(entry.runtime_id)).is_ok())
             .map(|entry| short_name(&entry.name).to_owned())
             .collect();
         names.sort_unstable();
@@ -225,9 +230,19 @@ impl Level {
                 return false;
             }
         }
+        let mut player_commands = None;
+        let mut operator_commands = None;
         for (id, member) in &self.members {
             if member.session().is_some() {
-                let commands = self.command_list(self.is_operator(member));
+                let is_operator = self.is_operator(member);
+                let slot = if is_operator {
+                    &mut operator_commands
+                } else {
+                    &mut player_commands
+                };
+                let commands = slot
+                    .get_or_insert_with(|| self.command_list(is_operator))
+                    .clone();
                 push_packets(*id, vec![GamePacket::AvailableCommands(commands)], out);
             }
         }
@@ -893,9 +908,9 @@ impl Level {
     fn show_time(&mut self, out: &mut Events) {
         self.save_due = true;
         self.time_changed = true;
-        let ids: Vec<PlayerId> = self.playing().collect();
-        for id in ids {
-            push_packets(id, vec![self.shown_time()], out);
+        let time = self.shown_time();
+        for id in self.playing() {
+            push_packets(id, vec![time.clone()], out);
         }
     }
 

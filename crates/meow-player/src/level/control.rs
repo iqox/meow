@@ -1905,8 +1905,7 @@ impl Level {
             return;
         }
         self.weather = weather;
-        let ids: Vec<PlayerId> = self.playing().collect();
-        for id in ids {
+        for id in self.playing() {
             push_packets(id, weather.packets().into(), out);
         }
     }

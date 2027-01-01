@@ -299,6 +299,10 @@ impl Level {
         if !self.is_default() || !self.ticks.is_multiple_of(TICKS_PER_SECOND.into()) {
             return;
         }
+        if !self.atlas.open.iter().any(WorldName::is_copy) {
+            self.copies.empty_since.clear();
+            return;
+        }
         let used: BTreeSet<&WorldName> =
             self.members.values().filter_map(Member::away_in).collect();
         let copies = self.atlas.open.iter().filter(|name| name.is_copy());
