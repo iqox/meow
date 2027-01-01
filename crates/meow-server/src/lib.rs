@@ -856,6 +856,7 @@ async fn serve_connection(
                 events: Events::new(events_tx, chunks),
                 route: route_tx,
             };
+            drop(login.client_data);
             if level.send(join).await.is_ok() {
                 let download = Download::new(packs);
                 play(&mut wire, id, &level, &route, events, &name, download).await;
