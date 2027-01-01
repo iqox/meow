@@ -65,10 +65,14 @@ impl Reassembler {
         if self.buffer.len() + payload.len() > MAX_MESSAGE_BYTES {
             return Err(FrameError::MessageTooLarge);
         }
+        if remaining == 0 && self.buffer.is_empty() {
+            self.expected = None;
+            return Ok(Some(Bytes::copy_from_slice(payload)));
+        }
         self.buffer.extend_from_slice(payload);
         if remaining == 0 {
             self.expected = None;
-            Ok(Some(self.buffer.split().freeze()))
+            Ok(Some(std::mem::take(&mut self.buffer).freeze()))
         } else {
             self.expected = Some(remaining - 1);
             Ok(None)
