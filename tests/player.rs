@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
@@ -78,9 +78,8 @@ impl Deref for Player {
 }
 
 fn blocks() -> Arc<BlockPalette> {
-    static BLOCKS: LazyLock<Arc<BlockPalette>> = LazyLock::new(|| {
-        Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default())
-    });
+    static BLOCKS: LazyLock<Arc<BlockPalette>> =
+        LazyLock::new(|| Arc::new(meow_vanilla::block_palette(meow_vanilla::BLOCK_STATES_NBT).unwrap_or_default()));
     Arc::clone(&BLOCKS)
 }
 
@@ -1530,6 +1529,38 @@ fn a_client_cannot_ask_for_the_whole_view_again_and_again() {
     }
     assert!(sent <= circle([0, 0], 8).len() * 11, "{sent}");
     assert_eq!(radius, 8);
+}
+
+#[test]
+fn a_view_remembers_exactly_the_chunks_it_sent_and_still_shows() {
+    let mut view = ChunkView::new([-3, 5], 4, 2);
+    let mut sent: BTreeSet<[i32; 2]> = circle([-3, 5], 2).into_iter().collect();
+    let (mut center, mut radius) = ([-3, 5], 4);
+    for step in 0..400_i32 {
+        match step * 7 % 10 {
+            0..=5 => {
+                center[usize::from(step % 3 == 0)] += [1, -1, 2, -7, 1][step as usize % 5];
+                view.move_to(center);
+            }
+            6 => {
+                radius = [1, 4, 12, 32, 7][step as usize % 5];
+                view.set_radius(radius);
+            }
+            _ => {}
+        }
+        let shown: BTreeSet<[i32; 2]> = circle(center, radius).into_iter().collect();
+        sent.retain(|chunk| shown.contains(chunk));
+        sent.extend(view.next_batch(usize::MAX, |[x, z]| (x + z) % 5 != 0));
+        for chunk in circle(center, radius + 2) {
+            assert_eq!(
+                view.is_sent(chunk),
+                sent.contains(&chunk),
+                "{step} {chunk:?}"
+            );
+        }
+        assert!(view.pending().iter().all(|chunk| !sent.contains(chunk)));
+        assert_eq!(view.chunks().collect::<BTreeSet<_>>(), shown);
+    }
 }
 
 #[test]
