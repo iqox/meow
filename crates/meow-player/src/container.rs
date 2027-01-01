@@ -525,13 +525,17 @@ impl Containers {
         else {
             return false;
         };
+        if name.starts_with(LIT) == is_lit {
+            return false;
+        }
         let unlit = name.strip_prefix(LIT).unwrap_or(name);
         let name = match is_lit {
             true => format!("{NAMESPACE}{LIT}{unlit}"),
             false => format!("{NAMESPACE}{unlit}"),
         };
-        let block = palette.hash(&name, &state.states);
-        name != state.name && block.is_some_and(|block| world.set_state(position, block).is_ok())
+        palette
+            .hash(&name, &state.states)
+            .is_some_and(|block| world.set_state(position, block).is_ok())
     }
 
     pub(crate) fn take_stirred(&mut self) -> Vec<(Station, [i32; 3])> {
