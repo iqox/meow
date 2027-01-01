@@ -351,6 +351,26 @@ fn performance_map() {
     if scene == "items" {
         assert_eq!(server.level().dropped_items().iter().count(), 5_000);
     }
+    if scene == "build" {
+        for (first, phase) in [(0, "place"), (2, "break")] {
+            let steps = (first..STEPS).step_by(4);
+            let mut inputs: Vec<_> = steps.clone().map(|step| action[step]).collect();
+            let mut turns: Vec<_> = steps.map(|step| action[step] + tick[step]).collect();
+            times(phase, &mut inputs);
+            times(
+                if first == 0 {
+                    "place_active"
+                } else {
+                    "break_active"
+                },
+                &mut turns,
+            );
+        }
+    }
+    if scene == "fight" {
+        let mut attacks: Vec<_> = action.iter().copied().step_by(10).collect();
+        times("attack", &mut attacks);
+    }
     times("input", &mut action);
     times("tick", &mut tick);
     times("encode", &mut network);

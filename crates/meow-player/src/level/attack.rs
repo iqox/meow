@@ -27,6 +27,7 @@ impl Level {
             return;
         };
         let sees = member.visible.contains(&target);
+        let sees_thing = member.visible_things.contains(&target);
         let MemberState::Playing(session) = &mut member.state else {
             return;
         };
@@ -39,7 +40,7 @@ impl Level {
         }
         member.swung = true;
         member.touched = true;
-        if self.reaches_display(id, target) || self.reaches_painting(id, target) {
+        if sees_thing && (self.reaches_display(id, target) || self.reaches_painting(id, target)) {
             let touched = Fact::Touched(target, Touch::Hit);
             return self.facts.push_back(News::Of(id, touched));
         }

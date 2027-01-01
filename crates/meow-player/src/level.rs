@@ -312,6 +312,7 @@ struct Member {
     record: Option<PlayerRecord>,
     state: MemberState,
     visible: VisiblePlayers,
+    viewers: VisiblePlayers,
     hidden: BTreeSet<PlayerId>,
     visible_things: BTreeSet<u64>,
     shown: Option<Appearance>,
@@ -510,9 +511,27 @@ impl<'a> Scene<'a> {
 }
 
 impl Surroundings for Scene<'_> {
+    #[allow(clippy::cast_precision_loss)]
     fn is_occupied(&self, block: [i32; 3], boxes: &[CollisionBox]) -> bool {
         let mut others = self.others.values().filter_map(Member::session);
-        others.any(|other| other.occupies(block, boxes))
+        match boxes {
+            [] => false,
+            [shape] => {
+                let min_x = block[0] as f32 + shape.min[0];
+                let max_x = block[0] as f32 + shape.max[0];
+                let min_z = block[2] as f32 + shape.min[2];
+                let max_z = block[2] as f32 + shape.max[2];
+                others.any(|other| {
+                    let [x, _, z] = other.position();
+                    x - PLAYER_HALF_WIDTH < max_x
+                        && x + PLAYER_HALF_WIDTH > min_x
+                        && z - PLAYER_HALF_WIDTH < max_z
+                        && z + PLAYER_HALF_WIDTH > min_z
+                        && other.occupies(block, boxes)
+                })
+            }
+            _ => others.any(|other| other.occupies(block, boxes)),
+        }
     }
 
     fn allows(&mut self, session: &PlaySession, world: &World, attempt: Attempt<'_>) -> bool {
@@ -1082,6 +1101,7 @@ impl Level {
             controls: meow_protocol::ClientControls::default(),
             state: MemberState::Loading,
             visible: VisiblePlayers::default(),
+            viewers: VisiblePlayers::default(),
             hidden: BTreeSet::new(),
             visible_things: BTreeSet::new(),
             shown: None,
@@ -1179,6 +1199,11 @@ impl Level {
         self.keep_record(id, &mut member);
         let record = member.record.clone();
         let was_playing = member.session().is_some();
+        for target in member.visible.iter() {
+            if let Some(other) = self.members.get_mut(target) {
+                other.viewers.remove(&id);
+            }
+        }
         for (&viewer, other) in &mut self.members {
             let mut packets = Vec::new();
             other.hidden.remove(&id);
@@ -2319,17 +2344,18 @@ impl Level {
                 (chunk, packets)
             })
             .collect();
+        let mut effect_chunks = BTreeMap::new();
         let effects: Vec<_> = effects
             .into_iter()
             .map(|(author, effect)| {
-                (
-                    author,
-                    block_chunk(effect.position()),
-                    std::cell::OnceCell::new(),
-                    effect,
-                )
+                let next = effect_chunks.len();
+                let chunk = effect_chunks
+                    .entry(block_chunk(effect.position()))
+                    .or_insert(next);
+                (author, *chunk, std::cell::OnceCell::new(), effect)
             })
             .collect();
+        let mut sent = vec![false; effect_chunks.len()];
         let mut selected = Vec::new();
         for (&viewer, member) in &self.members {
             for (chunk, packets) in &prepared {
@@ -2342,12 +2368,13 @@ impl Level {
                 }
             }
             if let Some(session) = member.session() {
+                for (&chunk, &index) in &effect_chunks {
+                    sent[index] = session.chunks().is_sent(chunk);
+                }
                 selected.extend(
                     effects
                         .iter()
-                        .filter(|(author, chunk, _, _)| {
-                            *author != Some(viewer) && session.chunks().is_sent(*chunk)
-                        })
+                        .filter(|(author, chunk, _, _)| *author != Some(viewer) && sent[*chunk])
                         .take(MAX_BLOCK_EFFECTS_PER_TICK)
                         .flat_map(|(_, _, packets, effect)| {
                             packets.get_or_init(|| effect.packets())
@@ -2545,8 +2572,14 @@ impl Level {
                     member.visible.insert(target);
                     views.entry(viewer).or_default().extend_from_slice(packets);
                 }
+                if let Some(member) = self.members.get_mut(&target) {
+                    member.viewers.insert(viewer);
+                }
             } else if let Some(member) = self.members.get_mut(&viewer) {
                 member.visible.remove(&target);
+                if let Some(member) = self.members.get_mut(&target) {
+                    member.viewers.remove(&viewer);
+                }
                 views
                     .entry(viewer)
                     .or_default()

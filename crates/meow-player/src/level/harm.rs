@@ -25,13 +25,6 @@ const DEATH_VISIBLE_TICKS: u64 = 22;
 type Events = Vec<(PlayerId, LevelEvent)>;
 
 impl Level {
-    pub(super) fn vulnerable(&self, id: PlayerId) -> bool {
-        let session = self.members.get(&id).and_then(Member::session);
-        session.is_some_and(|session| {
-            session.is_vulnerable() && !session.vitals().is_protected(self.ticks)
-        })
-    }
-
     pub(super) fn deal_harm(&mut self, out: &mut Events) {
         let harms = std::mem::take(&mut self.harms);
         for (id, harm) in harms {
@@ -39,8 +32,8 @@ impl Level {
         }
     }
 
-    fn is_fireproof(&self, id: PlayerId, harm: &Harm) -> bool {
-        let is_fire = matches!(
+    fn is_fireproof(session: &PlaySession, harm: &Harm) -> bool {
+        matches!(
             harm,
             Harm::Given {
                 cause: Cause::Fire,
@@ -49,21 +42,24 @@ impl Level {
                 cause: Cause::Fire,
                 ..
             }
-        );
-        let session = self.player(id);
-        is_fire && session.is_some_and(|session| session.has_effect(Effect::FireResistance))
+        ) && session.has_effect(Effect::FireResistance)
     }
 
     pub(super) fn harm(&mut self, id: PlayerId, harm: Harm, out: &mut Events) -> Option<Damage> {
+        let session = self.player(id)?;
         let (base, mut damage, is_fresh) = match harm {
             Harm::Death => {
-                let is_alive = self.player(id).is_some_and(|session| session.is_alive());
-                if is_alive {
+                if session.is_alive() {
                     self.end_life(id, Cause::Other(""), None, out);
                 }
                 return None;
             }
-            _ if !self.vulnerable(id) || self.is_fireproof(id, &harm) => return None,
+            _ if !session.is_vulnerable()
+                || session.vitals().is_protected(self.ticks)
+                || Self::is_fireproof(session, &harm) =>
+            {
+                return None;
+            }
             Harm::Given {
                 amount,
                 cause,
@@ -88,7 +84,6 @@ impl Level {
                 is_critical,
                 push,
             } => {
-                let session = self.player(id)?;
                 let opening = session.vitals().opening(base, self.ticks)?;
                 let damage = Damage {
                     amount: session.resist(power - opening.already_dealt, cause),
@@ -127,10 +122,12 @@ impl Level {
         }
         let survives = health.lose(damage.amount);
         let cause = damage.cause;
-        if damage.amount > 0.0 {
+        let session = if damage.amount > 0.0 && session.bed().is_some() {
             self.wake(id, out);
-        }
-        let session = self.session_mut(id)?;
+            self.session_mut(id)?
+        } else {
+            session
+        };
         if survives {
             let mut packets = Vec::new();
             if damage.amount > 0.0 {
@@ -532,8 +529,13 @@ impl Level {
     }
 
     fn hide(&mut self, id: PlayerId, out: &mut Events) {
-        for (&viewer, other) in &mut self.members {
-            if other.visible.remove(&id) {
+        let Some(member) = self.members.get_mut(&id) else {
+            return;
+        };
+        for viewer in std::mem::take(&mut member.viewers).0 {
+            if let Some(other) = self.members.get_mut(&viewer)
+                && other.visible.remove(&id)
+            {
                 let removed = GamePacket::RemoveActor(remove_actor(id));
                 push_packets(viewer, vec![removed], out);
             }
@@ -541,22 +543,20 @@ impl Level {
     }
 
     pub(super) fn show_to_viewers(&self, id: PlayerId, packet: &GamePacket, out: &mut Events) {
-        let mut viewers = self
-            .members
-            .iter()
-            .filter(|(_, member)| member.visible.contains(&id));
-        let Some((&first, _)) = viewers.next() else {
+        let Some(member) = self.members.get(&id) else {
             return;
         };
-        let Some((&second, _)) = viewers.next() else {
-            return push_packets(first, vec![packet.clone()], out);
-        };
+        match member.viewers.0.as_slice() {
+            [] => return,
+            [viewer] => return push_packets(*viewer, vec![packet.clone()], out),
+            _ => {}
+        }
         let packet = Arc::new(packet.clone());
         out.extend(
-            [first, second]
-                .into_iter()
-                .chain(viewers.map(|(&viewer, _)| viewer))
-                .map(|viewer| (viewer, LevelEvent::SharedPacket(Arc::clone(&packet)))),
+            member
+                .viewers
+                .iter()
+                .map(|&viewer| (viewer, LevelEvent::SharedPacket(Arc::clone(&packet)))),
         );
     }
 }

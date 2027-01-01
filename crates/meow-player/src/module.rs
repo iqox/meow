@@ -398,7 +398,7 @@ trait Installed: Send {
         damage: &mut Damage,
     ) -> Decision;
     fn live(&mut self, level: &mut Level, out: &mut Events, moment: Moment<'_>);
-    fn screen(&mut self, sent: &mut [(PlayerId, LevelEvent)]);
+    fn screen(&mut self, sent: &mut [(PlayerId, &mut Vec<GamePacket>)]);
     fn obey(
         &mut self,
         level: &mut Level,
@@ -680,11 +680,9 @@ impl<M: Module> Installed for Installation<M> {
         }
     }
 
-    fn screen(&mut self, sent: &mut [(PlayerId, LevelEvent)]) {
-        for (id, event) in sent {
-            if let LevelEvent::Packets(packets) = event {
-                packets.retain_mut(|packet| self.module.may_send(*id, packet));
-            }
+    fn screen(&mut self, sent: &mut [(PlayerId, &mut Vec<GamePacket>)]) {
+        for (id, packets) in sent {
+            packets.retain_mut(|packet| self.module.may_send(*id, packet));
         }
     }
 
@@ -959,8 +957,26 @@ impl InstalledModules {
     }
 
     pub(crate) fn screen(&mut self, sent: &mut [(PlayerId, LevelEvent)]) {
+        if self.entries.is_empty() || sent.is_empty() {
+            return;
+        }
+        let mut packets = sent.iter_mut().filter_map(|(id, event)| match event {
+            LevelEvent::Packets(packets) => Some((*id, packets)),
+            _ => None,
+        });
+        let Some(first) = packets.next() else {
+            return;
+        };
+        let Some(second) = packets.next() else {
+            let mut single = [first];
+            for entry in &mut self.entries {
+                entry.call((), |installed| installed.screen(&mut single));
+            }
+            return;
+        };
+        let mut packets: Vec<_> = [first, second].into_iter().chain(packets).collect();
         for entry in &mut self.entries {
-            entry.call((), |installed| installed.screen(sent));
+            entry.call((), |installed| installed.screen(&mut packets));
         }
     }
 
