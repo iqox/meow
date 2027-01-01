@@ -52,28 +52,40 @@ pub(crate) fn blocks_reached(
     for direction in rays() {
         let mut force = power * (WEAKEST_RAY + RAY_VARIATION * next_chance(&mut seed));
         let mut at = center;
+        let mut previous: Option<([i32; 3], f32)> = None;
         while force > 0.0 {
             let position = block_at(at);
-            let Some(block) = terrain.world.block(position) else {
-                break;
-            };
-            let block = terrain
-                .world
-                .second_layer(position)
-                .filter(|layer| *layer != air)
-                .unwrap_or(block);
-            if block != air {
-                let resistance = *resistances.entry(block).or_insert_with(|| {
-                    let state = terrain.blocks.state(block)?;
-                    Some(mining.block(&state.name)?.resistance)
-                });
-                let Some(resistance) = resistance else {
+            if let Some((last, loss)) = previous
+                && position == last
+            {
+                force -= loss;
+            } else {
+                let Some(block) = terrain.world.block(position) else {
                     break;
                 };
-                force -= (resistance + 0.3) * 0.3;
-                if force > 0.0 {
-                    reached.insert(position);
-                }
+                let block = terrain
+                    .world
+                    .second_layer(position)
+                    .filter(|layer| *layer != air)
+                    .unwrap_or(block);
+                let loss = if block != air {
+                    let resistance = *resistances.entry(block).or_insert_with(|| {
+                        let state = terrain.blocks.state(block)?;
+                        Some(mining.block(&state.name)?.resistance)
+                    });
+                    let Some(resistance) = resistance else {
+                        break;
+                    };
+                    let loss = (resistance + 0.3) * 0.3;
+                    force -= loss;
+                    if force > 0.0 {
+                        reached.insert(position);
+                    }
+                    loss
+                } else {
+                    0.0
+                };
+                previous = Some((position, loss));
             }
             at = std::array::from_fn(|axis| at[axis] + direction[axis] * RAY_STEP);
             force -= FORCE_LOST_PER_STEP;
@@ -156,8 +168,9 @@ pub(crate) fn tnt_push(
 
 fn is_clear(terrain: Terrain<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
     let way = between(from, to);
+    let distance = length(way);
     let mut parts = 1.0;
-    while parts < length(way) {
+    while parts < distance {
         parts += 1.0;
     }
     let step = way.map(|axis| axis / parts);
