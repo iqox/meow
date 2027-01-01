@@ -5,6 +5,11 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+use mimalloc::MiMalloc;
+
+#[global_allocator]
+static MEMORY: MiMalloc = MiMalloc;
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
