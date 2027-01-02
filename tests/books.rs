@@ -2,7 +2,8 @@ use bytes::BytesMut;
 use meow_nbt::NbtTag;
 use meow_player::PlayerId;
 use meow_protocol::{
-    BookChange, BookEdit, GameMode, GamePacket, MAX_BOOK_PAGES, MAX_PAGE_CHARACTERS,
+    BookChange, BookEdit, CONTAINER_TYPE_LECTERN, GameMode, GamePacket, MAX_BOOK_PAGES,
+    MAX_PAGE_CHARACTERS, PageTurn,
 };
 use meow_testing::TestServer;
 
@@ -168,4 +169,90 @@ fn book_edits_match_the_wire_and_are_bounded() {
     assert_eq!(&bytes[..], [97, 4, 4, 1, b'T', 1, b'A', 0]);
     assert_eq!(decoded(&[4, 5, 0]), None);
     assert_eq!(decoded(&[4, 0, 2, 255, 255, 3]), None);
+}
+
+const LECTERN: [i32; 3] = [2, 64, 0];
+
+fn lectern(server: &TestServer, name: &str) -> Option<NbtTag> {
+    let data = server.level().world().block_data(LECTERN)?;
+    data.get(name).cloned()
+}
+
+fn turn(server: &mut TestServer, id: PlayerId, page: u8) {
+    let turn = PageTurn {
+        page,
+        pages: 3,
+        position: LECTERN,
+    };
+    server.send(id, GamePacket::PageTurn(turn));
+    server.ticks(8);
+}
+
+#[test]
+fn a_lectern_holds_a_book_for_everyone_and_gives_it_back() {
+    let (mut server, ana) = writer();
+    let bea = server.join("Bea");
+    edit(&mut server, ana, replace(2, "the end"));
+    server.console("fill 2 64 0 2 64 0 lectern");
+    server.ticks(5);
+    server.packets(bea);
+
+    server.click_block(ana, LECTERN);
+    server.ticks(5);
+    assert!(server.player(ana).unwrap().inventory().held().is_none());
+    assert_eq!(lectern(&server, "hasBook"), Some(NbtTag::Byte(1)));
+    assert_eq!(lectern(&server, "totalPages"), Some(NbtTag::Int(3)));
+    assert!(server.packets(bea).iter().any(|packet| matches!(
+        packet,
+        GamePacket::BlockActorData(data)
+            if data.position == LECTERN && data.data.get("book").is_some()
+    )));
+
+    server.click_block(bea, LECTERN);
+    server.ticks(5);
+    assert!(server.packets(bea).iter().any(|packet| matches!(
+        packet,
+        GamePacket::ContainerOpen(open)
+            if open.container_type == CONTAINER_TYPE_LECTERN && open.position == LECTERN
+    )));
+    for (asked, page) in [(2, 2), (3, 2), (u8::MAX, 2), (0, 0), (1, 1)] {
+        turn(&mut server, bea, asked);
+        assert_eq!(lectern(&server, "page"), Some(NbtTag::Int(page)));
+    }
+
+    server.break_block(bea, LECTERN);
+    server.ticks(2);
+    assert_eq!(lectern(&server, "hasBook"), Some(NbtTag::Byte(0)));
+    assert_eq!(lectern(&server, "book"), None);
+    assert_eq!(server.block_at(LECTERN), Some("minecraft:lectern"));
+    turn(&mut server, bea, 2);
+    assert_eq!(lectern(&server, "page"), Some(NbtTag::Int(0)));
+    server.ticks(40);
+    server.walk_to(bea, [3.5, 64.0, 1.5]);
+    server.ticks(20);
+    let has_book = |id| {
+        let player = server.player(id).unwrap();
+        let inventory = player.inventory();
+        (0..36).any(|slot| {
+            inventory.slot(slot).is_some_and(|item| {
+                server.level().item_name(item) == Some("minecraft:writable_book")
+                    && item.nbt.is_some()
+            })
+        })
+    };
+    assert!(has_book(bea));
+    assert!(!has_book(ana));
+}
+
+#[test]
+fn page_turns_match_the_wire() {
+    let packet = GamePacket::PageTurn(PageTurn {
+        page: 2,
+        pages: 9,
+        position: [1, 64, -1],
+    });
+    let mut bytes = BytesMut::new();
+    assert!(packet.encode(&mut bytes).is_ok());
+    assert_eq!(&bytes[..], [125, 2, 9, 2, 128, 1, 1]);
+    assert_eq!(GamePacket::decode(&bytes), Ok(packet));
 }

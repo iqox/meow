@@ -914,6 +914,7 @@ pub(crate) fn new_block_data(name: &str) -> Option<NbtTag> {
         "minecraft:enchanting_table" => Some("EnchantTable"),
         crate::flower_pot::FLOWER_POT => Some("FlowerPot"),
         crate::jukebox::JUKEBOX => Some("Jukebox"),
+        crate::lectern::LECTERN => Some("Lectern"),
         name if crate::campfire::is_campfire(name) => Some(crate::campfire::ID),
         _ => None,
     })

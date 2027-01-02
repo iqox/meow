@@ -16,17 +16,18 @@ use meow_protocol::{
     BLOCK_ACTION_PREDICT_DESTROY, BLOCK_ACTION_START_BREAK, BLOCK_ACTION_STOP_BREAK,
     BLOCK_EVENT_LID, BlockAction, BlockActorData, BlockEvent, BlockPalette, BookChange, BookEdit,
     COMMAND_PERMISSION_ANY, COMMAND_PERMISSION_GAME_DIRECTORS, CONTAINER_TYPE_CHEST,
-    CONTAINER_TYPE_INVENTORY, ChunkRadiusUpdated, CollisionBox, CollisionShapes, ContainerClose,
-    ContainerOpen, EffectChange, EnchantOption, Enchantment, GameMode, GamePacket, HeldItemUpdate,
-    HudElement, INPUT_MISSED_SWING, INPUT_START_CRAWLING, INPUT_START_FLYING, INPUT_START_GLIDING,
-    INPUT_START_JUMPING, INPUT_START_SNEAKING, INPUT_START_SPRINTING, INPUT_START_SWIMMING,
-    INPUT_STOP_CRAWLING, INPUT_STOP_FLYING, INPUT_STOP_GLIDING, INPUT_STOP_SNEAKING,
-    INPUT_STOP_SPRINTING, INPUT_STOP_SWIMMING, INTERACT_OPEN_INVENTORY, InventoryContent,
-    InventorySlot, InventoryTransaction, ItemCooldown, ItemDrop, ItemEntry, ItemInstance,
-    ItemStack, METADATA_AIR_SUPPLY, METADATA_BED_POSITION, METADATA_FLAGS_TWO, METADATA_HEIGHT,
-    METADATA_MAX_AIR_SUPPLY, METADATA_PLAYER_FLAGS, METADATA_WIDTH, MOVE_MODE_RESET, MetadataValue,
-    MiningTable, MovePlayer, NetworkChunkPublisherUpdate, OpenSign, PERMISSION_MEMBER,
-    PERMISSION_OPERATOR, PLAYER_ACTION_STOP_SLEEPING, PLAYER_EYE_HEIGHT, PLAYER_FLAG_SLEEPING,
+    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_LECTERN, ChunkRadiusUpdated, CollisionBox,
+    CollisionShapes, ContainerClose, ContainerOpen, EffectChange, EnchantOption, Enchantment,
+    GameMode, GamePacket, HeldItemUpdate, HudElement, INPUT_MISSED_SWING, INPUT_START_CRAWLING,
+    INPUT_START_FLYING, INPUT_START_GLIDING, INPUT_START_JUMPING, INPUT_START_SNEAKING,
+    INPUT_START_SPRINTING, INPUT_START_SWIMMING, INPUT_STOP_CRAWLING, INPUT_STOP_FLYING,
+    INPUT_STOP_GLIDING, INPUT_STOP_SNEAKING, INPUT_STOP_SPRINTING, INPUT_STOP_SWIMMING,
+    INTERACT_OPEN_INVENTORY, InventoryContent, InventorySlot, InventoryTransaction, ItemCooldown,
+    ItemDrop, ItemEntry, ItemInstance, ItemStack, METADATA_AIR_SUPPLY, METADATA_BED_POSITION,
+    METADATA_FLAGS_TWO, METADATA_HEIGHT, METADATA_MAX_AIR_SUPPLY, METADATA_PLAYER_FLAGS,
+    METADATA_WIDTH, MOVE_MODE_RESET, MetadataValue, MiningTable, MovePlayer,
+    NetworkChunkPublisherUpdate, OpenSign, PERMISSION_MEMBER, PERMISSION_OPERATOR,
+    PLAYER_ACTION_STOP_SLEEPING, PLAYER_EYE_HEIGHT, PLAYER_FLAG_SLEEPING, PageTurn,
     PlayerAuthInput, RequestChunkRadius, SOUND_HIT, SOUND_PLACE, SOUND_TOOL_BREAK,
     SPAWN_CHUNK_RADIUS, SetActorData, SetActorMotion, SetHud, SpawnCatalog, StackAction,
     StackOutcome, StackRequest, StackResponse, TRIGGER_SIMULATION_TICK, ToolKind,
@@ -41,7 +42,7 @@ use meow_world::{World, column_position, visible_block_data};
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement, Surroundings};
 use crate::bed::{BED, Bedroom, bed_data, head_of_bed, lying_on};
 use crate::block_drops::{BANNERS, Harvest, banner_data, drops_of, picked_item, with_design};
-use crate::book::{WRITABLE, edited};
+use crate::book::{WRITABLE, edited, is_book};
 use crate::chest_menu::ChestContent;
 use crate::chunks::ChunkView;
 use crate::combat::{Cause, POISON, WITHER, blunted, warded};
@@ -70,6 +71,7 @@ use crate::inventory::{
 use crate::jukebox::{
     JUKEBOX, RECORD_ITEM, has_record, music, record_in, record_sound, stop_music,
 };
+use crate::lectern::{LECTERN, TICKS_BETWEEN_PAGES, at_page, book_in, with_book};
 use crate::level::chunk_of;
 use crate::menu_window::{MenuWindow, clicked_slot};
 use crate::mining::{
@@ -1851,6 +1853,7 @@ impl PlaySession {
                 }
                 self.open_menu_if_due(out);
             }
+            GamePacket::PageTurn(turn) => self.turn_page(world, around, turn),
             GamePacket::BookEdit(edit) => self.edit_book(around, &edit, out),
             GamePacket::ContainerClose(close) => {
                 self.on_menu_closed(world, close.window, out);
@@ -3158,6 +3161,7 @@ impl PlaySession {
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
                     || self.use_item_holding_block(world, dropped, around, use_item, out)
+                    || self.use_lectern(world, around, use_item, out)
                     || self.use_campfire(world, around, use_item, out)
                     || self.use_cauldron(world, dropped, around, use_item, out)
                     || self.use_bell(world, around, use_item, out)
@@ -3664,6 +3668,139 @@ impl PlaySession {
         }
         self.changed.push(position);
         Some(())
+    }
+
+    fn is_lectern_at(&self, world: &World, position: [i32; 3]) -> bool {
+        world
+            .block(position)
+            .is_some_and(|block| self.has_name(block, LECTERN))
+    }
+
+    fn use_lectern(
+        &mut self,
+        world: &mut World,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let position = use_item.position;
+        let held = self.inventory.held();
+        if !self.is_lectern_at(world, position) || (self.pose.sneaking && held.is_some()) {
+            return false;
+        }
+        let data = world.block_data(position).map(|data| NbtTag::clone(data));
+        let Some(data) = data.or_else(|| new_block_data(LECTERN)) else {
+            return false;
+        };
+        let is_empty = matches!(book_in(&data, &self.catalog), Some(None));
+        let brought = held.filter(|held| is_book(held, &self.catalog)).cloned();
+        if is_empty && brought.is_none() {
+            return false;
+        }
+        if !self.is_repeated(use_item) && self.within_reach(position) {
+            self.last_use = Some((position, TICKS_BETWEEN_USES));
+            let is_done = if !is_empty {
+                around.allows(self, world, Attempt::Use(position)) && {
+                    let window = self.next_window();
+                    out.push(GamePacket::ContainerOpen(ContainerOpen {
+                        window,
+                        container_type: CONTAINER_TYPE_LECTERN,
+                        position,
+                        entity_unique_id: -1,
+                    }));
+                    true
+                }
+            } else {
+                self.can_edit_blocks()
+                    && around.allows(self, world, Attempt::Use(position))
+                    && brought.is_some_and(|book| self.place_book(world, position, data, book))
+            };
+            if is_done {
+                self.facts.push(Fact::Used(position));
+            }
+        }
+        if is_empty {
+            self.push_slot(self.inventory.held_slot(), out);
+        }
+        true
+    }
+
+    fn place_book(
+        &mut self,
+        world: &mut World,
+        position: [i32; 3],
+        data: NbtTag,
+        book: ItemStack,
+    ) -> bool {
+        if book.lock_mode().is_some() {
+            return false;
+        }
+        let book = ItemStack { count: 1, ..book };
+        let Ok(Some(data)) = with_book(data, Some(&book), &self.catalog) else {
+            return false;
+        };
+        if world.set_block_data(position, data).is_err() {
+            return false;
+        }
+        if self.game_mode != GameMode::Creative {
+            self.inventory.spend_held();
+        }
+        self.effects.push(BlockEffect::Used {
+            position,
+            sound: "item.book.put",
+            data: -1,
+        });
+        self.changed.push(position);
+        true
+    }
+
+    fn take_book(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        around: &mut dyn Surroundings,
+        position: [i32; 3],
+    ) -> Option<()> {
+        if !self.is_lectern_at(world, position)
+            || !self.within_reach(position)
+            || !self.can_edit_blocks()
+        {
+            return None;
+        }
+        let data = NbtTag::clone(world.block_data(position)?);
+        let book = book_in(&data, &self.catalog)??;
+        if !around.allows(self, world, Attempt::Use(position)) {
+            return None;
+        }
+        let above = neighbour(position, 1)?;
+        let plan = dropped.plan_scatter(world, above, std::iter::once(&book))?;
+        let emptied = with_book(data, None, &self.catalog).ok()??;
+        world.set_block_data(position, emptied).ok()?;
+        dropped.apply_scatter(above, plan);
+        self.changed.push(position);
+        self.facts.push(Fact::Used(position));
+        Some(())
+    }
+
+    fn turn_page(&mut self, world: &mut World, around: &mut dyn Surroundings, turn: PageTurn) {
+        let position = turn.position;
+        if !self.is_lectern_at(world, position)
+            || !self.within_reach(position)
+            || self.game_mode == GameMode::Spectator
+            || self.last_use.is_some_and(|(last, _)| last == position)
+        {
+            return;
+        }
+        let data = world.block_data(position);
+        let Some(next) = data.and_then(|data| at_page(data, turn.page, &self.catalog)) else {
+            return;
+        };
+        self.last_use = Some((position, TICKS_BETWEEN_PAGES));
+        if around.allows(self, world, Attempt::Use(position))
+            && world.set_block_data(position, next).is_ok()
+        {
+            self.changed.push(position);
+        }
     }
 
     fn use_cauldron(
@@ -4338,6 +4475,9 @@ impl PlaySession {
                     && self.is_bell_at(world, action.position)
                 {
                     self.ring_bell(world, around, action.position, face);
+                }
+                if action.action == BLOCK_ACTION_START_BREAK {
+                    self.take_book(world, dropped, around, action.position);
                 }
                 self.start_break(world, dropped, around, action.position, face, out);
             }

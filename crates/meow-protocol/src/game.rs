@@ -12,7 +12,9 @@ use crate::actor::{
     write_take_item_actor, write_update_attributes,
 };
 use crate::biome::{BiomeDefinition, write_biome_definitions};
-use crate::book::{BookEdit, read_book_edit, write_book_edit};
+use crate::book::{
+    BookEdit, PageTurn, read_book_edit, read_page_turn, write_book_edit, write_page_turn,
+};
 use crate::camera::{
     CameraInstruction, CameraPreset, CameraShake, write_camera_instruction, write_camera_presets,
     write_camera_shake,
@@ -119,6 +121,7 @@ pub const ID_BLOCK_PICK_REQUEST: u16 = 34;
 pub const ID_INTERACT: u16 = 33;
 pub const ID_SET_SPAWN_POSITION: u16 = 43;
 pub const ID_BOOK_EDIT: u16 = 97;
+pub const ID_LECTERN_UPDATE: u16 = 125;
 pub const ID_EMOTE: u16 = 138;
 pub const ID_SET_HUD: u16 = 308;
 pub const ID_CONTAINER_OPEN: u16 = 46;
@@ -407,6 +410,7 @@ pub enum GamePacket {
     SetSpawnPosition([i32; 3]),
     SetHud(SetHud),
     BookEdit(BookEdit),
+    PageTurn(PageTurn),
     Emote(Emote),
     FormRequest(FormRequest),
     FormResponse(FormResponse),
@@ -524,6 +528,7 @@ impl GamePacket {
             Self::SetSpawnPosition(_) => ID_SET_SPAWN_POSITION,
             Self::SetHud(_) => ID_SET_HUD,
             Self::BookEdit(_) => ID_BOOK_EDIT,
+            Self::PageTurn(_) => ID_LECTERN_UPDATE,
             Self::Emote(_) => ID_EMOTE,
             Self::FormRequest(_) => ID_FORM_REQUEST,
             Self::FormResponse(_) => ID_FORM_RESPONSE,
@@ -645,6 +650,7 @@ impl GamePacket {
             }
             Self::SetHud(value) => write_set_hud(&mut writer, value)?,
             Self::BookEdit(edit) => write_book_edit(&mut writer, edit)?,
+            Self::PageTurn(turn) => write_page_turn(&mut writer, turn),
             Self::Emote(value) => write_emote(&mut writer, value)?,
             Self::FormRequest(value) => write_form_request(&mut writer, value)?,
             Self::CloseForms => {}
@@ -700,6 +706,7 @@ impl GamePacket {
                 })
             }
             ID_BOOK_EDIT => Self::BookEdit(read_book_edit(&mut reader)?),
+            ID_LECTERN_UPDATE => Self::PageTurn(read_page_turn(&mut reader)?),
             ID_EMOTE => Self::Emote(read_emote(&mut reader)?),
             ID_INTERACT => Self::Interact(read_interact(&mut reader)?),
             ID_MOB_EQUIPMENT => Self::MobEquipment(read_mob_equipment(&mut reader)?),

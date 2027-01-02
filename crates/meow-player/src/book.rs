@@ -84,6 +84,18 @@ pub(crate) fn edited(
     Some(next)
 }
 
+pub(crate) fn is_book(item: &ItemStack, catalog: &SpawnCatalog) -> bool {
+    [WRITABLE, WRITTEN].iter().any(|name| {
+        current_item(name, 0, catalog).is_some_and(|(network_id, _)| network_id == item.network_id)
+    })
+}
+
+pub(crate) fn page_count(book: &ItemStack) -> i32 {
+    let pages = book.nbt.as_deref().and_then(|nbt| nbt.get(PAGES));
+    let count = pages.and_then(NbtTag::as_list).map_or(0, <[NbtTag]>::len);
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
 pub(crate) fn without_pages(item: &mut ItemStack) {
     let fields = item.nbt.as_deref().and_then(NbtTag::as_compound);
     if let Some(fields) = fields.filter(|fields| fields.contains_key(PAGES)) {

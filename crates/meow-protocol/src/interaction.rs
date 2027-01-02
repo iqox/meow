@@ -462,7 +462,7 @@ pub(crate) fn read_block_pick_request(reader: &mut Reader<'_>) -> Result<[i32; 3
     Ok(position)
 }
 
-fn read_block_pos(reader: &mut Reader<'_>) -> Result<[i32; 3], ProtocolError> {
+pub(crate) fn read_block_pos(reader: &mut Reader<'_>) -> Result<[i32; 3], ProtocolError> {
     Ok([
         reader.read_var_i32()?,
         reader.read_var_i32()?,

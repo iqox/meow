@@ -1,6 +1,7 @@
 use meow_binary::{Reader, Writer};
 
 use crate::error::ProtocolError;
+use crate::interaction::read_block_pos;
 
 pub const MAX_BOOK_PAGES: u8 = 50;
 pub const MAX_PAGE_CHARACTERS: usize = 512;
@@ -28,6 +29,29 @@ pub enum BookChange {
 pub struct BookEdit {
     pub slot: i32,
     pub change: BookChange,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PageTurn {
+    pub page: u8,
+    pub pages: u8,
+    pub position: [i32; 3],
+}
+
+pub(crate) fn read_page_turn(reader: &mut Reader<'_>) -> Result<PageTurn, ProtocolError> {
+    Ok(PageTurn {
+        page: reader.read_u8()?,
+        pages: reader.read_u8()?,
+        position: read_block_pos(reader)?,
+    })
+}
+
+pub(crate) fn write_page_turn(writer: &mut Writer<'_>, turn: &PageTurn) {
+    writer.write_u8(turn.page);
+    writer.write_u8(turn.pages);
+    for axis in turn.position {
+        writer.write_var_i32(axis);
+    }
 }
 
 pub(crate) fn read_book_edit(reader: &mut Reader<'_>) -> Result<BookEdit, ProtocolError> {
