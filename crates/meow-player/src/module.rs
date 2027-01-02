@@ -13,6 +13,7 @@ use crate::chest_menu::ChestHandler;
 use crate::combat::{Damage, Death};
 use crate::data::DataAnswer;
 use crate::display::Touch;
+use crate::effect::{ActiveEffect, Effect};
 use crate::fact::{Click, Fact, News};
 use crate::form::FormHandler;
 use crate::level::{Caller, Control, Level, LevelEvent, PlayerId, PlayerProfile};
@@ -141,6 +142,14 @@ pub trait Module: Send + Sized + 'static {
         Decision::Allow
     }
 
+    fn may_teleport(
+        &mut self,
+        _player: &mut PlayerView<'_, Self::Player>,
+        _position: [f32; 3],
+    ) -> Decision {
+        Decision::Allow
+    }
+
     fn may_drop(
         &mut self,
         _player: &mut PlayerView<'_, Self::Player>,
@@ -252,6 +261,14 @@ pub trait Module: Send + Sized + 'static {
     fn swam(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_swimming: bool) {}
 
     fn glided(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_gliding: bool) {}
+
+    fn slept(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _bed: [i32; 3]) {}
+
+    fn woke(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId) {}
+
+    fn affected(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _active: ActiveEffect) {}
+
+    fn recovered(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _effect: Effect) {}
 
     fn flew(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_flying: bool) {}
 
@@ -537,6 +554,10 @@ impl<M: Module> Installation<M> {
             Fact::Sprinted(is_sprinting) => module.sprinted(control, id, *is_sprinting),
             Fact::Swam(is_swimming) => module.swam(control, id, *is_swimming),
             Fact::Glided(is_gliding) => module.glided(control, id, *is_gliding),
+            Fact::Slept(bed) => module.slept(control, id, *bed),
+            Fact::Woke => module.woke(control, id),
+            Fact::Affected(active) => module.affected(control, id, *active),
+            Fact::Recovered(effect) => module.recovered(control, id, *effect),
             Fact::Flew(is_flying) => module.flew(control, id, *is_flying),
             Fact::Held(hotbar_slot) => module.held(control, id, *hotbar_slot),
             Fact::ChangedMode(mode) => module.changed_mode(control, id, *mode),
@@ -622,6 +643,7 @@ impl<M: Module> Installed for Installation<M> {
             Attempt::MoveItems(request) => module.may_move_items(player, request),
             Attempt::Die(death) => module.may_die(player, death),
             Attempt::Throw(projectile) => module.may_throw(player, projectile),
+            Attempt::Teleport(position) => module.may_teleport(player, *position),
         }
     }
 

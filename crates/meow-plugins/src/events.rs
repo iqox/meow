@@ -2,9 +2,9 @@ use std::ops::ControlFlow;
 
 use meow_contract::{BlockAt, Event, MAX_BLOCK_POSITIONS, Verdict};
 use meow_player::{
-    BlockBreak, BlockPlacement, Cause, ChatLine, Control, Craftwork, Damage, Death, Decision,
-    GameMode, Impact, ItemStack, Level, MessageFormat, Owner, PlayerId, PlayerProfile, PlayerView,
-    Struck, Terrain, Touch,
+    ActiveEffect, BlockBreak, BlockPlacement, Cause, ChatLine, Control, Craftwork, Damage, Death,
+    Decision, Effect, GameMode, Impact, ItemStack, Level, MessageFormat, Owner, PlayerId,
+    PlayerProfile, PlayerView, Struck, Terrain, Touch,
 };
 
 use crate::blocks;
@@ -617,6 +617,76 @@ impl RunningPlugin {
         }
         let event = Event::Explosion { position, power };
         decision(self.judge_place(terrain, "explosion", event))
+    }
+
+    pub(crate) fn slept(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        block: BlockAt,
+    ) {
+        if self.hears("sleep") {
+            self.tell(level, "sleep", Event::Sleep { player, block });
+        }
+    }
+
+    pub(crate) fn woke(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
+        if self.hears("wake") {
+            self.tell(level, "wake", Event::Wake { player });
+        }
+    }
+
+    pub(crate) fn affected(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        active: ActiveEffect,
+    ) {
+        if self.hears("effect_added") {
+            self.tell(
+                level,
+                "effect_added",
+                Event::EffectAdded {
+                    player,
+                    effect: active.effect.name().to_owned(),
+                    level: active.level,
+                    ticks: active.ticks,
+                },
+            );
+        }
+    }
+
+    pub(crate) fn recovered(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        effect: Effect,
+    ) {
+        if self.hears("effect_ended") {
+            self.tell(
+                level,
+                "effect_ended",
+                Event::EffectEnded {
+                    player,
+                    effect: effect.name().to_owned(),
+                },
+            );
+        }
+    }
+
+    pub(crate) fn may_teleport(
+        &mut self,
+        player: &PlayerView<'_, ()>,
+        position: [f32; 3],
+    ) -> Decision {
+        if !self.hears("teleport") {
+            return Decision::Allow;
+        }
+        let event = Event::Teleport {
+            player: player.id,
+            position,
+        };
+        decision(self.judge(player, None, None, "teleport", event))
     }
 
     pub(crate) fn may_drop(&mut self, player: &PlayerView<'_, ()>, item: &str) -> Decision {

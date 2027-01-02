@@ -42,6 +42,7 @@ pub enum Attempt<'a> {
     MoveItems(&'a StackRequest),
     Die(&'a mut Death),
     Throw(&'a Projectile),
+    Teleport([f32; 3]),
 }
 
 pub trait Surroundings {

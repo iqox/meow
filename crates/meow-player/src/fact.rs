@@ -3,6 +3,7 @@ use meow_protocol::{GameMode, ItemStack};
 use crate::attempt::{BlockBreak, BlockPlacement, ChatLine};
 use crate::combat::{Damage, Death};
 use crate::display::Touch;
+use crate::effect::{ActiveEffect, Effect};
 use crate::level::{PlayerId, PlayerProfile};
 use crate::note::Note;
 use crate::projectile::Impact;
@@ -29,6 +30,10 @@ pub(crate) enum Fact {
     Swam(bool),
     Glided(bool),
     Flew(bool),
+    Slept([i32; 3]),
+    Woke,
+    Affected(ActiveEffect),
+    Recovered(Effect),
     Held(u8),
     ChangedMode(GameMode),
     Clicked(Click),

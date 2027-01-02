@@ -204,6 +204,11 @@ A [state parameter](#remembering-things) can have a name you choose.
 | `run_command` | `player: Player`, `line: String` | yes |
 | `throw_projectile` | `player: Player`, `projectile: String` | yes |
 | `explosion` | `position: Position`, `power: f32` | yes |
+| `teleport` | `player: Player`, `position: Position` | yes |
+| `sleep` | `player: Player`, `block: Block` | no |
+| `wake` | `player: Player` | no |
+| `effect_added` | `player: Player`, `effect: String`, `level: u8`, `ticks: u32` | no |
+| `effect_ended` | `player: Player`, `effect: String` | no |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
@@ -233,9 +238,11 @@ items. In `hurt`, `allow().with_damage(0.5)` sets the damage and `allow().withou
 covers snowballs, eggs, pearls, potions, arrows, tridents and fishing hooks.
 Refusing an `explosion` leaves the blocks whole, and players near it are still
 hurt. Buckets ask with `place_block` when they are emptied and with
-`break_block` when they are filled.
+`break_block` when they are filled. `teleport` asks when a pearl or a chorus
+fruit is about to move a player; `/tp` asks with `run_command`, and a plugin's
+own `player.teleport` does not ask that plugin.
 
-In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item`, `move_items`, `run_command` and `throw_projectile`,
+In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item`, `move_items`, `run_command`, `throw_projectile` and `teleport`,
 `block_at` gives `None` and `is_loaded` gives `false`. Orders given inside these events, such as `player.message`, happen on the next
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,

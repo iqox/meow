@@ -804,6 +804,27 @@ pub enum Event {
         position: [f32; 3],
         power: f32,
     },
+    Teleport {
+        player: PlayerNumber,
+        position: [f32; 3],
+    },
+    Sleep {
+        player: PlayerNumber,
+        block: BlockAt,
+    },
+    Wake {
+        player: PlayerNumber,
+    },
+    EffectAdded {
+        player: PlayerNumber,
+        effect: String,
+        level: u8,
+        ticks: u32,
+    },
+    EffectEnded {
+        player: PlayerNumber,
+        effect: String,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

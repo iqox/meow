@@ -771,6 +771,7 @@ impl PlaySession {
             self.health.absorb_for(active.level);
         }
         out.push(effect_packet(self.runtime_id, change, active));
+        self.facts.push(Fact::Affected(active));
         self.follow_effect(active.effect, out);
     }
 
@@ -783,6 +784,7 @@ impl PlaySession {
                 has_particles: false,
             };
             out.push(effect_packet(self.runtime_id, EffectChange::Removed, over));
+            self.facts.push(Fact::Recovered(effect));
             if effect == Effect::Absorption {
                 self.health.absorb_up_to(0.0);
             }
@@ -920,6 +922,7 @@ impl PlaySession {
         self.resync = None;
         self.trail.clear();
         self.bed = Some(head);
+        self.facts.push(Fact::Slept(head));
         out.push(GamePacket::SetActorData(self.actor_data()));
     }
 
@@ -939,6 +942,7 @@ impl PlaySession {
 
     fn leave_bed(&mut self, out: &mut Vec<GamePacket>) {
         if self.bed.take().is_some() {
+            self.facts.push(Fact::Woke);
             out.push(GamePacket::SetActorData(self.actor_data()));
             out.push(GamePacket::Animate(Animate {
                 action: ANIMATE_WAKE_UP,

@@ -52,6 +52,11 @@ macro_rules! event_catalog {
             ("run_command", "RunCommand", [("player", "Player"), ("line", "String")], yes, "Before a command of a player runs."),
             ("throw_projectile", "ThrowProjectile", [("player", "Player"), ("projectile", "String")], yes, "Before a player throws or shoots something."),
             ("explosion", "Explosion", [("position", "Position"), ("power", "f32")], yes, "Before TNT breaks blocks."),
+            ("teleport", "Teleport", [("player", "Player"), ("position", "Position")], yes, "Before a pearl or a chorus fruit moves a player."),
+            ("sleep", "Sleep", [("player", "Player"), ("block", "Block")], no, "A player lies down in a bed."),
+            ("wake", "Wake", [("player", "Player")], no, "A player leaves a bed."),
+            ("effect_added", "EffectAdded", [("player", "Player"), ("effect", "String"), ("level", "u8"), ("ticks", "u32")], no, "A player gets an effect."),
+            ("effect_ended", "EffectEnded", [("player", "Player"), ("effect", "String")], no, "A player loses an effect."),
         }
     };
 }

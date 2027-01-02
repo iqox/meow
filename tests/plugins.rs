@@ -10097,3 +10097,99 @@ fn a_plugin_refuses_commands_throws_explosions_and_buckets() {
         );
     }
 }
+
+const JOURNEY_PLUGIN: &str = r#"use meow::*;
+
+#[event]
+fn teleport(player: Player, position: Position) -> Answer {
+    if player.is_sneaking() {
+        return deny(format!("stay:{}", position.y > 0.0));
+    }
+    allow()
+}
+
+#[event]
+fn sleep(player: Player, block: Block) {
+    player.message(format!("sleep:{}", block.name()));
+}
+
+#[event]
+fn wake(player: Player) {
+    player.message("wake");
+}
+
+#[event]
+fn effect_added(player: Player, effect: String, level: u8, ticks: u32) {
+    player.message(format!("added:{effect}:{level}:{ticks}"));
+}
+
+#[event]
+fn effect_ended(player: Player, effect: String) {
+    player.message(format!("ended:{effect}"));
+}
+"#;
+
+fn journey_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("journey_plugin", JOURNEY_PLUGIN), "journey_plugin"))
+}
+
+#[test]
+fn a_plugin_hears_pearls_beds_and_effects() {
+    let mut server = server(GameMode::Survival, [plugin("journey", journey_plugin())]);
+    let ana = server.join("Ana");
+    server.ticks(60);
+    server.messages(ana);
+
+    for is_sneaking in [true, false] {
+        if is_sneaking {
+            server.press(ana, INPUT_START_SNEAKING);
+        } else {
+            server.press(ana, INPUT_STOP_SNEAKING);
+        }
+        server.console("clear Ana");
+        assert!(server.hold(ana, "ender_pearl", 1));
+        let before = server.player(ana).unwrap().position();
+        server.messages(ana);
+        server.click_air(ana);
+        server.ticks(100);
+        let after = server.player(ana).unwrap().position();
+        assert_eq!(before == after, is_sneaking);
+        let refusals = server
+            .messages(ana)
+            .iter()
+            .filter(|told| *told == "stay:true")
+            .count();
+        assert_eq!(refusals, usize::from(is_sneaking));
+    }
+
+    server.console("effect Ana speed 2 1");
+    server.ticks(2);
+    assert_eq!(
+        server
+            .messages(ana)
+            .iter()
+            .filter(|told| told.starts_with("added:speed:2:"))
+            .count(),
+        1
+    );
+    server.ticks(45);
+    assert!(server.messages(ana).contains(&"ended:speed".to_owned()));
+
+    server.console("tp Ana 0 64 0");
+    server.walk_to(ana, [0.5, 64.0, 0.5]);
+    server.console("time set 14000");
+    server.console("clear Ana");
+    assert!(server.hold(ana, "bed", 1));
+    server.click_block(ana, [2, 63, 1]);
+    server.ticks(12);
+    server.messages(ana);
+    server.click_block(ana, [2, 64, 1]);
+    server.ticks(2);
+    let told = server.messages(ana);
+    assert!(told.contains(&"sleep:bed".to_owned()), "{told:?}");
+    server.console("tp Ana 5 64 5");
+    server.ticks(2);
+    let told = server.messages(ana);
+    assert!(told.contains(&"wake".to_owned()), "{told:?}");
+}

@@ -5,10 +5,10 @@ use std::sync::Arc;
 use meow_command::{Call, Command};
 use meow_contract::DataAnswer;
 use meow_player::{
-    BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
-    Death, Decision, GameMode, Impact, ItemStack, Level, MessageFormat, Module, Modules, Note,
-    PlayerId, PlayerProfile, PlayerView, Projectile, Reply, Setup, SetupError, StackRequest,
-    Terrain, Touch, Zone,
+    ActiveEffect, BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage,
+    DataError, Death, Decision, Effect, GameMode, Impact, ItemStack, Level, MessageFormat, Module,
+    Modules, Note, PlayerId, PlayerProfile, PlayerView, Projectile, Reply, Setup, SetupError,
+    StackRequest, Terrain, Touch, Zone,
 };
 
 use crate::blocks;
@@ -553,6 +553,40 @@ impl Module for Shelf {
     fn may_blast(&mut self, terrain: &Terrain<'_>, position: [f32; 3], power: f32) -> Decision {
         first_refusal(&mut self.plugins, |plugin| {
             plugin.may_blast(terrain, position, power)
+        })
+    }
+
+    fn slept(&mut self, level: &mut Control<'_, Self>, player: PlayerId, bed: [i32; 3]) {
+        if !self.plugins.iter().any(|plugin| plugin.hears("sleep")) {
+            return;
+        }
+        let block = blocks::block_at(&level.terrain(), bed, vec![bed]);
+        for plugin in &mut self.plugins {
+            plugin.slept(level, player, block.clone());
+        }
+    }
+
+    fn woke(&mut self, level: &mut Control<'_, Self>, player: PlayerId) {
+        for plugin in &mut self.plugins {
+            plugin.woke(level, player);
+        }
+    }
+
+    fn affected(&mut self, level: &mut Control<'_, Self>, player: PlayerId, active: ActiveEffect) {
+        for plugin in &mut self.plugins {
+            plugin.affected(level, player, active);
+        }
+    }
+
+    fn recovered(&mut self, level: &mut Control<'_, Self>, player: PlayerId, effect: Effect) {
+        for plugin in &mut self.plugins {
+            plugin.recovered(level, player, effect);
+        }
+    }
+
+    fn may_teleport(&mut self, player: &mut PlayerView<'_, ()>, position: [f32; 3]) -> Decision {
+        first_refusal(&mut self.plugins, |plugin| {
+            plugin.may_teleport(player, position)
         })
     }
 

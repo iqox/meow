@@ -987,15 +987,28 @@ impl PlayerControl<'_> {
     }
 
     pub fn teleport(&mut self, position: [f32; 3]) -> bool {
-        is_inside(position) && self.level.move_player(self.id, position, self.out)
+        is_inside(position)
+            && self.may_teleport(position)
+            && self.level.move_player(self.id, position, self.out)
     }
 
     pub fn teleport_facing(&mut self, position: [f32; 3], rotation: [f32; 2]) -> bool {
         let is_valid = is_inside(position) && rotation.iter().all(|angle| angle.is_finite());
         is_valid
+            && self.may_teleport(position)
             && self
                 .level
                 .place(self.id, position, Some(rotation), self.out)
+    }
+
+    fn may_teleport(&mut self, position: [f32; 3]) -> bool {
+        match self.level.ask(self.id, Attempt::Teleport(position)) {
+            Decision::Allow => true,
+            Decision::Refuse(reason) => {
+                self.tell(reason);
+                false
+            }
+        }
     }
 
     pub fn freeze(&mut self) -> &mut Self {
