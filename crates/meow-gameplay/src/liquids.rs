@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use meow_player::{Click, Control, Level, Module, PlayerId, Zone};
+use meow_player::{BlockBreak, Click, Control, Level, Module, PlayerId, Zone};
 use meow_protocol::GameMode;
 use meow_world::BlockSet;
 
@@ -71,6 +71,7 @@ pub struct Liquids {
     water_depths: [Option<u32>; 16],
     lava_depths: [Option<u32>; 16],
     obsidian: Option<u32>,
+    ice: Option<u32>,
     cobblestone: Option<u32>,
     stone: Option<u32>,
 }
@@ -89,8 +90,24 @@ impl Module for Liquids {
         self.water_depths = depths(level, "water", "flowing_water");
         self.lava_depths = depths(level, "lava", "flowing_lava");
         self.obsidian = level.block("obsidian");
+        self.ice = level.block("ice");
         self.cobblestone = level.block("cobblestone");
         self.stone = level.block("stone");
+    }
+
+    fn broke(&mut self, level: &mut Control<'_, Self>, id: PlayerId, broken: &BlockBreak) {
+        let is_melted = Some(broken.block) == self.ice && broken.drops.is_empty();
+        let is_survival = Level::player(level, id)
+            .is_some_and(|session| session.game_mode() == GameMode::Survival);
+        let below = level.world().block(beside(broken.position, [0, -1, 0]));
+        let is_held = below.is_some_and(|block| block != level.world().air());
+        if is_melted
+            && is_survival
+            && is_held
+            && let Some(water) = level.block("water")
+        {
+            let _ = level.set_block(broken.position, water);
+        }
     }
 
     fn settled(&mut self, level: &mut Control<'_, Self>, changed: &[[i32; 3]]) {

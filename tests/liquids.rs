@@ -826,3 +826,29 @@ fn refused_bottle_fills_restore_the_held_slot() {
     }));
     assert_eq!(rig.depth_at(position), Some(0));
 }
+
+#[test]
+fn broken_ice_leaves_water_only_above_a_block_and_without_silk_touch() {
+    let mut rig = Rig::new(GameMode::Survival);
+    let ana = rig.ana();
+    let place = [2, GROUND + 1, 0];
+    let high = [2, GROUND + 3, 2];
+    for (position, enchantment, left) in [
+        (place, None, "minecraft:water"),
+        (high, None, "minecraft:air"),
+        (place, Some("silk_touch"), "minecraft:air"),
+    ] {
+        rig.set_block(position, "ice");
+        rig.server.console("clear Ana");
+        assert!(rig.server.hold(ana, "diamond_pickaxe", 1));
+        if let Some(enchantment) = enchantment {
+            rig.server.console(&format!("enchant Ana {enchantment}"));
+        }
+        rig.server.ticks(10);
+        rig.server.mine_block(ana, position, 20);
+        rig.server.ticks(1);
+        assert_eq!(rig.server.block_at(position), Some(left));
+        rig.set_block(position, "air");
+        rig.server.ticks(60);
+    }
+}

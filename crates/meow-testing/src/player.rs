@@ -2,13 +2,14 @@ use meow_player::{
     CREATED_OUTPUT_SLOT, HOTBAR_SLOTS, PlaySession, PlayerId, PlayerInventory, clean_message,
 };
 use meow_protocol::{
-    AuthoredText, BLOCK_ACTION_START_BREAK, BlockAction, CONTAINER_COMBINED_HOTBAR_AND_INVENTORY,
-    CONTAINER_CRAFTING_INPUT, CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR, CONTAINER_LEVEL_ENTITY,
-    CONTAINER_TYPE_CHEST, CommandOrigin, CommandRequest, ContainerClose, FormAnswer, FormResponse,
-    GamePacket, HeldItem, INTERACT_OPEN_INVENTORY, Interact, InventoryTransaction, ItemDrop,
-    ItemStack, MobEquipment, PLAYER_ACTION_RESPAWN, PLAYER_EYE_HEIGHT, PlayerAction,
-    PlayerAuthInput, RESPAWN_CLIENT_READY, Respawn, SlotRef, StackAction, StackOutcome,
-    StackRequest, Text, USE_ITEM_CLICK_AIR, USE_ITEM_CLICK_BLOCK, UseItem,
+    AuthoredText, BLOCK_ACTION_PREDICT_DESTROY, BLOCK_ACTION_START_BREAK, BlockAction,
+    CONTAINER_COMBINED_HOTBAR_AND_INVENTORY, CONTAINER_CRAFTING_INPUT, CONTAINER_CREATED_OUTPUT,
+    CONTAINER_CURSOR, CONTAINER_LEVEL_ENTITY, CONTAINER_TYPE_CHEST, CommandOrigin, CommandRequest,
+    ContainerClose, FormAnswer, FormResponse, GamePacket, HeldItem, INTERACT_OPEN_INVENTORY,
+    Interact, InventoryTransaction, ItemDrop, ItemStack, MobEquipment, PLAYER_ACTION_RESPAWN,
+    PLAYER_EYE_HEIGHT, PlayerAction, PlayerAuthInput, RESPAWN_CLIENT_READY, Respawn, SlotRef,
+    StackAction, StackOutcome, StackRequest, Text, USE_ITEM_CLICK_AIR, USE_ITEM_CLICK_BLOCK,
+    UseItem,
 };
 use serde_json::Value;
 
@@ -367,9 +368,19 @@ impl TestServer {
     }
 
     pub fn break_block(&mut self, id: PlayerId, position: [i32; 3]) {
+        self.act_on_block(id, position, BLOCK_ACTION_START_BREAK);
+    }
+
+    pub fn mine_block(&mut self, id: PlayerId, position: [i32; 3], ticks: u32) {
+        self.break_block(id, position);
+        self.ticks(ticks);
+        self.act_on_block(id, position, BLOCK_ACTION_PREDICT_DESTROY);
+    }
+
+    fn act_on_block(&mut self, id: PlayerId, position: [i32; 3], action: i32) {
         self.input(id, |input| {
             input.block_actions.push(BlockAction {
-                action: BLOCK_ACTION_START_BREAK,
+                action,
                 position,
                 face: FACE_UP.into(),
             });
