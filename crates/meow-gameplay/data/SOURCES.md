@@ -2,9 +2,9 @@
 
 `recipes.txt` (SHA-256 `66e8435a4311ecc4b89d44f593e471774ee804c4b6af0023cf2f385fb9866dd9`) comes from the shaped and shapeless crafting-table sections of CraftingData (52) from Bedrock Dedicated Server 1.26.71 (protocol 2259), decoded by `xo-tools`. It covers all 2,695 entries in those sections, including 41 firework recipes. Other packet sections describe recipes that preserve a specific input's data, recipes calculated by the game, and recipes for other stations.
 
-`tags.txt` (SHA-256 `f45764da72d7af359dfa9981c9a3fcb96dabcc8272c989f071b717a1870d43fd`) holds the eleven tags those recipes use. The membership comes from `ItemStack.getTags()` on the same official server and agrees with the previous Dragonfly table.
+`tags.txt` (SHA-256 `d535cd1b695868c2ab7bdecdc8949e6bf3bd71a2da2ca997b86c10b9f53e0af6`) holds the eleven tags those recipes use and, from the tag table of Dragonfly, the three of the armour trims. The membership comes from `ItemStack.getTags()` on the same official server and agrees with the previous Dragonfly table.
 
-The twelve netherite upgrades of the smithing table, in `src/crafting.rs`, follow the recipe table of the same Dragonfly commit named below.
+The twelve netherite upgrades and the armour trims of the smithing table, in `src/crafting.rs`, follow the recipe table of the same Dragonfly commit named below.
 
 A line of `recipes.txt` is the name, the priority, the size (`any` when the order does not matter), the ingredients, `>`, and the results with their count. `-` is an empty place, `#` starts a tag, and `=` gives the metadata of an item that has several variants. After the result count, `@` introduces the result's network NBT in hexadecimal. The hashes are of the files with Unix line endings.
 

@@ -10,7 +10,7 @@ const DESCRIPTOR_ITEM: &str = "name";
 const DESCRIPTOR_TAG: &str = "item_tag";
 const UNLOCK_ALWAYS: i32 = 1;
 const UNUSED_LISTS_BEFORE_SMITHING: usize = 4;
-const UNUSED_LISTS_AFTER_SMITHING: usize = 4;
+const UNUSED_LISTS_AFTER_SMITHING: usize = 3;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecipeIngredient {
@@ -44,8 +44,15 @@ pub struct SmithingRecipe {
     pub template: RecipeIngredient,
     pub base: RecipeIngredient,
     pub addition: RecipeIngredient,
-    pub result: ItemStack,
+    pub result: Option<ItemStack>,
     pub block: String,
+}
+
+impl SmithingRecipe {
+    #[must_use]
+    pub const fn is_trim(&self) -> bool {
+        self.result.is_none()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -70,20 +77,35 @@ pub(crate) fn write_crafting_data(
     for _ in 0..UNUSED_LISTS_BEFORE_SMITHING {
         writer.write_var_u32(0);
     }
-    write_len(writer, data.smithing.len())?;
-    for recipe in &data.smithing {
-        writer.write_str(&recipe.name)?;
-        for ingredient in [&recipe.template, &recipe.base, &recipe.addition] {
-            write_ingredient(writer, ingredient)?;
+    let smithing = data.smithing.iter();
+    let (trims, upgrades): (Vec<_>, Vec<_>) = smithing.partition(|recipe| recipe.is_trim());
+    for recipes in [upgrades, trims] {
+        write_len(writer, recipes.len())?;
+        for recipe in recipes {
+            write_smithing_recipe(writer, recipe, data.shield_runtime_id)?;
         }
-        write_item_stack(writer, &recipe.result, data.shield_runtime_id)?;
-        writer.write_str(&recipe.block)?;
-        writer.write_var_u32(recipe.network_id);
     }
     for _ in 0..UNUSED_LISTS_AFTER_SMITHING {
         writer.write_var_u32(0);
     }
     writer.write_bool(true);
+    Ok(())
+}
+
+fn write_smithing_recipe(
+    writer: &mut Writer<'_>,
+    recipe: &SmithingRecipe,
+    shield_runtime_id: i32,
+) -> Result<(), ProtocolError> {
+    writer.write_str(&recipe.name)?;
+    for ingredient in [&recipe.template, &recipe.base, &recipe.addition] {
+        write_ingredient(writer, ingredient)?;
+    }
+    if let Some(result) = &recipe.result {
+        write_item_stack(writer, result, shield_runtime_id)?;
+    }
+    writer.write_str(&recipe.block)?;
+    writer.write_var_u32(recipe.network_id);
     Ok(())
 }
 

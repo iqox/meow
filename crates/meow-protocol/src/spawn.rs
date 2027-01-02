@@ -8,6 +8,7 @@ use crate::game::{
 use crate::handshake::{GAME_VERSION, PlayStatus, PlayStatusKind};
 use crate::item::SpawnCatalog;
 use crate::pack::PackOffer;
+use crate::recipe::SmithingRecipe;
 
 const NEWEST_CONTENT: &str = "*";
 pub const DEFAULT_MAX_CHUNK_RADIUS: i32 = 8;
@@ -124,6 +125,9 @@ impl SpawnSequence {
                     });
                 }
                 let crafting = &self.settings.catalog.crafting;
+                if crafting.smithing.iter().any(SmithingRecipe::is_trim) {
+                    out.push(SpawnAction::Send(GamePacket::TrimData));
+                }
                 if !crafting.recipes.is_empty() {
                     let packet = GamePacket::CraftingData(Arc::clone(crafting));
                     out.push(SpawnAction::Send(packet));

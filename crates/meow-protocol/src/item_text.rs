@@ -194,6 +194,15 @@ impl ItemStack {
     }
 
     #[must_use]
+    pub fn trimmed(self, pattern: &str, material: &str) -> Self {
+        self.with_fields(|fields| {
+            let trim = [("Material", material), ("Pattern", pattern)]
+                .map(|(key, value)| (key.to_owned(), NbtTag::String(value.to_owned())));
+            fields.insert("Trim".to_owned(), NbtTag::Compound(trim.into()));
+        })
+    }
+
+    #[must_use]
     pub fn enchanted(self, enchantment: Enchantment, level: u8) -> Self {
         self.with_fields(|fields| {
             let current = fields.get(ENCHANTMENTS).and_then(NbtTag::as_list);

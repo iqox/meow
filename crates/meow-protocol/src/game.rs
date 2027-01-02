@@ -73,6 +73,7 @@ use crate::player::{
 use crate::recipe::{CraftingData, write_crafting_data};
 use crate::skin::{Skin, write_skin};
 use crate::text::{Text, read_text, write_text};
+use crate::trim::write_trim_data;
 
 const SPAWN_OF_WORLD: i32 = 1;
 const OVERWORLD: i32 = 0;
@@ -138,6 +139,7 @@ pub const ID_PLAYER_ENCHANT_OPTIONS: u16 = 146;
 pub const ID_ITEM_STACK_REQUEST: u16 = 147;
 pub const ID_ITEM_STACK_RESPONSE: u16 = 148;
 pub const ID_ITEM_REGISTRY: u16 = 162;
+pub const ID_TRIM_DATA: u16 = 302;
 pub const ID_JIGSAW_STRUCTURE_DATA: u16 = 313;
 pub const ID_VOXEL_SHAPES: u16 = 337;
 pub const ID_SET_TITLE: u16 = 88;
@@ -340,6 +342,7 @@ pub enum GamePacket {
     PlayStatus(PlayStatus),
     CreativeContent(Arc<CreativeContent>),
     CraftingData(Arc<CraftingData>),
+    TrimData,
     SetLocalPlayerAsInitialised(SetLocalPlayerAsInitialised),
     Interact(Interact),
     MobEquipment(MobEquipment),
@@ -455,6 +458,7 @@ impl GamePacket {
             Self::PlayStatus(_) => ID_PLAY_STATUS,
             Self::CreativeContent(_) => ID_CREATIVE_CONTENT,
             Self::CraftingData(_) => ID_CRAFTING_DATA,
+            Self::TrimData => ID_TRIM_DATA,
             Self::SetLocalPlayerAsInitialised(_) => ID_SET_LOCAL_PLAYER_AS_INITIALISED,
             Self::Interact(_) => ID_INTERACT,
             Self::MobEquipment(_) => ID_MOB_EQUIPMENT,
@@ -569,6 +573,7 @@ impl GamePacket {
             Self::PlayStatus(status) => writer.write_u32_be(status.status.to_wire() as u32),
             Self::CreativeContent(creative) => write_creative_content(&mut writer, creative)?,
             Self::CraftingData(data) => write_crafting_data(&mut writer, data)?,
+            Self::TrimData => write_trim_data(&mut writer)?,
             Self::ContainerSetData(data) => write_container_set_data(&mut writer, data),
             Self::PlayerEnchantOptions(options) => write_enchant_options(&mut writer, options)?,
             Self::ContainerOpen(open) => write_container_open(&mut writer, open),

@@ -82,7 +82,7 @@ pub enum Recipe {
         base: Ingredient,
         addition: Ingredient,
         template: Ingredient,
-        result: Product,
+        result: Option<Product>,
     },
 }
 
@@ -141,18 +141,14 @@ impl RecipeBook {
             let recipe = described.known_in(catalog).map_err(refuse)?;
             let ingredients: Vec<_> = described.ingredients.iter().map(shown_ingredient).collect();
             let block = recipe.station.recipe_block().to_owned();
-            match (
-                recipe.station,
-                ingredients.as_slice(),
-                recipe.results.as_slice(),
-            ) {
-                (Station::SmithingTable, [base, addition, template], [result]) => {
+            match (recipe.station, ingredients.as_slice()) {
+                (Station::SmithingTable, [base, addition, template]) => {
                     smithing.push(SmithingRecipe {
                         network_id,
                         template: template.clone(),
                         base: base.clone(),
                         addition: addition.clone(),
-                        result: result.clone(),
+                        result: recipe.results.first().cloned(),
                         block,
                         name: described.name,
                     });
@@ -263,7 +259,7 @@ impl From<Recipe> for Described {
                 station: Station::SmithingTable,
                 shape: None,
                 ingredients: vec![Some(base), Some(addition), Some(template)],
-                results: vec![result],
+                results: result.into_iter().collect(),
                 priority: 0,
             },
         }
@@ -281,7 +277,8 @@ impl Described {
         if !is_laid_out || slots > GRID_SLOTS || self.ingredients.iter().all(Option::is_none) {
             return Err("has no valid shape".to_owned());
         }
-        if self.results.is_empty() || self.results.len() > MAX_RESULTS {
+        let is_trim = self.station == Station::SmithingTable && self.results.is_empty();
+        if !is_trim && !(1..=MAX_RESULTS).contains(&self.results.len()) {
             return Err(format!("must have between 1 and {MAX_RESULTS} results"));
         }
         let ingredients = self.ingredients.iter().map(|ingredient| {

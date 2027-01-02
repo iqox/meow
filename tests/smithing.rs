@@ -1,3 +1,4 @@
+use bytes::BytesMut;
 use meow_gameplay::crafting;
 use meow_player::{Control, Module, Modules, PlayerId};
 use meow_protocol::{
@@ -125,4 +126,59 @@ fn the_wrong_pieces_or_a_partial_payment_make_nothing() {
     let (mut server, id) = at_the_table([UPGRADE[0], UPGRADE[2], UPGRADE[1]]);
     assert!(!smith(&mut server, id, sword, 1, 3));
     assert!(taken(&server, id).is_none());
+}
+
+const TRIM: [&str; 3] = [
+    "iron_helmet",
+    "redstone",
+    "coast_armor_trim_smithing_template",
+];
+const TRIM_RECIPE: &str = "minecraft:smithing_armor_trim";
+
+#[test]
+fn armour_gets_a_trim_and_keeps_its_enchantments() {
+    let (mut server, id) = at_the_table(TRIM);
+    let recipe = recipe_of(&mut server, TRIM_RECIPE);
+    assert!(smith(&mut server, id, recipe, 1, 3));
+    let made = taken(&server, id).unwrap();
+    assert_eq!(
+        server.level().item_name(&made),
+        Some("minecraft:iron_helmet")
+    );
+    assert_eq!(made.enchantment_level(Enchantment::Unbreaking), 3);
+    let trim = made.nbt.as_ref().unwrap().get("Trim").unwrap().clone();
+    let value = |key| trim.get(key).and_then(|value| value.as_str());
+    assert_eq!(value("Material"), Some("redstone"));
+    assert_eq!(value("Pattern"), Some("coast"));
+}
+
+#[test]
+fn swords_get_no_trim_and_a_repeated_trim_is_not_paid_twice() {
+    let (mut server, id) = at_the_table(["iron_sword", TRIM[1], TRIM[2]]);
+    let recipe = recipe_of(&mut server, TRIM_RECIPE);
+    assert!(!smith(&mut server, id, recipe, 1, 3));
+
+    let (mut server, id) = at_the_table(TRIM);
+    assert!(smith(&mut server, id, recipe, 1, 3));
+    for item in [TRIM[1], TRIM[2]] {
+        server.console(&format!("give Ana {item}"));
+    }
+    for (from, cell) in [(TAKEN, 0), (0, 1), (1, 2)] {
+        let place = StackAction::Place {
+            count: 1,
+            source: server.inventory_slot(id, from),
+            destination: server.grid_slot(id, cell),
+        };
+        assert!(server.move_items(id, vec![place]));
+    }
+    assert!(!smith(&mut server, id, recipe, 1, 3));
+}
+
+#[test]
+fn players_learn_the_trims_when_they_join() {
+    let mut out = BytesMut::new();
+    GamePacket::TrimData.encode(&mut out).unwrap();
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("minecraft:bolt_armor_trim_smithing_template\u{4}bolt"));
+    assert!(text.contains("\u{8}amethyst\u{3}\u{a7}u\u{18}minecraft:amethyst_shard"));
 }

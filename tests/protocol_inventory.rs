@@ -79,15 +79,26 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
                 priority: -1,
             },
         ],
-        smithing: vec![SmithingRecipe {
-            network_id: 5,
-            name: "s".to_owned(),
-            template: stone(None),
-            base: stone(Some(5)),
-            addition: RecipeIngredient::Empty,
-            result: stack(1, 1, STONE),
-            block: "b".to_owned(),
-        }],
+        smithing: vec![
+            SmithingRecipe {
+                network_id: 5,
+                name: "s".to_owned(),
+                template: stone(None),
+                base: stone(Some(5)),
+                addition: RecipeIngredient::Empty,
+                result: Some(stack(1, 1, STONE)),
+                block: "b".to_owned(),
+            },
+            SmithingRecipe {
+                network_id: 6,
+                name: "t".to_owned(),
+                template: RecipeIngredient::Empty,
+                base: RecipeIngredient::Empty,
+                addition: RecipeIngredient::Empty,
+                result: None,
+                block: "b".to_owned(),
+            },
+        ],
         shield_runtime_id: 380,
     };
     let expected = concat!(
@@ -100,7 +111,7 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
         "01017301046e616d650f6d696e6563726166743a73746f6e65feff0302",
         "01046e616d650f6d696e6563726166743a73746f6e650a0200feff0300",
         "02010000bdc7f7fc0f0a00000000000000000000",
-        "0162050000000001",
+        "01620501017400feff030000feff030000feff030001620600000001",
     );
     let mut out = BytesMut::new();
     GamePacket::CraftingData(Arc::new(data)).encode(&mut out)?;

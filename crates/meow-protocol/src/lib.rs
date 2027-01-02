@@ -35,6 +35,7 @@ mod skin;
 mod skin_model;
 mod spawn;
 mod text;
+mod trim;
 
 pub use actor::{
     ABILITY_ALL, ABILITY_ATTACK_MOBS, ABILITY_ATTACK_PLAYERS, ABILITY_BUILD,
@@ -135,11 +136,11 @@ pub use game::{
     ID_SET_ACTOR_DATA, ID_SET_ACTOR_MOTION, ID_SET_DISPLAY_OBJECTIVE,
     ID_SET_LOCAL_PLAYER_AS_INITIALISED, ID_SET_PLAYER_GAME_TYPE, ID_SET_SCORE, ID_SET_TIME,
     ID_SET_TITLE, ID_SPAWN_PARTICLE, ID_START_GAME, ID_STOP_SOUND, ID_TAKE_ITEM_ACTOR, ID_TEXT,
-    ID_TOAST_REQUEST, ID_TRANSFER, ID_UPDATE_ABILITIES, ID_UPDATE_ATTRIBUTES, ID_UPDATE_BLOCK,
-    ID_UPDATE_BLOCK_SYNCED, ID_VOXEL_SHAPES, ID_WORLD_EVENT, ID_WORLD_SOUND, LevelChunk,
-    MAX_PACK_ID_BYTES, MAX_PACK_RESPONSE_NAME_BYTES, MAX_PACKS_TO_DOWNLOAD, MAX_SUB_CHUNK_COUNT,
-    NetworkChunkPublisherUpdate, PLAINS_BIOME, PackResponse, RawPacket, RequestChunkRadius,
-    ResourcePackClientResponse, ResourcePackStack, SUB_CHUNKS_PER_COLUMN,
+    ID_TOAST_REQUEST, ID_TRANSFER, ID_TRIM_DATA, ID_UPDATE_ABILITIES, ID_UPDATE_ATTRIBUTES,
+    ID_UPDATE_BLOCK, ID_UPDATE_BLOCK_SYNCED, ID_VOXEL_SHAPES, ID_WORLD_EVENT, ID_WORLD_SOUND,
+    LevelChunk, MAX_PACK_ID_BYTES, MAX_PACK_RESPONSE_NAME_BYTES, MAX_PACKS_TO_DOWNLOAD,
+    MAX_SUB_CHUNK_COUNT, NetworkChunkPublisherUpdate, PLAINS_BIOME, PackResponse, RawPacket,
+    RequestChunkRadius, ResourcePackClientResponse, ResourcePackStack, SUB_CHUNKS_PER_COLUMN,
     SetLocalPlayerAsInitialised, StartGame,
 };
 pub use handshake::{
@@ -226,3 +227,4 @@ pub use spawn::{
     SpawnSequence, SpawnSettings, clamp_chunk_radius,
 };
 pub use text::{AuthoredText, MAX_TEXT_BYTES, Text};
+pub use trim::{TRIM_MATERIALS, TRIM_PATTERNS, TRIM_TEMPLATE, TrimMaterial};

@@ -5,7 +5,7 @@ use meow_player::{
     Control, Craft, Crafted, Ingredient, KnownIngredient, KnownRecipe, Module, PlayerView, Product,
     Recipe, RecipeBook, Setup, SetupError, Station,
 };
-use meow_protocol::ItemStack;
+use meow_protocol::{ItemStack, TRIM_MATERIALS, TRIM_PATTERNS, TRIM_TEMPLATE};
 
 const RECIPES: &str = include_str!("../data/recipes.txt");
 const TAGS: &str = include_str!("../data/tags.txt");
@@ -33,6 +33,7 @@ const LARGE_GRID_SIDE: usize = 3;
 pub struct Crafting {
     recipes: Arc<RecipeBook>,
     tags: BTreeMap<String, BTreeSet<i32>>,
+    trims: BTreeMap<i32, &'static str>,
 }
 
 #[must_use]
@@ -49,6 +50,7 @@ impl Module for Crafting {
         });
         setup.recipes(recipes.collect::<Result<Vec<Recipe>, SetupError>>()?);
         setup.recipes(UPGRADED.map(upgrade).into());
+        setup.recipes(vec![trim()]);
         Ok(())
     }
 
@@ -62,6 +64,12 @@ impl Module for Crafting {
             let items = words.filter_map(|name| level.item(&name, 1));
             let items = items.map(|item| item.network_id).collect();
             self.tags.insert(tag, items);
+        }
+        let patterns = TRIM_PATTERNS.map(|name| (format!("minecraft:{name}{TRIM_TEMPLATE}"), name));
+        let materials = TRIM_MATERIALS.map(|material| (material.item.to_owned(), material.name));
+        for (item, name) in patterns.into_iter().chain(materials) {
+            let item = level.item(&item, 1);
+            self.trims.extend(item.map(|item| (item.network_id, name)));
         }
         level.open_stations(&[
             Station::Inventory,
@@ -103,10 +111,7 @@ impl Module for Crafting {
 
 impl Crafting {
     fn smith(&self, recipe: &KnownRecipe, inputs: &[ItemStack]) -> Option<Crafted> {
-        let [base, _, _] = inputs else {
-            return None;
-        };
-        let [result] = recipe.results.as_slice() else {
+        let [base, addition, template] = inputs else {
             return None;
         };
         let is_met = recipe.ingredients.len() == inputs.len()
@@ -116,13 +121,25 @@ impl Crafting {
                         .as_ref()
                         .is_some_and(|wanted| self.is_met(wanted, laid))
             });
+        let base = ItemStack {
+            count: 1,
+            ..base.clone()
+        };
+        let result = match recipe.results.first() {
+            Some(result) => ItemStack {
+                network_id: result.network_id,
+                ..base
+            },
+            None => {
+                let pattern = self.trims.get(&template.network_id)?;
+                let material = self.trims.get(&addition.network_id)?;
+                let trimmed = base.clone().trimmed(pattern, material);
+                (trimmed != base).then_some(trimmed)?
+            }
+        };
         is_met.then(|| Crafted {
             consumed: (0..inputs.len()).map(|cell| (cell, 1)).collect(),
-            results: vec![ItemStack {
-                network_id: result.network_id,
-                count: 1,
-                ..base.clone()
-            }],
+            results: vec![result],
             levels: 0,
         })
     }
@@ -309,7 +326,18 @@ fn upgrade(piece: &str) -> Recipe {
         base: item(format!("minecraft:diamond_{piece}")),
         addition: item(UPGRADE_MATERIAL.to_owned()),
         template: item(UPGRADE_TEMPLATE.to_owned()),
-        result: Product::new(name, 1),
+        result: Some(Product::new(name, 1)),
+    }
+}
+
+fn trim() -> Recipe {
+    let tag = |name: &str| Ingredient::Tag(format!("minecraft:{name}"));
+    Recipe::Smithing {
+        name: "minecraft:smithing_armor_trim".to_owned(),
+        base: tag("trimmable_armors"),
+        addition: tag("trim_materials"),
+        template: tag("trim_templates"),
+        result: None,
     }
 }
 
