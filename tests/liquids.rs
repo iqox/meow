@@ -828,14 +828,17 @@ fn refused_bottle_fills_restore_the_held_slot() {
 }
 
 #[test]
-fn broken_ice_leaves_water_only_above_a_block_and_without_silk_touch() {
+fn broken_ice_leaves_water_only_when_something_holds_it_and_without_silk_touch() {
     let mut rig = Rig::new(GameMode::Survival);
     let ana = rig.ana();
     let place = [2, GROUND + 1, 0];
     let high = [2, GROUND + 3, 2];
+    let flower = [1, GROUND + 2, 2];
+    rig.set_block([1, GROUND + 1, 2], "dandelion");
     for (position, enchantment, left) in [
         (place, None, "minecraft:water"),
         (high, None, "minecraft:air"),
+        (flower, None, "minecraft:air"),
         (place, Some("silk_touch"), "minecraft:air"),
     ] {
         rig.set_block(position, "ice");

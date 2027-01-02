@@ -100,7 +100,9 @@ impl Module for Liquids {
         let is_survival = Level::player(level, id)
             .is_some_and(|session| session.game_mode() == GameMode::Survival);
         let below = level.world().block(beside(broken.position, [0, -1, 0]));
-        let is_held = below.is_some_and(|block| block != level.world().air());
+        let is_held = below.is_some_and(|block| {
+            level.has_collision(block) || self.water.contains(block) || self.lava.contains(block)
+        });
         if is_melted
             && is_survival
             && is_held
