@@ -2939,15 +2939,19 @@ fn appearance_updates(
             data: 0,
         }));
     }
-    if current.held != shown.held {
+    let (slot, held) = &current.held;
+    let is_same_held =
+        *slot == shown.held.0 && looks_alike(held.as_slice(), shown.held.1.as_slice());
+    if !is_same_held {
         updates.push(GamePacket::HeldItemUpdate(Box::new(held_update(
             id, session,
         ))));
     }
-    if current.armour != shown.armour {
+    if !looks_alike(&current.armour, &shown.armour) {
         updates.push(armour_update(id, session));
     }
-    if current.offhand != shown.offhand {
+    let offhands = [&current.offhand, &shown.offhand].map(std::slice::from_ref);
+    if !looks_alike(offhands[0], offhands[1]) {
         updates.push(offhand_update(id, session));
     }
     updates
@@ -3022,11 +3026,19 @@ fn held_update(id: PlayerId, session: &PlaySession) -> HeldItemUpdate {
     let (hotbar_slot, item) = held_item(session);
     HeldItemUpdate {
         runtime_id: id,
-        item: item.unwrap_or_else(ItemInstance::empty),
+        item: item.map_or_else(ItemInstance::empty, shown),
         shield_runtime_id: session.inventory().shield_runtime_id(),
         hotbar_slot,
         window: 0,
     }
+}
+
+fn looks_alike(items: &[ItemInstance], others: &[ItemInstance]) -> bool {
+    items == others
+        || items.len() == others.len()
+            && std::iter::zip(items, others).all(|(item, other)| {
+                item.stack == other.stack || shown(item.clone()) == shown(other.clone())
+            })
 }
 
 fn shown(mut item: ItemInstance) -> ItemInstance {

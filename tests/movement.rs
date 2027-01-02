@@ -279,7 +279,7 @@ fn has_gliding_flag(packets: &[GamePacket], target: PlayerId, expected: bool) ->
 }
 
 #[test]
-fn elytra_loses_one_durability_every_twenty_ticks_and_updates_everyone() {
+fn elytra_loses_one_durability_every_twenty_ticks_and_tells_only_its_owner() {
     for mode in [GameMode::Survival, GameMode::Adventure] {
         let (mut server, pilot, viewer) = glide_server(
             mode,
@@ -315,14 +315,11 @@ fn elytra_loses_one_durability_every_twenty_ticks_and_updates_everyone() {
             )
         }));
         let viewer_packets = server.packets(viewer);
-        assert!(viewer_packets.iter().any(|packet| {
-            matches!(
-                packet,
-                GamePacket::MobArmourEquipment(armour)
-                    if armour.runtime_id == pilot
-                        && armour.armour[1].stack.network_id == elytra_id
-            )
-        }));
+        assert!(
+            !viewer_packets
+                .iter()
+                .any(|packet| matches!(packet, GamePacket::MobArmourEquipment(_)))
+        );
 
         server.press(pilot, INPUT_STOP_GLIDING);
         server.ticks(25);
@@ -376,13 +373,11 @@ fn elytra_stops_gliding_at_last_durability_without_breaking_until_repaired() {
     }));
     let viewer_packets = server.packets(viewer);
     assert!(has_gliding_flag(&viewer_packets, pilot, false));
-    assert!(viewer_packets.iter().any(|packet| {
-        matches!(
-            packet,
-            GamePacket::MobArmourEquipment(armour)
-                if armour.runtime_id == pilot && armour.armour[1].stack.network_id == elytra_id
-        )
-    }));
+    assert!(
+        !viewer_packets
+            .iter()
+            .any(|packet| matches!(packet, GamePacket::MobArmourEquipment(_)))
+    );
 
     server.press(pilot, INPUT_START_GLIDING);
     assert!(!server.player(pilot).unwrap().pose().gliding);
