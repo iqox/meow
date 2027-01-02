@@ -1551,16 +1551,19 @@ impl PlaySession {
     }
 
     pub(crate) fn tick_fire(&mut self, world: &World, out: &mut Vec<GamePacket>) {
+        if self.fire_ticks == 0 {
+            return;
+        }
         let terrain = Terrain {
             world,
             blocks: &self.blocks,
             collision: &self.collision,
         };
-        let is_put_out = self.fire_ticks == 1
+        if self.fire_ticks == 1
             || !self.is_vulnerable()
+            || self.active.has(Effect::FireResistance)
             || terrain.submerges(self.position)
-            || self.active.has(Effect::FireResistance);
-        if self.fire_ticks > 0 && is_put_out {
+        {
             self.extinguish(out);
         }
         self.fire_ticks = self.fire_ticks.saturating_sub(1);
@@ -1910,8 +1913,10 @@ impl PlaySession {
         if picked.is_offhand_changed {
             out.push(self.window(WINDOW_OFFHAND, vec![self.inventory.offhand()]));
         }
-        let slots = self.inventory.instances();
-        for (slot, item) in (0..).zip(slots) {
+        if picked.slots.is_empty() {
+            return picked.count;
+        }
+        for (slot, item) in (0..).zip(self.inventory.instances()) {
             if usize::try_from(slot).is_ok_and(|slot| picked.slots.contains(&slot)) {
                 out.push(self.inventory_slot(slot, item));
             }
@@ -2715,8 +2720,8 @@ impl PlaySession {
                 *state = false;
             }
         }
-        self.pose.gliding &= self.wears_elytra();
-        self.pose.sprinting &= self.can_sprint();
+        self.pose.gliding = self.pose.gliding && self.wears_elytra();
+        self.pose.sprinting = self.pose.sprinting && self.can_sprint();
         if input.has_flag(INPUT_MISSED_SWING) {
             self.swung = true;
         }
@@ -2859,9 +2864,10 @@ impl PlaySession {
             if self.fall.distance() > SMALLEST_FALL {
                 self.facts.push(Fact::Landed(self.fall.distance()));
             }
-            let softness = softness(&terrain, floor, self.pose.sneaking);
-            let blocks = self.fall.harmful_distance() * softness - jump_level;
-            self.landing = (blocks > 0.0).then_some(blocks);
+            let harmful = self.fall.harmful_distance();
+            self.landing = (harmful > 0.0)
+                .then(|| harmful * softness(&terrain, floor, self.pose.sneaking) - jump_level)
+                .filter(|blocks| *blocks > 0.0);
             self.fall.stand(height);
         }
     }
