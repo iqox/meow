@@ -467,6 +467,9 @@ impl DroppedItems {
         let boxed = state.zip(world.block_data(position));
         let boxed = boxed.and_then(|(state, data)| filled_box(&state.name, data, &self.catalog));
         let stacks = match world.block_data(position) {
+            _ if state.is_some_and(|state| state.name == crate::container::ENDER_CHEST) => {
+                Vec::new()
+            }
             _ if boxed.is_some() => boxed.into_iter().collect(),
             Some(data) if state.is_some_and(|state| is_frame(&state.name)) => {
                 framed_stack(data, &self.catalog)

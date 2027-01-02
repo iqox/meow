@@ -22,6 +22,7 @@ use crate::stored_item::{
 };
 
 pub const CONTAINER_SLOTS: usize = 27;
+pub(crate) const ENDER_CHEST: &str = "minecraft:ender_chest";
 
 const FACE_UP: u8 = 1;
 const BOX_FACING: &str = "facing";
@@ -55,6 +56,7 @@ const CLEAR_BLOCKS: [&str; 10] = [
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ContainerKind {
     Chest,
+    EnderChest,
     Barrel,
     ShulkerBox,
     Furnace,
@@ -75,6 +77,7 @@ impl ContainerKind {
             "smoker" => Some(Self::Smoker),
             "barrel" => Some(Self::Barrel),
             "chest" | "trapped_chest" => Some(Self::Chest),
+            "ender_chest" => Some(Self::EnderChest),
             name if name.ends_with("copper_chest") => Some(Self::Chest),
             name if name.ends_with("shulker_box") => Some(Self::ShulkerBox),
             _ => None,
@@ -88,6 +91,7 @@ impl ContainerKind {
     pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Chest => "Chest",
+            Self::EnderChest => "EnderChest",
             Self::Barrel => "Barrel",
             Self::ShulkerBox => "ShulkerBox",
             Self::Furnace => "Furnace",
@@ -98,7 +102,7 @@ impl ContainerKind {
 
     pub(crate) const fn station(self) -> Option<Station> {
         match self {
-            Self::Chest | Self::Barrel | Self::ShulkerBox => None,
+            Self::Chest | Self::EnderChest | Self::Barrel | Self::ShulkerBox => None,
             Self::Furnace => Some(Station::Furnace),
             Self::BlastFurnace => Some(Station::BlastFurnace),
             Self::Smoker => Some(Station::Smoker),
@@ -116,6 +120,8 @@ impl ContainerKind {
         Some(match (self, is_open) {
             (Self::Chest, true) => SOUND_CHEST_OPEN,
             (Self::Chest, false) => SOUND_CHEST_CLOSE,
+            (Self::EnderChest, true) => "enderchest.open",
+            (Self::EnderChest, false) => "enderchest.closed",
             (Self::Barrel, true) => SOUND_BARREL_OPEN,
             (Self::Barrel, false) => SOUND_BARREL_CLOSE,
             (Self::ShulkerBox, true) => SOUND_SHULKER_BOX_OPEN,
@@ -172,8 +178,15 @@ impl Containers {
         let key = *halves.first()?;
         if !self.open.contains_key(&key) {
             let mut slots = Vec::new();
-            for half in &halves {
-                slots.extend(self.read_slots(world, *half, kind)?);
+            if kind == ContainerKind::EnderChest {
+                if world.block_data(key).is_none() {
+                    world.set_block_data(key, empty_data(kind.id())).ok()?;
+                    self.changed.push(key);
+                }
+            } else {
+                for half in &halves {
+                    slots.extend(self.read_slots(world, *half, kind)?);
+                }
             }
             self.open.insert(
                 key,
@@ -340,6 +353,9 @@ impl Containers {
         position: [i32; 3],
     ) -> Option<Vec<Option<ItemStack>>> {
         let (kind, halves) = self.layout(world, position)?;
+        if kind == ContainerKind::EnderChest {
+            return None;
+        }
         let mut items = vec![None; halves.len() * kind.slots()];
         for (half, slots) in halves.iter().zip(items.chunks_mut(kind.slots())) {
             let data = world.block_data(*half);
@@ -364,6 +380,9 @@ impl Containers {
         let Some((kind, halves)) = self.layout(world, position) else {
             return false;
         };
+        if kind == ContainerKind::EnderChest {
+            return false;
+        }
         let half = halves.get(slot / CONTAINER_SLOTS).copied();
         let Some(half) = half.filter(|_| slot % CONTAINER_SLOTS < kind.slots()) else {
             return false;
@@ -573,6 +592,9 @@ impl Containers {
     fn layout(&self, world: &World, position: [i32; 3]) -> Option<(ContainerKind, Vec<[i32; 3]>)> {
         let palette = &self.catalog.blocks;
         let kind = ContainerKind::at(palette, world, position)?;
+        if kind == ContainerKind::EnderChest {
+            return Some((kind, vec![position]));
+        }
         let claimed = claimed_partner(world, position);
         if claimed.is_some_and(|partner| !world.is_loaded(column_position(partner))) {
             return None;
@@ -587,7 +609,7 @@ impl Containers {
 
     fn is_lid_blocked(&self, world: &World, position: [i32; 3], kind: ContainerKind) -> bool {
         let face = match kind {
-            ContainerKind::Chest => FACE_UP,
+            ContainerKind::Chest | ContainerKind::EnderChest => FACE_UP,
             ContainerKind::Barrel
             | ContainerKind::Furnace
             | ContainerKind::BlastFurnace
@@ -803,8 +825,7 @@ pub(crate) fn separate_chest(world: &mut World, position: [i32; 3]) -> bool {
 pub(crate) fn new_block_data(name: &str) -> Option<NbtTag> {
     let kind = ContainerKind::named(name).filter(|kind| kind.station().is_none());
     let kind = kind.map(ContainerKind::id);
-    kind.or((name == "minecraft:ender_chest").then_some("EnderChest"))
-        .or((name == "minecraft:enchanting_table").then_some("EnchantTable"))
+    kind.or((name == "minecraft:enchanting_table").then_some("EnchantTable"))
         .map(empty_data)
         .or_else(|| new_sign_data(name))
         .or_else(|| frame_data(name))
@@ -907,6 +928,9 @@ pub(crate) fn filled_box(name: &str, data: &NbtTag, catalog: &SpawnCatalog) -> O
 }
 
 fn empty_data(id: &str) -> NbtTag {
+    if id == ContainerKind::EnderChest.id() {
+        return NbtTag::Compound([(ID.to_owned(), NbtTag::String(id.to_owned()))].into());
+    }
     NbtTag::Compound(
         [
             (ID, NbtTag::String(id.to_owned())),

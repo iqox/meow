@@ -2471,6 +2471,7 @@ impl Level {
                         &self.catalog,
                         self.starting_record(member),
                     );
+                    session.set_ender_chest_read_only(self.atlas.name.is_copy());
                     push_packets(id, std::mem::take(&mut packets), out);
                     out.push((id, LevelEvent::Spawned));
                     let is_operator = self.is_operator(member);

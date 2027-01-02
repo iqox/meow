@@ -134,6 +134,19 @@ fn drops(block: u32, harvest: Harvest, roll: f64) -> Vec<(i32, u16)> {
         .collect()
 }
 
+#[test]
+fn an_ender_chest_drops_eight_obsidian_or_itself_with_silk_touch() {
+    for (pick, expected, count) in [
+        (item("diamond_pickaxe", 1), "obsidian", 8),
+        (enchanted("diamond_pickaxe", &[(16, 1)]), "ender_chest", 1),
+    ] {
+        let mut server = Server::survival(&[(TARGET, block("ender_chest"))], pick);
+        server.dig(TARGET, 100);
+        assert!(server.is_broken(TARGET));
+        assert_eq!(server.dropped(), [(item(expected, 1).network_id, count)]);
+    }
+}
+
 impl Server {
     fn new(world: World, game_mode: GameMode, items: InventoryItems) -> Self {
         let settings = LevelSettings {

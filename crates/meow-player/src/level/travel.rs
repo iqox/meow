@@ -305,6 +305,7 @@ impl Level {
         };
         let record = self.starting_record(&member);
         let mut session = PlaySession::with_record(settings, &self.catalog, record);
+        session.set_ender_chest_read_only(self.atlas.name.is_copy());
         let is_operator = self.is_operator(&member);
         session.set_operator(is_operator);
         session.set_locale(member.locale.clone());

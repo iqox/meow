@@ -1270,10 +1270,14 @@ impl PlayerControl<'_> {
         let Some(member) = self.level.members.get_mut(&self.id) else {
             return false;
         };
-        let Some(session) = member.session().filter(|_| member.kept.is_none()) else {
+        let MemberState::Playing(session) = &mut member.state else {
             return false;
         };
+        if member.kept.is_some() {
+            return false;
+        }
         let (record, respawn) = (session.record(), session.respawn_point());
+        session.set_ender_chest_read_only(true);
         member.kept = Some(record);
         member.kept_respawn = respawn;
         true
@@ -1291,7 +1295,9 @@ impl PlayerControl<'_> {
             self.set_game_mode(mode);
         }
         let position = record.position;
+        let is_copy = self.level.atlas.name.is_copy();
         self.change(|session, out| {
+            session.set_ender_chest_read_only(is_copy);
             session.set_respawn_point(respawn);
             session.restore_health(&record, out);
             session.restore_nourishment(&record, out);

@@ -8,6 +8,7 @@ use meow_nbt::{NbtEncoding, NbtError, NbtTag};
 use meow_protocol::{EquipmentSlot, GameMode, ItemStack, SpawnCatalog};
 use meow_world::BLOCK_STATE_VERSION;
 
+use crate::container::CONTAINER_SLOTS;
 use crate::effect::{ActiveEffect, Effect};
 use crate::experience::{Experience, HIGHEST_LEVEL};
 use crate::health::{
@@ -25,6 +26,7 @@ const POSITION: &str = "Pos";
 const ROTATION: &str = "Rotation";
 const HELD_SLOT: &str = "SelectedInventorySlot";
 const INVENTORY: &str = "Inventory";
+const ENDER_CHEST: &str = "EnderChestInventory";
 const ARMOUR: &str = "Armor";
 const OFFHAND: &str = "Offhand";
 const CURSOR: &str = "Cursor";
@@ -116,6 +118,8 @@ pub struct PlayerRecord {
     pub position: [f32; 3],
     pub rotation: [f32; 3],
     pub items: InventoryItems,
+    pub ender_chest: Box<[Option<ItemStack>; CONTAINER_SLOTS]>,
+    pub ender_chest_unavailable: Vec<NbtTag>,
     pub set_aside: Vec<NbtTag>,
     pub game_mode: Option<GameMode>,
     pub health: Option<f32>,
@@ -176,6 +180,11 @@ impl PlayerRecord {
             });
             let has_grid = items.grid.iter().any(Option::is_some);
             let grid = has_grid.then(|| write_stacks(&items.grid, catalog));
+            let ender_chest = write_stack_list(self.ender_chest.as_slice(), catalog)?;
+            let ender_chest: Vec<_> = ender_chest
+                .into_iter()
+                .chain(self.ender_chest_unavailable.iter().cloned())
+                .collect();
             let fire = (self.fire_ticks > 0).then(|| {
                 let ticks = self.fire_ticks.min(MAX_FIRE_TICKS);
                 NbtTag::Int(i32::try_from(ticks).unwrap_or_default())
@@ -186,6 +195,10 @@ impl PlayerRecord {
             });
             for (name, value) in [
                 (GRID, grid.transpose()?),
+                (
+                    ENDER_CHEST,
+                    (!ender_chest.is_empty()).then_some(NbtTag::List(ender_chest)),
+                ),
                 (WORLD, world),
                 (HOME, home),
                 (GAME_MODE, mode),
@@ -280,6 +293,23 @@ impl PlayerRecord {
             None => std::array::from_fn(|_| None),
         };
         let set_aside = return_to_free_slots(unusable, &mut slots, catalog)?;
+        let mut ender_chest_unavailable = Vec::new();
+        let ender_chest = match root.get(ENDER_CHEST) {
+            Some(_) => read_stacks(
+                &root,
+                ENDER_CHEST,
+                catalog,
+                &mut ender_chest_unavailable,
+                |_, stack| {
+                    stack.count <= u16::from(catalog.stack_sizes.max(stack.network_id))
+                        && stack
+                            .nbt
+                            .as_ref()
+                            .is_none_or(|tag| tag.as_compound().is_some())
+                },
+            )?,
+            None => Default::default(),
+        };
         Ok(Self {
             world,
             position: read_floats(&root, POSITION)?,
@@ -292,6 +322,8 @@ impl PlayerRecord {
                 grid,
                 held_slot,
             },
+            ender_chest: Box::new(ender_chest),
+            ender_chest_unavailable,
             set_aside,
             game_mode,
             health,
@@ -485,12 +517,18 @@ fn write_stacks(
     stacks: &[Option<ItemStack>],
     catalog: &SpawnCatalog,
 ) -> Result<NbtTag, RecordError> {
+    write_stack_list(stacks, catalog).map(NbtTag::List)
+}
+
+fn write_stack_list(
+    stacks: &[Option<ItemStack>],
+    catalog: &SpawnCatalog,
+) -> Result<Vec<NbtTag>, RecordError> {
     (0_i8..)
         .zip(stacks)
         .filter_map(|(slot, stack)| Some((slot, stack.as_ref()?)))
         .map(|(slot, stack)| write_stack(slot, stack, catalog))
-        .collect::<Result<Vec<_>, RecordError>>()
-        .map(NbtTag::List)
+        .collect()
 }
 
 pub(crate) fn write_stack(

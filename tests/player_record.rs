@@ -55,6 +55,7 @@ fn record() -> PlayerRecord {
             position: [8.5, 70.0, -3.5],
             bed: Some([-3, 70, 5]),
         }),
+        ..PlayerRecord::default()
     };
     record.items.slots[0] = Some(stack("oak_planks", 13));
     record.items.slots[35] = Some(stack("ender_pearl", 16));
@@ -121,6 +122,46 @@ fn a_player_survives_the_disk() {
     for record in [record(), PlayerRecord::default()] {
         assert_eq!(load(&save(&record)), Ok(record));
     }
+}
+
+#[test]
+fn ender_chest_records_keep_all_slots_and_refuse_invalid_slots() {
+    let mut full = record();
+    full.ender_chest.fill(Some(stack("ender_pearl", 16)));
+    assert_eq!(load(&save(&full)), Ok(full));
+
+    let field = "EnderChestInventory";
+    let entry = |slot, name: &str, count| {
+        NbtTag::Compound(BTreeMap::from([
+            ("Slot".to_owned(), NbtTag::Byte(slot)),
+            ("Name".to_owned(), text(name)),
+            ("Count".to_owned(), NbtTag::Int(count)),
+            ("Damage".to_owned(), NbtTag::Int(0)),
+        ]))
+    };
+    let pearl = |slot| entry(slot, "minecraft:ender_pearl", 16);
+    for (items, slot) in [
+        (vec![pearl(0), pearl(0)], 0),
+        (vec![pearl(27)], 27),
+        (vec![pearl(-1)], -1),
+    ] {
+        assert_eq!(
+            with(&[field], NbtTag::List(items)),
+            Err(RecordError::InvalidSlot { list: field, slot })
+        );
+    }
+    assert_eq!(
+        with(&[field], NbtTag::Int(0)),
+        Err(RecordError::InvalidField(field))
+    );
+    let unavailable = vec![
+        entry(2, "example:missing", 1),
+        entry(26, "minecraft:ender_pearl", 17),
+    ];
+    let loaded = with(&[field], NbtTag::List(unavailable.clone())).unwrap();
+    assert!(loaded.ender_chest.iter().all(Option::is_none));
+    assert_eq!(loaded.ender_chest_unavailable, unavailable);
+    assert_eq!(load(&save(&loaded)), Ok(loaded));
 }
 
 #[test]

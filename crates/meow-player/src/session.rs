@@ -61,7 +61,10 @@ use crate::health::{DEFAULT_MAX_HEALTH, Health};
 use crate::hit::Strike;
 use crate::hunger::{FULL_FOOD, Hunger};
 use crate::interaction::{is_berry_bush, is_other_half, opened_like, used_block};
-use crate::inventory::{ARMOUR_SLOTS, GRID_SLOTS, InventoryItems, ItemPlace, PlayerInventory};
+use crate::inventory::{
+    ARMOUR_SLOTS, ContainerItems, ContainerSlot, GRID_SLOTS, InventoryItems, ItemPlace,
+    PlayerInventory,
+};
 use crate::level::chunk_of;
 use crate::menu_window::{MenuWindow, clicked_slot};
 use crate::mining::{
@@ -77,8 +80,8 @@ use crate::record::{Home, PlayerRecord};
 use crate::screen::{BossBar, Screen, Sidebar};
 use crate::sign::{faces_front, is_sign, is_waxed, sign_block, with_text, written_text};
 use crate::station::{Craftwork, EnchantOffer, MAX_ENCHANT_OFFERS, Offers, PlayerBench, Station};
-use crate::stored_item::item_named;
 use crate::stored_item::write_item;
+use crate::stored_item::{item_named, slot_of};
 use crate::support::holds_bed;
 use crate::support::{attached_block, is_supported};
 
@@ -327,6 +330,7 @@ struct OpenWindow {
     container: [i32; 3],
     window: u8,
     station: Option<Station>,
+    is_ender_chest: bool,
 }
 
 impl OpenWindow {
@@ -367,6 +371,9 @@ pub struct PlaySession {
     blocks: Arc<BlockPalette>,
     collision: Arc<CollisionShapes>,
     inventory: PlayerInventory,
+    ender_chest: ContainerItems,
+    ender_chest_unavailable: Vec<NbtTag>,
+    ender_chest_read_only: bool,
     inventory_open: bool,
     inventory_outdated: bool,
     container: Option<OpenWindow>,
@@ -458,6 +465,9 @@ impl PlaySession {
             blocks: Arc::clone(&catalog.blocks),
             collision: Arc::clone(&catalog.collision),
             inventory: PlayerInventory::new(catalog, settings.game_mode),
+            ender_chest: ContainerItems::new(vec![ContainerSlot::Empty; crate::CONTAINER_SLOTS]),
+            ender_chest_unavailable: Vec::new(),
+            ender_chest_read_only: false,
             inventory_open: false,
             inventory_outdated: false,
             container: None,
@@ -566,6 +576,18 @@ impl PlaySession {
         session.game_mode = record.game_mode.unwrap_or(settings.game_mode);
         session.flying = session.game_mode == GameMode::Spectator;
         session.inventory = PlayerInventory::with_items(catalog, session.game_mode, record.items);
+        let mut slots = record
+            .ender_chest
+            .into_iter()
+            .map(|item| item.map_or(ContainerSlot::Empty, ContainerSlot::Holding))
+            .collect::<Vec<_>>();
+        for stored in &record.ender_chest_unavailable {
+            if let Some(slot) = slot_of(stored).and_then(|slot| slots.get_mut(slot)) {
+                *slot = ContainerSlot::Reserved;
+            }
+        }
+        session.ender_chest = ContainerItems::new(slots);
+        session.ender_chest_unavailable = record.ender_chest_unavailable;
         session
     }
 
@@ -595,10 +617,18 @@ impl PlaySession {
             absorption: Some(self.health.absorption()).filter(|absorption| *absorption > 0.0),
             rotation: self.rotation,
             items: self.inventory.items(),
+            ender_chest: Box::new(std::array::from_fn(|index| {
+                self.ender_chest.stack(index).cloned()
+            })),
+            ender_chest_unavailable: self.ender_chest_unavailable.clone(),
             set_aside: self.set_aside.clone(),
             home: self.home.clone(),
             game_mode: (self.game_mode != self.default_mode).then_some(self.game_mode),
         }
+    }
+
+    pub(crate) fn set_ender_chest_read_only(&mut self, read_only: bool) {
+        self.ender_chest_read_only = read_only;
     }
 
     #[must_use]
@@ -2213,6 +2243,7 @@ impl PlaySession {
                 container,
                 window,
                 station,
+                is_ender_chest: kind == Some(ContainerKind::EnderChest),
             };
             self.container = Some(open);
             self.laid = None;
@@ -2226,7 +2257,7 @@ impl PlaySession {
                 entity_unique_id: -1,
             }));
             if open.bench().is_none() {
-                out.push(self.window(u32::from(window), containers.instances(container)));
+                out.push(self.container_contents(open, containers));
             }
         }
         true
@@ -2360,10 +2391,18 @@ impl PlaySession {
         out.push(self.window(WINDOW_INTERFACE, interface));
         out.push(self.window(WINDOW_OFFHAND, vec![self.inventory.offhand()]));
         if let Some(open) = self.container.filter(|open| open.bench().is_none()) {
-            let items = containers.instances(open.container);
-            out.push(self.window(u32::from(open.window), items));
+            out.push(self.container_contents(open, containers));
         }
         self.push_menu(out);
+    }
+
+    fn container_contents(&self, open: OpenWindow, containers: &Containers) -> GamePacket {
+        let items = if open.is_ender_chest {
+            self.ender_chest.instances()
+        } else {
+            containers.instances(open.container)
+        };
+        self.window(u32::from(open.window), items)
     }
 
     fn push_armour(&self, out: &mut Vec<GamePacket>) {
@@ -2460,8 +2499,30 @@ impl PlaySession {
             };
             let key = self.container.map(|open| open.container);
             let made = key.and_then(|key| Some((key, containers.made(key)?.clone())));
+            let mut ender_chest = None;
             let response = match self.container {
                 Some(_) if has_lost_station => rejected,
+                Some(open) if open.is_ender_chest => {
+                    if self.is_alive()
+                        && self.within_reach(open.container)
+                        && containers.is_viewing(open.container, self.runtime_id)
+                        && ContainerKind::at(&self.blocks, world, open.container)
+                            == Some(ContainerKind::EnderChest)
+                    {
+                        let items = ender_chest.insert(self.ender_chest.clone());
+                        let (response, touched) =
+                            next.handle_beside(request, items, self.runtime_id, &mut bench);
+                        if (!self.ender_chest_read_only || touched.is_empty())
+                            && bench.allows_drops(world, next.dropped())
+                        {
+                            response
+                        } else {
+                            rejected
+                        }
+                    } else {
+                        rejected
+                    }
+                }
                 Some(open) => containers.answer(
                     world,
                     open.container,
@@ -2482,6 +2543,9 @@ impl PlaySession {
             let work = bench.work.take();
             if response.outcome != StackOutcome::Rejected {
                 self.inventory = next;
+                if let Some(items) = ender_chest {
+                    self.ender_chest = items;
+                }
                 self.pose.gliding &= self.wears_elytra();
                 if let Some(work) = work {
                     self.finish_work(work, out);

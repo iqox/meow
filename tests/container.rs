@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
+use std::fs;
 use std::sync::{Arc, LazyLock};
 
+use bytes::BytesMut;
 use meow_nbt::NbtTag;
 use meow_player::{
     CONTAINER_SLOTS, Containers, Control, DroppedItems, Level, LevelEvent, LevelSettings,
-    LoadedPlayer, Module, PlaySession, PlaySettings, PlayerId, PlayerProfile,
+    LoadedPlayer, Module, Modules, PlaySession, PlaySettings, PlayerId, PlayerProfile,
+    PlayerRecord,
 };
 use meow_protocol::{
     BLOCK_EVENT_LID, BlockEvent, CONTAINER_BARREL, CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR,
@@ -15,10 +18,411 @@ use meow_protocol::{
     SOUND_CHEST_CLOSE, SOUND_CHEST_OPEN, SetLocalPlayerAsInitialised, Skin, SlotRef, SpawnCatalog,
     StackAction, StackOutcome, StackRequest, USE_ITEM_BREAK_BLOCK, USE_ITEM_CLICK_BLOCK, UseItem,
 };
-use meow_world::World;
+use meow_storage::{Storage, StoredPlayer};
+use meow_testing::TestServer;
+use meow_world::{BlockUpgrades, World};
 
 const CHEST: [i32; 3] = [3, 64, 3];
+const OTHER_CHEST: [i32; 3] = [2, 64, 3];
 const CREATED_SLOT: u8 = 50;
+
+#[test]
+fn ender_chest_opens_with_twenty_seven_slots() {
+    for name in ["chest", "ender_chest"] {
+        let mut server = Server::new(&[(CHEST, block(name))], &[], 2);
+        server.click(1, CHEST);
+        let opener = server.take(1);
+        let witness = server.take(2);
+        let opened = windows(&opener);
+        assert_eq!(opened.len(), 1);
+        assert_eq!(opened[0].1.len(), CONTAINER_SLOTS);
+        let sizes = |packets: &[GamePacket]| {
+            let mut bytes = BytesMut::new();
+            for packet in packets {
+                packet.encode(&mut bytes).unwrap();
+            }
+            bytes.len()
+        };
+        println!(
+            "{name}: open {} B, witness {} B",
+            sizes(&opener),
+            sizes(&witness)
+        );
+    }
+}
+
+#[test]
+fn ender_chest_windows_share_only_the_lid() {
+    let chest = block("ender_chest");
+    let mut server = Server::new(&[(CHEST, chest), (OTHER_CHEST, chest)], &[], 2);
+    server.hold(1, "diamond");
+    server.sent.clear();
+    server.click(1, CHEST);
+    assert_eq!(lids(&server.take(1)), [(CHEST, 1)]);
+    let witness = server.take(2);
+    assert_eq!(lids(&witness), [(CHEST, 1)]);
+    assert_eq!(sounds(&witness), ["enderchest.open"]);
+
+    server.deposit(1, 26);
+    assert!(server.items(CHEST).is_empty());
+    assert!(server.level.chest_items(CHEST).is_none());
+    server.click(2, CHEST);
+    let other = server.take(2);
+    assert!(lids(&other).is_empty());
+    assert!(
+        windows(&other)[0]
+            .1
+            .iter()
+            .all(|item| item.stack.count == 0)
+    );
+
+    server.sent.clear();
+    server.click(1, OTHER_CHEST);
+    let first = server.take(1);
+    assert_eq!(closed(&first), [(1, true)]);
+    let opened = windows(&first);
+    assert_eq!(opened[0].1[26].stack.network_id, item("diamond"));
+    assert_eq!(lids(&server.take(2)), [(OTHER_CHEST, 1)]);
+
+    server.handle(1, close(1));
+    assert_eq!(
+        server.level.player(1).unwrap().open_container(),
+        Some(OTHER_CHEST)
+    );
+    server.handle(2, close(1));
+    server.tick();
+    let last = server.take(1);
+    assert_eq!(lids(&last), [(CHEST, 0)]);
+    assert_eq!(sounds(&last), ["enderchest.closed"]);
+}
+
+#[test]
+fn ender_chest_break_and_disconnect_close_the_window_without_spilling() {
+    let chest = block("ender_chest");
+    let data = container_data("EnderChest", vec![stored(0, "emerald", 8, 0)]);
+    let mut server = Server::new(&[(CHEST, chest), (OTHER_CHEST, chest)], &[(CHEST, data)], 2);
+    server.hold(1, "diamond");
+    server.click(1, CHEST);
+    assert_eq!(windows(&server.take(1))[0].1[0].stack.count, 0);
+    server.deposit(1, 26);
+    server.break_block(2, CHEST);
+    server.tick();
+    assert_eq!(server.block(CHEST), block("air"));
+    assert!(server.level.dropped_items().iter().next().is_none());
+    assert_eq!(closed(&server.take(1)), [(1, true)]);
+
+    server.click(1, OTHER_CHEST);
+    assert_eq!(
+        windows(&server.take(1))[0].1[26].stack.network_id,
+        item("diamond")
+    );
+    server.take(2);
+    let mut out = Vec::new();
+    server.level.leave(1, &mut out);
+    server.collect(out);
+    server.tick();
+    let witness = server.take(2);
+    assert_eq!(lids(&witness), [(OTHER_CHEST, 0)]);
+    assert_eq!(sounds(&witness), ["enderchest.closed"]);
+    server.spawn(1);
+    server.take(1);
+    server.click(1, OTHER_CHEST);
+    assert_eq!(
+        windows(&server.take(1))[0].1[26].stack.network_id,
+        item("diamond")
+    );
+    assert!(
+        server
+            .level
+            .player(1)
+            .unwrap()
+            .inventory()
+            .slot(0)
+            .is_none()
+    );
+}
+
+#[test]
+fn ender_chest_full_and_out_of_range_slots_leave_the_held_item_alone() {
+    let chest = block("ender_chest");
+    let mut server = Server::new(&[(CHEST, chest)], &[], 1);
+    server.click(1, CHEST);
+    for slot in 0..27 {
+        server.hold(1, "diamond");
+        server.deposit(1, slot);
+        server.tick();
+    }
+    server.hold(1, "emerald");
+    server.handle(1, close(1));
+    server.take(1);
+    server.click(1, CHEST);
+    let opened = windows(&server.take(1));
+    for (index, stack_id) in [(0, opened[0].1[0].stack_id), (27, 0)] {
+        let held = server.held(1);
+        let destination = slot(CONTAINER_LEVEL_ENTITY, index, stack_id);
+        assert_eq!(
+            server.request(1, take(1, held, destination)),
+            StackOutcome::Rejected
+        );
+        server.tick();
+    }
+    let player = server.level.player(1).unwrap();
+    assert_eq!(
+        player.inventory().slot(0).unwrap().network_id,
+        item("emerald")
+    );
+    assert!(
+        player
+            .record()
+            .ender_chest
+            .iter()
+            .all(|slot| slot.as_ref().is_some_and(|item| item.count == 1))
+    );
+}
+
+#[test]
+fn ender_chest_and_inventory_are_saved_together_when_stopping_with_the_window_open() {
+    let chest = block("ender_chest");
+    let mut server = Server::new(&[(CHEST, chest)], &[], 1);
+    server.hold(1, "diamond");
+    server.level.request_save();
+    let before = server.level.take_unsaved().unwrap();
+    let saved_players: Vec<_> = before.players.iter().map(|player| player.saved()).collect();
+    let saved_columns: Vec<_> = before.columns.iter().map(|column| column.saved()).collect();
+    server.level.finish_save(&saved_columns, &saved_players);
+
+    server.click(1, CHEST);
+    server.deposit(1, 26);
+    server
+        .level
+        .close(&Disconnect::new(0, "stop"), &mut Vec::new());
+    let after = server.level.take_unsaved().unwrap();
+    let stored = |player: &meow_player::UnsavedPlayer| StoredPlayer {
+        key: player.account.to_bytes(),
+        value: player.record.to_disk(catalog()).unwrap(),
+    };
+    let old_player = stored(&before.players[0]);
+    let new_player = stored(&after.players[0]);
+    assert_eq!(old_player.key, new_player.key);
+    for player_saved_first in [false, true] {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!(
+                "ender-save-{}-{player_saved_first}",
+                std::process::id()
+            ));
+        let open = || {
+            Storage::open(
+                &folder,
+                block("air"),
+                Arc::clone(&catalog().blocks),
+                BlockUpgrades::default(),
+            )
+            .unwrap()
+        };
+        let mut storage = open();
+        storage
+            .save(&before.columns, std::slice::from_ref(&old_player), 0, None)
+            .unwrap();
+        let steps = [
+            (after.columns.as_slice(), &[][..]),
+            (&[][..], std::slice::from_ref(&new_player)),
+        ];
+        let mut goes_in_chest = false;
+        for step in [
+            usize::from(player_saved_first),
+            usize::from(!player_saved_first),
+        ] {
+            let (columns, players) = steps[step];
+            storage.save(columns, players, 0, None).unwrap();
+            drop(storage);
+            storage = open();
+            goes_in_chest |= !players.is_empty();
+            let bytes = storage.load_player(&old_player.key).unwrap().unwrap();
+            let loaded = PlayerRecord::from_disk(&bytes, catalog()).unwrap();
+            let item = if goes_in_chest {
+                assert!(loaded.items.slots[0].is_none());
+                &loaded.ender_chest[26]
+            } else {
+                assert!(loaded.ender_chest[26].is_none());
+                &loaded.items.slots[0]
+            };
+            assert_eq!(item.as_ref().unwrap().count, 1);
+            let column = storage.load([0, 0]).unwrap().unwrap();
+            assert!(
+                column
+                    .block_data(CHEST)
+                    .is_none_or(|data| data.get("Items").is_none())
+            );
+        }
+        drop(storage);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}
+
+struct EnderChestWorld;
+
+impl Module for EnderChestWorld {
+    type Player = ();
+
+    fn said(
+        &mut self,
+        control: &mut Control<'_, Self>,
+        id: PlayerId,
+        line: &meow_player::ChatLine,
+    ) {
+        if line.message == "prepare" {
+            assert!(control.set_block(CHEST, block("ender_chest")).is_ok());
+        } else if line.message == "copy" {
+            let copy = control.open_copy("world").unwrap();
+            assert!(control.send_player(id, &copy));
+        } else if let Some(mut player) = control.player(id) {
+            match line.message.as_str() {
+                "travel" => assert!(player.send_to("mine")),
+                "return" => assert!(player.send_to("world")),
+                "freeze" => assert!(player.keep_state()),
+                "restore" => assert!(player.restore_state()),
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn ender_chest_is_read_only_in_a_temporary_world() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    server
+        .add_template(
+            "world",
+            GameMode::Survival,
+            Modules::default().with(|| EnderChestWorld),
+        )
+        .unwrap();
+    let player = server.join("Ana");
+    server.ticks(40);
+    assert!(server.hold(player, "diamond", 1));
+    server.say(player, "prepare");
+    server.click_block(player, CHEST);
+    let held = server.player(player).unwrap().inventory().held_instance();
+    let hotbar = slot(CONTAINER_HOTBAR, 0, held.stack_id);
+    let deposit = take(1, hotbar, slot(CONTAINER_LEVEL_ENTITY, 26, 0));
+    server.send(
+        player,
+        GamePacket::ItemStackRequest(vec![StackRequest {
+            id: -1,
+            actions: deposit,
+        }]),
+    );
+    server.say(player, "copy");
+    server.ticks(40);
+    assert_eq!(server.whereabouts(player), Some("world#1"));
+    server.packets(player);
+    server.click_block(player, CHEST);
+    let opened = windows(&server.packets(player));
+    let stored = &opened[0].1[26];
+    assert_eq!(stored.stack.network_id, item("diamond"));
+    let withdraw = take(
+        1,
+        slot(CONTAINER_LEVEL_ENTITY, 26, stored.stack_id),
+        slot(CONTAINER_HOTBAR, 0, 0),
+    );
+    server.send(
+        player,
+        GamePacket::ItemStackRequest(vec![StackRequest {
+            id: -3,
+            actions: withdraw,
+        }]),
+    );
+    assert!(server.player(player).unwrap().inventory().slot(0).is_none());
+    server.say(player, "return");
+    server.ticks(40);
+    assert_eq!(server.whereabouts(player), Some("world"));
+    server.packets(player);
+    server.click_block(player, CHEST);
+    assert_eq!(windows(&server.packets(player))[0].1[26].stack.count, 1);
+}
+
+#[test]
+fn ender_chest_contents_follow_world_changes_and_survive_death() {
+    let mut server = TestServer::new(GameMode::Survival).unwrap();
+    server.level_mut().install(EnderChestWorld).unwrap();
+    server
+        .add_world_with("mine", GameMode::Survival, |level| {
+            level.install(EnderChestWorld)
+        })
+        .unwrap();
+    let player = server.join("Ana");
+    server.ticks(40);
+    assert!(server.hold(player, "diamond", 2));
+    server.say(player, "prepare");
+    server.click_block(player, CHEST);
+    let held = server
+        .player(player)
+        .unwrap()
+        .inventory()
+        .held_instance()
+        .stack_id;
+    let deposit = take(
+        2,
+        slot(CONTAINER_HOTBAR, 0, held),
+        slot(CONTAINER_LEVEL_ENTITY, 26, 0),
+    );
+    server.send(
+        player,
+        GamePacket::ItemStackRequest(vec![StackRequest {
+            id: -1,
+            actions: deposit,
+        }]),
+    );
+    assert!(server.player(player).unwrap().inventory().slot(0).is_none());
+    server.packets(player);
+    server.say(player, "travel");
+    server.ticks(40);
+    assert_eq!(server.whereabouts(player), Some("mine"));
+    assert_eq!(closed(&server.packets(player)), [(1, true)]);
+
+    server.say(player, "prepare");
+    server.click_block(player, CHEST);
+    let opened = windows(&server.packets(player));
+    assert_eq!(opened[0].1[26].stack.count, 2);
+    server.say(player, "freeze");
+    let withdraw = take(
+        2,
+        slot(CONTAINER_LEVEL_ENTITY, 26, opened[0].1[26].stack_id),
+        slot(CONTAINER_HOTBAR, 0, 0),
+    );
+    server.send(
+        player,
+        GamePacket::ItemStackRequest(vec![StackRequest {
+            id: -3,
+            actions: withdraw,
+        }]),
+    );
+    assert!(server.player(player).unwrap().inventory().slot(0).is_none());
+    server.say(player, "restore");
+    server.packets(player);
+    server.ticks(10);
+    server.click_block(player, CHEST);
+    let death_window = windows(&server.packets(player))[0].0;
+    server.console("kill Ana");
+    let died = server.packets(player);
+    assert!(closed(&died).contains(&(death_window, true)));
+    assert!(
+        server
+            .world("mine")
+            .unwrap()
+            .dropped_items()
+            .iter()
+            .next()
+            .is_none()
+    );
+
+    server.respawn(player);
+    server.ticks(40);
+    server.packets(player);
+    server.click_block(player, CHEST);
+    assert_eq!(windows(&server.packets(player))[0].1[26].stack.count, 2);
+}
 
 fn catalog() -> &'static SpawnCatalog {
     static CATALOG: LazyLock<SpawnCatalog> =
@@ -249,6 +653,25 @@ impl Server {
         .map(|response| response.outcome.clone())
         .next()
         .unwrap_or(StackOutcome::Rejected)
+    }
+
+    fn held(&self, id: PlayerId) -> SlotRef {
+        let stack_id = self
+            .level
+            .player(id)
+            .unwrap()
+            .inventory()
+            .held_instance()
+            .stack_id;
+        slot(CONTAINER_HOTBAR, 0, stack_id)
+    }
+
+    fn deposit(&mut self, id: PlayerId, index: u8) {
+        let destination = slot(CONTAINER_LEVEL_ENTITY, index, 0);
+        assert!(matches!(
+            self.request(id, take(1, self.held(id), destination)),
+            StackOutcome::Accepted(_)
+        ));
     }
 
     fn hold(&mut self, id: PlayerId, name: &str) {
