@@ -66,8 +66,8 @@ impl PackDelivery {
 
     pub fn close(&mut self) {
         self.is_open = false;
-        self.queue.clear();
-        self.wanted.clear();
+        self.queue = VecDeque::new();
+        self.wanted = Vec::new();
     }
 
     #[must_use]
