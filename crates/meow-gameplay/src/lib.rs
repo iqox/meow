@@ -6,6 +6,7 @@ pub mod beds;
 mod bone_meal;
 pub mod brewing;
 pub mod combat;
+mod copper;
 pub mod crafting;
 pub mod enchanting;
 pub mod experience;

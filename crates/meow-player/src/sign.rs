@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use meow_nbt::NbtTag;
 use meow_protocol::{BlockPalette, CollisionShapes};
 
+use crate::particle::WAX_ON;
 use crate::placement::{Direction, Placing, integer, retyped};
 use crate::support::{Base, is_set};
 
@@ -25,7 +26,6 @@ const COLOR: &str = "SignTextColor";
 const GLOW: &str = "IgnoreLighting";
 const DYE_USED: i32 = 1065;
 const INK_USED: i32 = 1066;
-const WAX_ON: i32 = 2030;
 const DYES: [(&str, i32); 19] = [
     ("white_dye", 0xf0_f0f0),
     ("bone_meal", 0xf0_f0f0),

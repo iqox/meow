@@ -1,6 +1,8 @@
 use meow_gameplay::plants;
 use meow_player::{Control, Module, PlayerId, Zone, ZoneRules, Zones};
-use meow_protocol::{GameMode, GamePacket, WORLD_EVENT_CROP_GROWTH};
+use meow_protocol::{
+    GameMode, GamePacket, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING, WORLD_EVENT_CROP_GROWTH,
+};
 use meow_testing::{GROUND, TestServer};
 
 const NEAR: [i32; 3] = [2, GROUND, 2];
@@ -629,4 +631,76 @@ fn landing_on_farmland_ruins_it_and_the_crop() {
     server.ticks(2);
     assert_eq!(server.block_at(ground), Some("minecraft:dirt"));
     assert_eq!(server.block_at(crop), Some("minecraft:air"));
+}
+
+#[test]
+fn copper_is_waxed_with_honeycomb_and_scraped_with_an_axe() {
+    let (mut server, ana) = farm(None);
+    let [x, y, z] = NEAR;
+    let place = [x, y + 1, z];
+    let has_event = |packets: &[GamePacket], event: i32| {
+        let mut events = packets.iter();
+        events.any(|packet| matches!(packet, GamePacket::WorldEvent(sent) if sent.event == event))
+    };
+    for (before, tool, after, event) in [
+        ("copper_block", "honeycomb", "waxed_copper", Some(2030)),
+        ("waxed_copper", "honeycomb", "waxed_copper", None),
+        ("waxed_copper", "iron_axe", "copper_block", Some(2031)),
+        ("copper_block", "iron_axe", "copper_block", None),
+        (
+            "oxidized_copper",
+            "iron_axe",
+            "weathered_copper",
+            Some(2032),
+        ),
+        ("exposed_copper", "iron_axe", "copper_block", Some(2032)),
+        ("exposed_cut_copper", "iron_axe", "cut_copper", Some(2032)),
+        ("copper_chest", "honeycomb", "copper_chest", None),
+        ("stone", "honeycomb", "stone", None),
+    ] {
+        fill(&mut server, place, place, before);
+        server.console("clear Ana");
+        assert!(server.hold(ana, tool, 1));
+        server.press(ana, INPUT_START_SNEAKING);
+        server.packets(ana);
+        till(&mut server, ana, place);
+        let after = format!("minecraft:{after}");
+        assert_eq!(server.block_at(place), Some(after.as_str()), "{before}");
+        let sent = server.packets(ana);
+        assert_eq!(
+            [2030, 2031, 2032].map(|known| has_event(&sent, known)),
+            [2030, 2031, 2032].map(|known| Some(known) == event),
+        );
+        let held = server.player(ana).unwrap().inventory().held().cloned();
+        let is_spent = event.is_some() && tool == "honeycomb";
+        assert_eq!(held.is_none(), is_spent, "{before} {tool}");
+        let worn = i32::from(event.is_some() && tool == "iron_axe");
+        assert_eq!(held.map_or(0, |held| held.damage()), worn);
+    }
+}
+
+#[test]
+fn both_halves_of_a_copper_door_are_waxed_while_sneaking() {
+    let (mut server, ana) = farm(None);
+    let [x, y, z] = NEAR;
+    let (lower, upper) = ([x, y + 1, z], [x, y + 2, z]);
+    assert!(server.hold(ana, "copper_door", 1));
+    server.click_block(ana, NEAR);
+    server.ticks(10);
+    assert_eq!(server.block_at(upper), Some("minecraft:copper_door"));
+    for clicked in [lower, upper] {
+        server.console("clear Ana");
+        assert!(server.hold(ana, "honeycomb", 1));
+        till(&mut server, ana, clicked);
+        assert_eq!(server.block_at(clicked), Some("minecraft:copper_door"));
+        server.press(ana, INPUT_START_SNEAKING);
+        till(&mut server, ana, clicked);
+        for half in [lower, upper] {
+            assert_eq!(server.block_at(half), Some("minecraft:waxed_copper_door"));
+        }
+        server.console("clear Ana");
+        assert!(server.hold(ana, "iron_axe", 1));
+        till(&mut server, ana, clicked);
+        server.press(ana, INPUT_STOP_SNEAKING);
+    }
 }

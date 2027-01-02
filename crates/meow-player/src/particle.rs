@@ -13,6 +13,9 @@ const SNOWBALL: i32 = 15;
 const DUST: i32 = 33;
 pub(crate) const POTION: i32 = 34;
 const FLAME: i32 = 57;
+pub(crate) const WAX_ON: i32 = 2030;
+const WAX_OFF: i32 = 2031;
+const SCRAPE: i32 = 2032;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Kind {
@@ -64,6 +67,21 @@ impl Particle {
     #[must_use]
     pub fn wind_burst() -> Self {
         Self(Kind::Event(WORLD_EVENT_WIND_BURST, 0))
+    }
+
+    #[must_use]
+    pub fn wax_on() -> Self {
+        Self(Kind::Event(WAX_ON, 0))
+    }
+
+    #[must_use]
+    pub fn wax_off() -> Self {
+        Self(Kind::Event(WAX_OFF, 0))
+    }
+
+    #[must_use]
+    pub fn scrape() -> Self {
+        Self(Kind::Event(SCRAPE, 0))
     }
 
     #[must_use]

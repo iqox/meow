@@ -3,6 +3,7 @@ use meow_protocol::GameMode;
 use meow_world::BlockSet;
 
 use crate::bone_meal::{BONE_MEAL, fertilize, pick};
+use crate::copper;
 use crate::leaves::{is_leaves, loosen_around, wither};
 use crate::light::{is_bright, sees_sky};
 use crate::trees::{self, is_sapling, tree};
@@ -83,7 +84,7 @@ impl Module for Plants {
 
     fn clicked(&mut self, level: &mut Control<'_, Self>, id: PlayerId, click: Click) {
         if let Some(position) = click.block {
-            work(level, id, position, click.face);
+            work(level, id, position, &click);
         }
     }
 
@@ -178,7 +179,7 @@ pub(crate) fn center(position: [i32; 3]) -> [f32; 3] {
     position.map(|axis| axis as f32 + 0.5)
 }
 
-fn work(level: &mut Control<'_, Plants>, id: PlayerId, position: [i32; 3], face: u8) {
+fn work(level: &mut Control<'_, Plants>, id: PlayerId, position: [i32; 3], click: &Click) {
     let shared: &Level = level;
     let Some(tool) = shared.player(id).and_then(|session| {
         let is_able = matches!(session.game_mode(), GameMode::Survival | GameMode::Creative)
@@ -193,7 +194,12 @@ fn work(level: &mut Control<'_, Plants>, id: PlayerId, position: [i32; 3], face:
         return;
     }
     let kind = tool.rsplit_once('_').map_or(tool, |(_, kind)| kind);
-    let Some((worked, sound)) = worked(shared, position, face, kind) else {
+    let is_axe = kind == "axe";
+    let may_treat = (is_axe || tool == copper::WAX) && !click.is_answered;
+    let Some((worked, sound)) = worked(shared, position, click.face, kind) else {
+        if may_treat {
+            copper::treat(level, id, position, is_axe);
+        }
         return;
     };
     let is_allowed = level
