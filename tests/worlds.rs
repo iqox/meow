@@ -949,3 +949,23 @@ fn a_sneaking_player_is_still_sneaking_in_the_next_world() {
     go(&mut server, ana, "world");
     assert_eq!(sneaks(&server), Some(false));
 }
+
+#[test]
+fn a_skin_chosen_just_before_travelling_arrives_with_the_player() {
+    let (mut server, _) = server();
+    let ana = server.join("Ana");
+    server.ticks(5);
+    let skin = |shade: u8| {
+        let pixels = vec![shade; 64 * 64 * 4];
+        Arc::new(Skin::from_pixels(64, 64, pixels, false).unwrap())
+    };
+    for shade in [1, 2] {
+        server.send(ana, GamePacket::PlayerSkin([0; 16], skin(shade)));
+        server.ticks(2);
+    }
+    assert_eq!(server.level().profile(ana).unwrap().skin, skin(1));
+    go(&mut server, ana, "arena");
+    server.ticks(5);
+    let level = server.world("arena").unwrap();
+    assert_eq!(level.profile(ana).unwrap().skin, skin(2));
+}

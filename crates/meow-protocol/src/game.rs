@@ -74,7 +74,7 @@ use crate::player::{
     write_mob_armour_equipment, write_move_actor_absolute, write_player_list,
 };
 use crate::recipe::{CraftingData, write_crafting_data};
-use crate::skin::{Skin, write_skin};
+use crate::skin::{Skin, read_player_skin, write_skin};
 use crate::text::{Text, read_text, write_text};
 use crate::trim::write_trim_data;
 
@@ -707,6 +707,13 @@ impl GamePacket {
             }
             ID_BOOK_EDIT => Self::BookEdit(read_book_edit(&mut reader)?),
             ID_LECTERN_UPDATE => Self::PageTurn(read_page_turn(&mut reader)?),
+            ID_PLAYER_SKIN => {
+                let (uuid, skin) = read_player_skin(&mut reader).map_err(|err| match err {
+                    ProtocolError::InvalidSkin(_) => err,
+                    _ => ProtocolError::InvalidSkin("format"),
+                })?;
+                Self::PlayerSkin(uuid, Arc::new(skin))
+            }
             ID_EMOTE => Self::Emote(read_emote(&mut reader)?),
             ID_INTERACT => Self::Interact(read_interact(&mut reader)?),
             ID_MOB_EQUIPMENT => Self::MobEquipment(read_mob_equipment(&mut reader)?),

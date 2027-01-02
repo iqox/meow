@@ -1,12 +1,13 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use meow_binary::Writer;
+use meow_binary::{Reader, Writer};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::auth::parse_uuid;
 use crate::error::ProtocolError;
+use crate::inventory::read_bounded_len;
 use crate::item::write_len;
 use crate::skin_model::skin_model;
 
@@ -18,6 +19,8 @@ pub const MAX_ANIMATION_TYPE: u32 = 3;
 pub const MAX_EXPRESSION_TYPE: u32 = 1;
 
 const MODEL_VERSION: &[u8] = b"0.0.0";
+const MAX_SKIN_TEXT_BYTES: usize = 1024;
+const MAX_SKIN_PART_BYTES: usize = 2 * 1024 * 1024;
 
 const PERSONA_PIECE_TYPES: [&str; 28] = [
     "skeleton",
@@ -274,14 +277,8 @@ impl Skin {
             })
             .collect();
         let resource_patch = decode(&raw.skin_resource_patch)?;
-        let named: Value = serde_json::from_slice(&resource_patch).unwrap_or_default();
-        if !named["geometry"]["default"].is_string() {
-            return Err(ProtocolError::InvalidSkin("geometry name"));
-        }
         let geometry = decode(&raw.skin_geometry_data)?;
-        if serde_json::from_slice::<Value>(&without_comments(&geometry)).is_err() {
-            return Err(ProtocolError::InvalidSkin("geometry"));
-        }
+        check_model(&resource_patch, &geometry)?;
         let mut geometry_engine_version = decode(&raw.skin_geometry_data_engine_version)?;
         if geometry_engine_version.is_empty() {
             geometry_engine_version = MODEL_VERSION.to_vec();
@@ -306,6 +303,26 @@ impl Skin {
             cape_on_classic: raw.cape_on_classic_skin,
         })
     }
+
+    #[must_use]
+    pub fn looks_like(&self, other: &Self) -> bool {
+        self.skin_id == other.skin_id
+            && self.cape_id == other.cape_id
+            && self.slim_arms == other.slim_arms
+            && self.image == other.image
+            && self.cape == other.cape
+    }
+}
+
+fn check_model(resource_patch: &[u8], geometry: &[u8]) -> Result<(), ProtocolError> {
+    let named: Value = serde_json::from_slice(resource_patch).unwrap_or_default();
+    if !named["geometry"]["default"].is_string() {
+        return Err(ProtocolError::InvalidSkin("geometry name"));
+    }
+    if serde_json::from_slice::<Value>(&without_comments(geometry)).is_err() {
+        return Err(ProtocolError::InvalidSkin("geometry"));
+    }
+    Ok(())
 }
 
 fn decode(text: &str) -> Result<Vec<u8>, ProtocolError> {
@@ -401,6 +418,131 @@ fn hex_colour(text: &str) -> [u8; 4] {
 
 fn write_colour(writer: &mut Writer<'_>, [r, g, b, a]: [u8; 4]) {
     writer.write_slice(&[b, g, r, a]);
+}
+
+fn read_colour(reader: &mut Reader<'_>) -> Result<[u8; 4], ProtocolError> {
+    let [b, g, r, a] = reader.read_array()?;
+    Ok([r, g, b, a])
+}
+
+fn read_text(reader: &mut Reader<'_>) -> Result<String, ProtocolError> {
+    Ok(reader.read_str(MAX_SKIN_TEXT_BYTES)?.to_owned())
+}
+
+fn read_part(reader: &mut Reader<'_>) -> Result<Vec<u8>, ProtocolError> {
+    Ok(reader.read_byte_array(MAX_SKIN_PART_BYTES)?.to_vec())
+}
+
+fn read_image(reader: &mut Reader<'_>) -> Result<SkinImage, ProtocolError> {
+    let (width, height) = (reader.read_u32_le()?, reader.read_u32_le()?);
+    let data = reader.read_byte_array(MAX_SKIN_PART_BYTES)?;
+    let expected = u64::from(width) * u64::from(height) * 4;
+    if width > MAX_SKIN_SIDE || height > MAX_SKIN_SIDE || u64::try_from(data.len()) != Ok(expected)
+    {
+        return Err(ProtocolError::InvalidSkin("image size"));
+    }
+    Ok(SkinImage {
+        width,
+        height,
+        data: data.to_vec(),
+    })
+}
+
+fn read_animation(reader: &mut Reader<'_>) -> Result<SkinAnimation, ProtocolError> {
+    let animation = SkinAnimation {
+        image: read_image(reader)?,
+        animation_type: reader.read_var_u32()?,
+        frame_count: reader.read_f32_le()?,
+        expression_type: reader.read_var_u32()?,
+    };
+    if animation.animation_type > MAX_ANIMATION_TYPE
+        || animation.expression_type > MAX_EXPRESSION_TYPE
+    {
+        return Err(ProtocolError::InvalidSkin("animation type"));
+    }
+    if !animation.frame_count.is_finite() || animation.frame_count < 0.0 {
+        return Err(ProtocolError::InvalidSkin("animation frames"));
+    }
+    Ok(animation)
+}
+
+fn read_piece(reader: &mut Reader<'_>) -> Result<PersonaPiece, ProtocolError> {
+    Ok(PersonaPiece {
+        piece_id: read_text(reader)?,
+        piece_type: reader.read_u32_le()?,
+        pack_id: reader.read_uuid()?,
+        default: reader.read_bool()?,
+        product_id: read_text(reader)?,
+    })
+}
+
+fn read_tint(reader: &mut Reader<'_>) -> Result<PieceTint, ProtocolError> {
+    let piece_type = read_text(reader)?;
+    let mut colours = [[0; 4]; 4];
+    for colour in &mut colours {
+        *colour = read_colour(reader)?;
+    }
+    Ok(PieceTint {
+        piece_type,
+        colours,
+    })
+}
+
+fn read_all<T>(
+    reader: &mut Reader<'_>,
+    most: usize,
+    read: impl Fn(&mut Reader<'_>) -> Result<T, ProtocolError>,
+) -> Result<Vec<T>, ProtocolError> {
+    let count = read_bounded_len(reader, most)?;
+    (0..count).map(|_| read(reader)).collect()
+}
+
+pub(crate) fn read_skin(reader: &mut Reader<'_>) -> Result<Skin, ProtocolError> {
+    let mut skin = Skin {
+        skin_id: read_text(reader)?,
+        resource_patch: read_part(reader)?,
+        image: read_image(reader)?,
+        animations: read_all(reader, MAX_SKIN_ANIMATIONS, read_animation)?,
+        cape: read_image(reader)?,
+        geometry: read_part(reader)?,
+        geometry_engine_version: read_part(reader)?,
+        animation_data: read_part(reader)?,
+        cape_id: read_text(reader)?,
+        full_id: read_text(reader)?,
+        slim_arms: reader.read_u8()? == 0,
+        colour: read_colour(reader)?,
+        persona_pieces: read_all(reader, MAX_PERSONA_PIECES, read_piece)?,
+        piece_tints: read_all(reader, MAX_PIECE_TINTS, read_tint)?,
+        premium: reader.read_bool()?,
+        persona: reader.read_bool()?,
+        cape_on_classic: reader.read_bool()?,
+    };
+    let _is_primary = reader.read_bool()?;
+    let _overrides = reader.read_bool()?;
+    read_text(reader)?;
+    read_text(reader)?;
+    if skin.skin_id.is_empty() {
+        return Err(ProtocolError::InvalidSkin("skin id"));
+    }
+    if skin.image.data.is_empty() {
+        return Err(ProtocolError::InvalidSkin("skin image"));
+    }
+    check_model(&skin.resource_patch, &skin.geometry)?;
+    if skin.full_id.is_empty() {
+        skin.full_id.clone_from(&skin.skin_id);
+    }
+    if skin.geometry_engine_version.is_empty() {
+        skin.geometry_engine_version = MODEL_VERSION.to_vec();
+    }
+    Ok(skin)
+}
+
+pub(crate) fn read_player_skin(reader: &mut Reader<'_>) -> Result<([u8; 16], Skin), ProtocolError> {
+    let uuid = reader.read_uuid()?;
+    let skin = read_skin(reader)?;
+    read_text(reader)?;
+    read_text(reader)?;
+    Ok((uuid, skin))
 }
 
 fn write_image(writer: &mut Writer<'_>, image: &SkinImage) -> Result<(), ProtocolError> {

@@ -47,8 +47,8 @@ use meow_protocol::{
     DISCONNECT_SHUTDOWN, DISCONNECT_SKIN_ISSUE, DISCONNECT_TIMEOUT, Disconnect, GAME_VERSION,
     GamePacket, HandshakePacket, ID_DISCONNECT, LoginAction, LoginSequence, LoginSettings,
     LoginVerifier, NetworkSettings, PACKET_BUDGET_CAPACITY, PACKET_BUDGET_PER_SECOND,
-    PROTOCOL_VERSION, PackedCatalogs, PacketBudget, SctpRecoveryProfile, Skin, StackOutcome,
-    UNPACKED_KIB_BUDGET_CAPACITY, UNPACKED_KIB_BUDGET_PER_SECOND, VerifiedLogin,
+    PROTOCOL_VERSION, PackedCatalogs, PacketBudget, ProtocolError, SctpRecoveryProfile, Skin,
+    StackOutcome, UNPACKED_KIB_BUDGET_CAPACITY, UNPACKED_KIB_BUDGET_PER_SECOND, VerifiedLogin,
     public_key_spki_from_scalar,
 };
 use meow_raknet::{Connection, ListenerConfig, RakNetListener, ServerAdvertisement};
@@ -1121,6 +1121,9 @@ async fn play(
                                 Ok(_) | Err(_) => tracing::info!(%peer, "client disconnected"),
                             }
                             return;
+                        }
+                        Err(ProtocolError::InvalidSkin(reason)) => {
+                            tracing::debug!(%peer, reason, "ignored a new skin");
                         }
                         Ok(packet) => {
                             let heard = if spawned {

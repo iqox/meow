@@ -475,7 +475,7 @@ fn door(code: u8) -> Result<&'static str, &'static str> {
   someone looks at the player. Pass `true` to restore the usual always-shown
   setting. Use `set_name_tag("")` to blank the name text and
   `clear_name_tag()` to restore the player's name.
-- `player.set_skin(&pixels, false)` changes a connected player's uniform.
+- `player.set_skin(&pixels, false)` changes a connected player's uniform. It stays while the player is connected, even if they pick another skin in the game.
   Supply exactly 16,384 bytes of raw 64 by 64 RGBA pixels. Pass `true` for
   slim arms. The skin lasts until it is replaced or the player disconnects.
 - `player.point_compass(position)` points the compass toward a flag or base,

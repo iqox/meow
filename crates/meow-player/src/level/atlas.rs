@@ -52,6 +52,7 @@ pub struct Traveller {
     pub profile: PlayerProfile,
     pub locale: Option<std::sync::Arc<str>>,
     pub controls: meow_protocol::ClientControls,
+    pub own_skin: std::sync::Arc<meow_protocol::Skin>,
     pub record: PlayerRecord,
     pub latency: Option<std::time::Duration>,
     pub stage: Stage,

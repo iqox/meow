@@ -116,6 +116,7 @@ pub const SAVE_INTERVAL_TICKS: u64 = 600;
 pub const TIME_INTERVAL_TICKS: u64 = 200;
 const TICKS_TO_LEAVE: u64 = 100;
 const TICKS_BETWEEN_EMOTES: u64 = 20;
+const TICKS_BETWEEN_SKINS: u64 = 200;
 const EMOTE_ID_BYTES: usize = 36;
 const MAX_ADDRESS_BYTES: usize = 255;
 const MESSAGE_TRANSFERRED: &str = "You were sent to another server";
@@ -325,6 +326,9 @@ struct Member {
     reappears: bool,
     swung: bool,
     emoted_at: Option<u64>,
+    own_skin: Arc<Skin>,
+    next_skin: Option<Arc<Skin>>,
+    skin_ready_at: u64,
     chat: PacketBudget,
     orders: PacketBudget,
     refusals: PacketBudget,
@@ -342,6 +346,18 @@ struct Member {
 impl Member {
     fn name_tag(&self) -> &str {
         self.name_tag.name.as_ref().unwrap_or(&self.profile.name)
+    }
+
+    fn settle_skin(&mut self) -> bool {
+        let Some(skin) = self.next_skin.take() else {
+            return false;
+        };
+        let is_disguised = !self.profile.skin.looks_like(&self.own_skin);
+        self.own_skin = skin;
+        if !is_disguised {
+            self.profile.skin = Arc::clone(&self.own_skin);
+        }
+        !is_disguised
     }
 
     fn has_chunk(&self, chunk: [i32; 2]) -> bool {
@@ -1125,6 +1141,7 @@ impl Level {
     fn member(&self, profile: PlayerProfile, record: Option<PlayerRecord>) -> Member {
         Member {
             record,
+            own_skin: Arc::clone(&profile.skin),
             profile,
             locale: None,
             controls: meow_protocol::ClientControls::default(),
@@ -1138,6 +1155,8 @@ impl Level {
             reappears: false,
             swung: false,
             emoted_at: None,
+            next_skin: None,
+            skin_ready_at: 0,
             chat: PacketBudget::new(CHAT_BURST, CHAT_PER_SECOND, self.now_millis()),
             orders: PacketBudget::new(COMMAND_BURST, COMMANDS_PER_SECOND, self.now_millis()),
             refusals: PacketBudget::new(1, REFUSALS_PER_SECOND, self.now_millis()),
@@ -1534,6 +1553,9 @@ impl Level {
             self.obey(id, *request, out);
             return;
         }
+        if let GamePacket::PlayerSkin(_, skin) = packet {
+            return self.choose_skin(id, skin);
+        }
         if self.answer_dead(id, &packet, out) {
             return;
         }
@@ -1623,6 +1645,38 @@ impl Level {
             }
         }
         self.note_failures();
+    }
+
+    fn choose_skin(&mut self, id: PlayerId, skin: Arc<Skin>) {
+        if let Some(member) = self.members.get_mut(&id) {
+            let latest = member.next_skin.as_ref().unwrap_or(&member.own_skin);
+            let is_known = skin.looks_like(latest) || skin.looks_like(&member.profile.skin);
+            if !is_known {
+                member.next_skin = Some(skin);
+            }
+        }
+    }
+
+    fn change_skins(&mut self, out: &mut Vec<(PlayerId, LevelEvent)>) {
+        let now = self.ticks;
+        let mut changed = Vec::new();
+        for (&id, member) in &mut self.members {
+            let is_due = member.next_skin.is_some()
+                && now >= member.skin_ready_at
+                && member.session().is_some();
+            if is_due {
+                member.skin_ready_at = now + TICKS_BETWEEN_SKINS;
+                if member.settle_skin() {
+                    let skin = Arc::clone(&member.profile.skin);
+                    changed.push((id, GamePacket::PlayerSkin(member.profile.uuid, skin)));
+                }
+            }
+        }
+        for (id, packet) in changed {
+            for viewer in self.playing().filter(|viewer| *viewer != id) {
+                push_packets(viewer, vec![packet.clone()], out);
+            }
+        }
     }
 
     fn show_emote(&mut self, id: PlayerId, emote: Emote, out: &mut Vec<(PlayerId, LevelEvent)>) {
@@ -1741,6 +1795,7 @@ impl Level {
         self.pass_harm(out);
         self.pass_sickness(out);
         self.tick_replays();
+        self.change_skins(out);
         let mut bites = Vec::new();
         for (&id, member) in &mut self.members {
             if let MemberState::Playing(session) = &mut member.state {

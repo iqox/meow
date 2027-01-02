@@ -126,6 +126,9 @@ impl Level {
         self.projectiles.detach(id);
         self.revive(id, out);
         let mut packets = Vec::new();
+        if let Some(member) = self.members.get_mut(&id) {
+            member.settle_skin();
+        }
         let playing = self
             .members
             .values()
@@ -137,6 +140,7 @@ impl Level {
             kept,
             visible,
             visible_things,
+            own_skin,
             profile,
             locale,
             latency,
@@ -183,6 +187,7 @@ impl Level {
         };
         let controls = session.client_controls();
         let (profile, locale, latency) = (profile.clone(), locale.clone(), *latency);
+        let own_skin = std::sync::Arc::clone(own_skin);
         self.scores.hide_from(id, &mut packets);
         push_packets(id, packets, out);
         let Some(record) = self.vacate(id, false, out) else {
@@ -194,6 +199,7 @@ impl Level {
             profile,
             locale,
             controls,
+            own_skin,
             record,
             latency,
             stage,
@@ -246,6 +252,7 @@ impl Level {
         let mut member = self.member(traveller.profile, Some(traveller.record));
         member.locale = traveller.locale;
         member.controls = traveller.controls;
+        member.own_skin = traveller.own_skin;
         member.latency = traveller.latency;
         match traveller.stage {
             Stage::Connecting => self.start_spawn(traveller.id, member, out),
@@ -340,6 +347,7 @@ impl Level {
                     profile: member.profile,
                     locale: member.locale,
                     controls: member.controls,
+                    own_skin: member.own_skin,
                     record,
                     latency: member.latency,
                     stage: Stage::Connecting,
