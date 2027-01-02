@@ -8,6 +8,7 @@ use crate::stored_item::{StoredStack, item_named, read_stored};
 
 const OWNER: usize = usize::MAX;
 const COOK_TICKS: u32 = 600;
+const RETRY_TICKS: u32 = 20;
 pub(crate) const ID: &str = "Campfire";
 pub(crate) const SLOTS: [(&str, &str); 4] = [
     ("Item1", "ItemTime1"),
@@ -128,7 +129,9 @@ impl Level {
                 fields.remove(*time);
             }
         } else if !cooked.is_empty() {
-            earliest = Some(0);
+            let turn = (x ^ y ^ z.wrapping_mul(5)).unsigned_abs() % RETRY_TICKS;
+            let retry = RETRY_TICKS + turn;
+            earliest = Some(earliest.map_or(retry, |earliest| earliest.min(retry)));
         }
         let next = NbtTag::Compound(fields);
         if **data != next && self.world.set_block_data(position, next).is_err() {

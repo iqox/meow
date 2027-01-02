@@ -1,7 +1,7 @@
 use bytes::BytesMut;
 use meow_player::{
-    ChatLine, Control, Decision, Level, Module, Modules, PlayerId, PlayerView, Terrain,
-    UNLOAD_INTERVAL_TICKS, Zone,
+    ChatLine, Control, Decision, Level, MAX_DROPPED_ITEMS_PER_CHUNK, Module, Modules, PlayerId,
+    PlayerView, Terrain, UNLOAD_INTERVAL_TICKS, Zone,
 };
 use meow_protocol::{GameMode, GamePacket};
 use meow_testing::{GROUND, TestServer};
@@ -27,6 +27,12 @@ impl Module for Camp {
         if line.message == "copy" {
             let copy = level.open_copy("world").unwrap();
             assert!(level.player(id).unwrap().send_to(&copy));
+        }
+        if line.message == "crowd" {
+            let sword = level.item("iron_sword", 1).unwrap();
+            for _ in 0..MAX_DROPPED_ITEMS_PER_CHUNK {
+                level.drop_item(FIRE, sword.clone());
+            }
         }
         if line.message == "paste" {
             let structure = level
@@ -225,4 +231,26 @@ fn pasting_an_empty_campfire_replaces_the_saved_food() {
     assert_eq!(slots(server.level()), 0);
     server.ticks(600);
     assert_eq!(dropped(server.level(), "minecraft:cooked_beef"), 0);
+}
+
+#[test]
+fn cooked_food_waits_on_the_fire_until_the_ground_has_room() {
+    let (mut server, ana, _) = setup(GameMode::Survival, "campfire");
+    assert!(server.hold(ana, "beef", 1));
+    click(&mut server, ana);
+    assert_eq!(slots(server.level()), 1);
+    server.console("tp Ana 40 64 40");
+    server.console("tp Leo 40 64 40");
+    server.ticks(5);
+    server.say(ana, "crowd");
+    server.ticks(620);
+    assert_eq!(
+        dropped(server.level(), "minecraft:iron_sword"),
+        u16::try_from(MAX_DROPPED_ITEMS_PER_CHUNK).unwrap()
+    );
+    assert_eq!(slots(server.level()), 1);
+    assert_eq!(dropped(server.level(), "minecraft:cooked_beef"), 0);
+    server.ticks(6_000);
+    assert_eq!(slots(server.level()), 0);
+    assert_eq!(dropped(server.level(), "minecraft:cooked_beef"), 1);
 }
