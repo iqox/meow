@@ -354,3 +354,25 @@ fn protected_columns_are_shown_but_never_changed() {
     assert!(world.packet([0, 0]).is_some());
     assert!(world.unsaved_columns().is_empty());
 }
+
+#[test]
+fn water_that_dried_up_is_not_sent_any_more() {
+    let (mut dry, mut drained) = (world(), world());
+    for world in [&mut dry, &mut drained] {
+        world.load([0, 0]);
+        assert_eq!(world.set([1, 70, 1], 5), Ok(()));
+    }
+    for (x, y) in (0..16).flat_map(|x| (70..74).map(move |y| (x, y))) {
+        let position = [x, y, 3];
+        assert_eq!(drained.0.set_second_layer(position, 9), Ok(()));
+    }
+    assert_ne!(drained.column(0, 0), dry.column(0, 0));
+    for (x, y) in (0..16).flat_map(|x| (70..74).map(move |y| (x, y))) {
+        let position = [x, y, 3];
+        let air = drained.0.air();
+        assert_eq!(drained.0.set_second_layer(position, air), Ok(()));
+        assert_eq!(drained.0.second_layer(position), Some(air));
+    }
+    let sent = drained.column(0, 0);
+    assert_eq!(sent, dry.column(0, 0));
+}

@@ -324,17 +324,20 @@ impl Column {
     }
 
     fn encode(&self) -> LevelChunk {
-        let count = self
-            .sub_chunks
-            .iter()
-            .zip(&self.second_layer)
+        let second_layer = self.second_layer.iter().map(|layer| {
+            layer
+                .as_ref()
+                .filter(|layer| !layer.is_filled_with(self.air))
+        });
+        let layers = self.sub_chunks.iter().zip(second_layer);
+        let count = layers
+            .clone()
             .rposition(|(first, second)| first.is_some() || second.is_some())
             .map_or(0, |index| index + 1);
         let mut payload = BytesMut::new();
         let mut writer = Writer::new(&mut payload);
         let mut blob_ends = Vec::with_capacity(count + 1);
         let empty = Arc::new(SubChunk::filled(self.air));
-        let layers = self.sub_chunks.iter().zip(&self.second_layer);
         for ((first, second), index) in layers.take(count).zip(MIN_Y >> 4..) {
             writer.write_u8(SUB_CHUNK_VERSION);
             writer.write_u8(1 + u8::from(second.is_some()));
