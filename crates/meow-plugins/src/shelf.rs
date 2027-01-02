@@ -6,8 +6,9 @@ use meow_command::{Call, Command};
 use meow_contract::DataAnswer;
 use meow_player::{
     BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
-    Death, Decision, Impact, ItemStack, Level, MessageFormat, Module, Modules, Note, PlayerId,
-    PlayerProfile, PlayerView, Reply, Setup, SetupError, StackRequest, Terrain, Touch, Zone,
+    Death, Decision, GameMode, Impact, ItemStack, Level, MessageFormat, Module, Modules, Note,
+    PlayerId, PlayerProfile, PlayerView, Reply, Setup, SetupError, StackRequest, Terrain, Touch,
+    Zone,
 };
 
 use crate::blocks;
@@ -398,6 +399,64 @@ impl Module for Shelf {
     fn camera_returned(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId) {
         for plugin in &mut self.plugins {
             plugin.camera_returned(level, player);
+        }
+    }
+
+    fn sprinted(&mut self, level: &mut Control<'_, Self>, player: PlayerId, is_sprinting: bool) {
+        for plugin in &mut self.plugins {
+            plugin.sprinted(level, player, is_sprinting);
+        }
+    }
+
+    fn swam(&mut self, level: &mut Control<'_, Self>, player: PlayerId, is_swimming: bool) {
+        for plugin in &mut self.plugins {
+            plugin.swam(level, player, is_swimming);
+        }
+    }
+
+    fn glided(&mut self, level: &mut Control<'_, Self>, player: PlayerId, is_gliding: bool) {
+        for plugin in &mut self.plugins {
+            plugin.glided(level, player, is_gliding);
+        }
+    }
+
+    fn flew(&mut self, level: &mut Control<'_, Self>, player: PlayerId, is_flying: bool) {
+        for plugin in &mut self.plugins {
+            plugin.flew(level, player, is_flying);
+        }
+    }
+
+    fn changed_mode(&mut self, level: &mut Control<'_, Self>, player: PlayerId, mode: GameMode) {
+        for plugin in &mut self.plugins {
+            plugin.changed_mode(level, player, mode);
+        }
+    }
+
+    fn opened(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, position: [i32; 3]) {
+        if !self
+            .plugins
+            .iter()
+            .any(|plugin| plugin.hears("open_container"))
+        {
+            return;
+        }
+        let block = blocks::block_at(&level.terrain(), position, vec![position]);
+        for plugin in &mut self.plugins {
+            plugin.opened(level, player, block.clone());
+        }
+    }
+
+    fn closed(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, position: [i32; 3]) {
+        if !self
+            .plugins
+            .iter()
+            .any(|plugin| plugin.hears("close_container"))
+        {
+            return;
+        }
+        let block = blocks::block_at(&level.terrain(), position, vec![position]);
+        for plugin in &mut self.plugins {
+            plugin.closed(level, player, block.clone());
         }
     }
 

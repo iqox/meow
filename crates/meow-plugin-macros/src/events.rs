@@ -42,6 +42,13 @@ macro_rules! event_catalog {
             ("leave_message", "LeaveMessage", [("name", "String")], text, "Choose the message shown when a player leaves."),
             ("chat_format", "ChatFormat", [("player", "Player"), ("message", "String")], text, "Choose how to display a chat message."),
             ("death_message", "DeathMessage", [("player", "Player"), ("killer", "Option<Player>"), ("cause", "String")], text, "Choose the message shown when a player dies."),
+            ("sprint", "Sprint", [("player", "Player"), ("is_sprinting", "bool")], no, "A player starts or stops sprinting."),
+            ("swim", "Swim", [("player", "Player"), ("is_swimming", "bool")], no, "A player starts or stops swimming."),
+            ("glide", "Glide", [("player", "Player"), ("is_gliding", "bool")], no, "A player starts or stops gliding with an elytra."),
+            ("fly", "Fly", [("player", "Player"), ("is_flying", "bool")], no, "A player starts or stops flying."),
+            ("change_mode", "ChangeMode", [("player", "Player"), ("mode", "GameMode")], no, "The game mode of a player changes."),
+            ("open_container", "OpenContainer", [("player", "Player"), ("block", "Block")], no, "A player opens a chest, a furnace or another container."),
+            ("close_container", "CloseContainer", [("player", "Player"), ("block", "Block")], no, "A player closes a container."),
         }
     };
 }

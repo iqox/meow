@@ -26,6 +26,8 @@ pub(crate) enum Fact {
     Landed(f32),
     Sneaked(bool),
     Sprinted(bool),
+    Swam(bool),
+    Glided(bool),
     Flew(bool),
     Held(u8),
     ChangedMode(GameMode),

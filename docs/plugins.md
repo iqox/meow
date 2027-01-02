@@ -194,6 +194,13 @@ A [state parameter](#remembering-things) can have a name you choose.
 | `leave_message` | `name: String` | text |
 | `chat_format` | `player: Player`, `message: String` | text |
 | `death_message` | `player: Player`, `killer: Option<Player>`, `cause: String` | text |
+| `sprint` | `player: Player`, `is_sprinting: bool` | no |
+| `swim` | `player: Player`, `is_swimming: bool` | no |
+| `glide` | `player: Player`, `is_gliding: bool` | no |
+| `fly` | `player: Player`, `is_flying: bool` | no |
+| `change_mode` | `player: Player`, `mode: GameMode` | no |
+| `open_container` | `player: Player`, `block: Block` | no |
+| `close_container` | `player: Player`, `block: Block` | no |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
@@ -206,6 +213,8 @@ snake_case (`"attack"`, `"projectile"`, `"explosion"`, `"fire"`, `"fall"`,
 or `"other"`). `land` reports falls over half a block, `broke_block` and
 `placed_block` run after the block changed, `craft` runs once for each
 crafted result, `wrote_sign` runs after a player writes on a sign,
+`open_container` and `close_container` name the chest, furnace or other block
+(to refuse opening one, answer `click_block`),
 `scene_ended` runs when a player's camera returns at the end of a scene, and
 `touched` runs when a player clicks or hits a display shown by that plugin.
 

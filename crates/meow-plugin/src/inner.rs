@@ -1,7 +1,7 @@
 use std::vec::IntoIter;
 
 use meow_contract::{
-    BlockAt, Blueprint, Happening, Parameter, PlayerNumber, Question, Reply, Verdict,
+    BlockAt, Blueprint, Happening, Mode, Parameter, PlayerNumber, Question, Reply, Verdict,
 };
 pub use meow_contract::{Event, Kind, Value};
 
@@ -14,6 +14,7 @@ pub use crate::options::{
 };
 use crate::player::Player;
 use crate::saved;
+use crate::show::GameMode;
 pub use crate::state::with_state;
 use crate::timer;
 use crate::wire::{ask, decide, happening};
@@ -46,6 +47,12 @@ impl Known<Shown> for u64 {
 impl Known<Block> for BlockAt {
     fn know(self) -> Block {
         Block(self)
+    }
+}
+
+impl Known<GameMode> for Mode {
+    fn know(self) -> GameMode {
+        self.into()
     }
 }
 

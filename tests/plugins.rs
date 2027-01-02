@@ -16,13 +16,15 @@ use meow_protocol::{
     ABILITY_MAY_FLY, ACTOR_EVENT_FIREWORK, ACTOR_EVENT_HURT, ACTOR_FLAG_IMMOBILE,
     ANIMATE_CRITICAL_HIT, ANIMATE_SWING_ARM, ATTRIBUTE_MOVEMENT, BELOW_NAME_SLOT,
     BLOCK_ACTION_PREDICT_DESTROY, BlockAction, BlockActorData, BossChange, CameraShake,
-    EffectChange, Enchantment, GameMode, GamePacket, HudElement as ProtocolHudElement,
-    INPUT_START_JUMPING, INPUT_START_SNEAKING, INPUT_STOP_SNEAKING, METADATA_ALWAYS_SHOW_NAME,
-    METADATA_FLAGS, METADATA_NAME, METADATA_SCALE, METADATA_TEXT_BELOW_NAME, METADATA_VARIANT,
-    MetadataValue, PLAYER_LIST_SLOT, PlaySound, PlayerList, ScoreChange, SetTitle,
-    ShakeKind as ProtocolShakeKind, Skin, StackAction, StopSound, Text, ToastRequest, Transfer,
-    WORLD_EVENT_PARTICLE, WORLD_EVENT_START_RAIN, WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN,
-    WORLD_EVENT_STOP_THUNDER,
+    ContainerClose, EffectChange, Enchantment, GameMode, GamePacket,
+    HudElement as ProtocolHudElement, INPUT_START_FLYING, INPUT_START_GLIDING, INPUT_START_JUMPING,
+    INPUT_START_SNEAKING, INPUT_START_SPRINTING, INPUT_START_SWIMMING, INPUT_STOP_FLYING,
+    INPUT_STOP_GLIDING, INPUT_STOP_SNEAKING, INPUT_STOP_SPRINTING, INPUT_STOP_SWIMMING,
+    METADATA_ALWAYS_SHOW_NAME, METADATA_FLAGS, METADATA_NAME, METADATA_SCALE,
+    METADATA_TEXT_BELOW_NAME, METADATA_VARIANT, MetadataValue, PLAYER_LIST_SLOT, PlaySound,
+    PlayerList, ScoreChange, SetTitle, ShakeKind as ProtocolShakeKind, Skin, StackAction,
+    StopSound, Text, ToastRequest, Transfer, WORLD_EVENT_PARTICLE, WORLD_EVENT_START_RAIN,
+    WORLD_EVENT_START_THUNDER, WORLD_EVENT_STOP_RAIN, WORLD_EVENT_STOP_THUNDER,
 };
 use meow_protocol::{
     CameraInstruction, CommandParameterType, Easing, INPUT_LOCK_CAMERA, INPUT_LOCK_JUMP,
@@ -9881,4 +9883,114 @@ fn plugins_can_send_new_effects_and_temporary_health_boost() {
     }
     server.ticks(121);
     assert_eq!(server.player(ana).unwrap().max_health(), 20.0);
+}
+
+const MOTION_PLUGIN: &str = r#"use meow::*;
+
+#[event]
+fn join(player: Player) {
+    player.set_armour(Armour::Chest, "elytra");
+}
+
+#[event]
+fn sprint(player: Player, is_sprinting: bool) {
+    player.message(format!("sprint:{is_sprinting}"));
+}
+
+#[event]
+fn swim(player: Player, is_swimming: bool) {
+    player.message(format!("swim:{is_swimming}"));
+}
+
+#[event]
+fn glide(player: Player, is_gliding: bool) {
+    player.message(format!("glide:{is_gliding}"));
+}
+
+#[event]
+fn fly(player: Player, is_flying: bool) {
+    player.message(format!("fly:{is_flying}"));
+}
+
+#[event]
+fn change_mode(player: Player, mode: GameMode) {
+    player.message(format!("mode:{mode:?}"));
+}
+
+#[event]
+fn open_container(player: Player, block: Block) {
+    player.message(format!("open:{}:{:?}", block.name(), block.position()));
+}
+
+#[event]
+fn close_container(player: Player, block: Block) {
+    player.message(format!("close:{}:{:?}", block.name(), block.position()));
+}
+"#;
+
+fn motion_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("motion_plugin", MOTION_PLUGIN), "motion_plugin"))
+}
+
+#[test]
+fn a_plugin_hears_how_players_move_their_mode_and_their_chests() {
+    let mut server = server(GameMode::Survival, [plugin("motion", motion_plugin())]);
+    let ana = server.join("Ana");
+    server.console("fill 2 64 0 2 64 0 chest");
+    server.ticks(2);
+    server.messages(ana);
+
+    for (start, stop, name) in [
+        (INPUT_START_SPRINTING, INPUT_STOP_SPRINTING, "sprint"),
+        (INPUT_START_SWIMMING, INPUT_STOP_SWIMMING, "swim"),
+        (INPUT_START_GLIDING, INPUT_STOP_GLIDING, "glide"),
+    ] {
+        server.press(ana, start);
+        server.press(ana, stop);
+        server.tick();
+        assert_eq!(
+            server.messages(ana),
+            [format!("{name}:true"), format!("{name}:false")]
+        );
+    }
+
+    server.press(ana, INPUT_START_FLYING);
+    server.tick();
+    assert!(server.messages(ana).is_empty());
+
+    server.console("gamemode creative Ana");
+    server.tick();
+    let told = server.messages(ana);
+    assert!(told.contains(&"mode:Creative".to_owned()), "{told:?}");
+    server.press(ana, INPUT_START_FLYING);
+    server.press(ana, INPUT_STOP_FLYING);
+    server.tick();
+    assert_eq!(server.messages(ana), ["fly:true", "fly:false"]);
+
+    server.packets(ana);
+    server.click_block(ana, [2, 64, 0]);
+    server.tick();
+    let packets = server.packets(ana);
+    let window = packets
+        .iter()
+        .find_map(|packet| match packet {
+            GamePacket::ContainerOpen(open) => Some(open.window),
+            _ => None,
+        })
+        .unwrap();
+    assert!(packets.iter().any(|packet| matches!(
+        packet,
+        GamePacket::Text(Text::System(said)) if said == "open:chest:[2, 64, 0]"
+    )));
+    server.send(
+        ana,
+        GamePacket::ContainerClose(ContainerClose {
+            window,
+            container_type: 0,
+            server_side: false,
+        }),
+    );
+    server.tick();
+    assert_eq!(server.messages(ana), ["close:chest:[2, 64, 0]"]);
 }

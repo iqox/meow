@@ -2734,6 +2734,12 @@ impl PlaySession {
         if self.pose.sprinting != previous.sprinting {
             self.facts.push(Fact::Sprinted(self.pose.sprinting));
         }
+        if self.pose.swimming != previous.swimming {
+            self.facts.push(Fact::Swam(self.pose.swimming));
+        }
+        if self.pose.gliding != previous.gliding {
+            self.facts.push(Fact::Glided(self.pose.gliding));
+        }
     }
 
     fn on_input(

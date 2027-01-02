@@ -764,6 +764,34 @@ pub enum Event {
         killer: Option<PlayerNumber>,
         cause: String,
     },
+    Sprint {
+        player: PlayerNumber,
+        is_sprinting: bool,
+    },
+    Swim {
+        player: PlayerNumber,
+        is_swimming: bool,
+    },
+    Glide {
+        player: PlayerNumber,
+        is_gliding: bool,
+    },
+    Fly {
+        player: PlayerNumber,
+        is_flying: bool,
+    },
+    ChangeMode {
+        player: PlayerNumber,
+        mode: Mode,
+    },
+    OpenContainer {
+        player: PlayerNumber,
+        block: BlockAt,
+    },
+    CloseContainer {
+        player: PlayerNumber,
+        block: BlockAt,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

@@ -3,12 +3,12 @@ use std::ops::ControlFlow;
 use meow_contract::{BlockAt, Event, MAX_BLOCK_POSITIONS, Verdict};
 use meow_player::{
     BlockBreak, BlockPlacement, Cause, ChatLine, Control, Craftwork, Damage, Death, Decision,
-    Impact, ItemStack, Level, MessageFormat, Owner, PlayerId, PlayerProfile, PlayerView, Struck,
-    Terrain, Touch,
+    GameMode, Impact, ItemStack, Level, MessageFormat, Owner, PlayerId, PlayerProfile, PlayerView,
+    Struck, Terrain, Touch,
 };
 
 use crate::blocks;
-use crate::check::{NAMESPACE, is_valid_world_pos};
+use crate::check::{NAMESPACE, contract_mode, is_valid_world_pos};
 use crate::running::RunningPlugin;
 use crate::shelf::Shelf;
 
@@ -341,6 +341,112 @@ impl RunningPlugin {
         let owned = self.ledger.traces.scenes.remove(&player).is_some();
         if owned && self.hears("scene_ended") {
             self.tell(level, "scene_ended", Event::SceneEnded { player });
+        }
+    }
+
+    pub(crate) fn sprinted(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        is_sprinting: bool,
+    ) {
+        if self.hears("sprint") {
+            self.tell(
+                level,
+                "sprint",
+                Event::Sprint {
+                    player,
+                    is_sprinting,
+                },
+            );
+        }
+    }
+
+    pub(crate) fn swam(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        is_swimming: bool,
+    ) {
+        if self.hears("swim") {
+            self.tell(
+                level,
+                "swim",
+                Event::Swim {
+                    player,
+                    is_swimming,
+                },
+            );
+        }
+    }
+
+    pub(crate) fn glided(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        is_gliding: bool,
+    ) {
+        if self.hears("glide") {
+            self.tell(level, "glide", Event::Glide { player, is_gliding });
+        }
+    }
+
+    pub(crate) fn flew(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        is_flying: bool,
+    ) {
+        if self.hears("fly") {
+            self.tell(level, "fly", Event::Fly { player, is_flying });
+        }
+    }
+
+    pub(crate) fn changed_mode(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        mode: GameMode,
+    ) {
+        if self.hears("change_mode") {
+            self.tell(
+                level,
+                "change_mode",
+                Event::ChangeMode {
+                    player,
+                    mode: contract_mode(mode),
+                },
+            );
+        }
+    }
+
+    pub(crate) fn opened(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        block: BlockAt,
+    ) {
+        if self.hears("open_container") {
+            self.tell(
+                level,
+                "open_container",
+                Event::OpenContainer { player, block },
+            );
+        }
+    }
+
+    pub(crate) fn closed(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        block: BlockAt,
+    ) {
+        if self.hears("close_container") {
+            self.tell(
+                level,
+                "close_container",
+                Event::CloseContainer { player, block },
+            );
         }
     }
 

@@ -241,6 +241,10 @@ pub trait Module: Send + Sized + 'static {
 
     fn sprinted(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_sprinting: bool) {}
 
+    fn swam(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_swimming: bool) {}
+
+    fn glided(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_gliding: bool) {}
+
     fn flew(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_flying: bool) {}
 
     fn held(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _hotbar_slot: u8) {}
@@ -517,6 +521,8 @@ impl<M: Module> Installation<M> {
             Fact::Landed(blocks) => module.landed(control, id, *blocks),
             Fact::Sneaked(is_sneaking) => module.sneaked(control, id, *is_sneaking),
             Fact::Sprinted(is_sprinting) => module.sprinted(control, id, *is_sprinting),
+            Fact::Swam(is_swimming) => module.swam(control, id, *is_swimming),
+            Fact::Glided(is_gliding) => module.glided(control, id, *is_gliding),
             Fact::Flew(is_flying) => module.flew(control, id, *is_flying),
             Fact::Held(hotbar_slot) => module.held(control, id, *hotbar_slot),
             Fact::ChangedMode(mode) => module.changed_mode(control, id, *mode),
