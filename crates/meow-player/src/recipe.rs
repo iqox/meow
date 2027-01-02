@@ -90,6 +90,12 @@ pub enum Recipe {
         reagent: Ingredient,
         result: Product,
     },
+    Stonecutting {
+        name: String,
+        ingredient: Ingredient,
+        result: Product,
+        priority: i32,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
@@ -115,7 +121,7 @@ pub struct KnownRecipe {
 
 impl KnownRecipe {
     pub(crate) fn fits(&self, station: Station) -> bool {
-        if self.station == Station::SmithingTable {
+        if matches!(self.station, Station::SmithingTable | Station::Stonecutter) {
             return station == self.station;
         }
         let is_small = self.shape.map_or(
@@ -263,6 +269,19 @@ impl From<Recipe> for Described {
                 shape: None,
                 ingredients: ingredients.into_iter().map(Some).collect(),
                 results,
+                priority,
+            },
+            Recipe::Stonecutting {
+                name,
+                ingredient,
+                result,
+                priority,
+            } => Self {
+                name,
+                station: Station::Stonecutter,
+                shape: None,
+                ingredients: vec![Some(ingredient)],
+                results: vec![result],
                 priority,
             },
             Recipe::Smelting {

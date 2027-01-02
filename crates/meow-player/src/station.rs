@@ -6,10 +6,11 @@ use meow_protocol::{
     CONTAINER_CRAFTING_INPUT, CONTAINER_ENCHANTING_INPUT, CONTAINER_ENCHANTING_MATERIAL,
     CONTAINER_FURNACE_FUEL, CONTAINER_FURNACE_INGREDIENT, CONTAINER_FURNACE_RESULT,
     CONTAINER_SMITHING_INPUT, CONTAINER_SMITHING_MATERIAL, CONTAINER_SMITHING_TEMPLATE,
-    CONTAINER_SMOKER_INGREDIENT, CONTAINER_TYPE_ANVIL, CONTAINER_TYPE_BLAST_FURNACE,
-    CONTAINER_TYPE_BREWING_STAND, CONTAINER_TYPE_CRAFTING_TABLE, CONTAINER_TYPE_ENCHANTING_TABLE,
-    CONTAINER_TYPE_FURNACE, CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMITHING_TABLE,
-    CONTAINER_TYPE_SMOKER, Enchantment, ItemStack, SlotRef,
+    CONTAINER_SMOKER_INGREDIENT, CONTAINER_STONECUTTER_INPUT, CONTAINER_TYPE_ANVIL,
+    CONTAINER_TYPE_BLAST_FURNACE, CONTAINER_TYPE_BREWING_STAND, CONTAINER_TYPE_CRAFTING_TABLE,
+    CONTAINER_TYPE_ENCHANTING_TABLE, CONTAINER_TYPE_FURNACE, CONTAINER_TYPE_INVENTORY,
+    CONTAINER_TYPE_SMITHING_TABLE, CONTAINER_TYPE_SMOKER, CONTAINER_TYPE_STONECUTTER, Enchantment,
+    ItemStack, SlotRef,
 };
 use meow_world::World;
 
@@ -28,6 +29,7 @@ const CRAFTING_TABLE_START: u8 = 32;
 const ENCHANTING_TABLE_START: u8 = 14;
 const ANVIL_START: u8 = 1;
 const SMITHING_TABLE_START: u8 = 51;
+const STONECUTTER_START: u8 = 3;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
@@ -41,6 +43,7 @@ pub enum Station {
     Anvil,
     SmithingTable,
     BrewingStand,
+    Stonecutter,
 }
 
 impl Station {
@@ -52,6 +55,7 @@ impl Station {
                 Some(Self::Anvil)
             }
             "minecraft:smithing_table" => Some(Self::SmithingTable),
+            "minecraft:stonecutter_block" | "minecraft:stonecutter" => Some(Self::Stonecutter),
             _ => None,
         }
     }
@@ -62,6 +66,7 @@ impl Station {
             Self::EnchantingTable => ENCHANTING_TABLE_START,
             Self::Anvil => ANVIL_START,
             Self::SmithingTable => SMITHING_TABLE_START,
+            Self::Stonecutter => STONECUTTER_START,
             Self::Inventory
             | Self::Furnace
             | Self::BlastFurnace
@@ -77,6 +82,7 @@ impl Station {
             (Self::EnchantingTable, _) => Some(CONTAINER_ENCHANTING_MATERIAL),
             (Self::Anvil, 0) => Some(CONTAINER_ANVIL_INPUT),
             (Self::Anvil, _) => Some(CONTAINER_ANVIL_MATERIAL),
+            (Self::Stonecutter, _) => Some(CONTAINER_STONECUTTER_INPUT),
             (Self::SmithingTable, 0) => Some(CONTAINER_SMITHING_INPUT),
             (Self::SmithingTable, 1) => Some(CONTAINER_SMITHING_MATERIAL),
             (Self::SmithingTable, _) => Some(CONTAINER_SMITHING_TEMPLATE),
@@ -108,6 +114,7 @@ impl Station {
             Self::CraftingTable => GRID_SLOTS,
             Self::EnchantingTable | Self::Anvil => PAIR_SLOTS,
             Self::SmithingTable => SMITHING_SLOTS,
+            Self::Stonecutter => 1,
             Self::Furnace | Self::BlastFurnace | Self::Smoker | Self::BrewingStand => 0,
         }
     }
@@ -158,6 +165,7 @@ impl Station {
             Self::EnchantingTable => CONTAINER_TYPE_ENCHANTING_TABLE,
             Self::Anvil => CONTAINER_TYPE_ANVIL,
             Self::SmithingTable => CONTAINER_TYPE_SMITHING_TABLE,
+            Self::Stonecutter => CONTAINER_TYPE_STONECUTTER,
             Self::BrewingStand => CONTAINER_TYPE_BREWING_STAND,
         }
     }
@@ -171,6 +179,7 @@ impl Station {
             Self::EnchantingTable => "enchanting_table",
             Self::Anvil => "anvil",
             Self::SmithingTable => "smithing_table",
+            Self::Stonecutter => "stonecutter",
             Self::BrewingStand => "brewing_stand",
         }
     }

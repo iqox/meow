@@ -19,3 +19,5 @@ A line of `recipes.txt` is the name, the priority, the size (`any` when the orde
 A line of `smelting.txt` is the block, the name, the ingredient, `>`, and the result with its count; `=` gives the number of an item that has several. The hashes are of the files with Unix line endings.
 
 The power each enchantment needs, its rarity, how easily each material is enchanted, and the way the enchanting table and the anvil count levels, in `src/enchanting.rs` and `src/anvils.rs`, were compared with the Go code of the same commit of Dragonfly, distributed under the MIT License, included as `LICENSE-dragonfly`.
+
+`stonecutting.txt` (SHA-256 `82bb491ef86ee03c2c3162cc25611e78f273472d1229d092c03e38ab8f963259`) contains the 385 shapeless recipes for the stonecutter in `server/item/recipe/crafting_data.nbt` at the same Dragonfly commit, under the MIT License included as `LICENSE-dragonfly`. Each line lists the recipe number, priority, input and its metadata, and the output and count.

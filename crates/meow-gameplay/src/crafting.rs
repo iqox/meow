@@ -8,6 +8,7 @@ use meow_player::{
 use meow_protocol::{ItemStack, TRIM_MATERIALS, TRIM_PATTERNS, TRIM_TEMPLATE};
 
 const RECIPES: &str = include_str!("../data/recipes.txt");
+const STONECUTTING: &str = include_str!("../data/stonecutting.txt");
 const TAGS: &str = include_str!("../data/tags.txt");
 const SMALL_GRID: usize = 4;
 const UPGRADE_TEMPLATE: &str = "minecraft:netherite_upgrade_smithing_template";
@@ -51,6 +52,11 @@ impl Module for Crafting {
         setup.recipes(recipes.collect::<Result<Vec<Recipe>, SetupError>>()?);
         setup.recipes(UPGRADED.map(upgrade).into());
         setup.recipes(vec![trim()]);
+        let recipes = STONECUTTING.lines().map(|line| {
+            read_stonecutting(line)
+                .ok_or_else(|| format!("this recipe cannot be read: {line}").into())
+        });
+        setup.recipes(recipes.collect::<Result<Vec<_>, SetupError>>()?);
         Ok(())
     }
 
@@ -75,6 +81,7 @@ impl Module for Crafting {
             Station::Inventory,
             Station::CraftingTable,
             Station::SmithingTable,
+            Station::Stonecutter,
         ]);
     }
 
@@ -92,6 +99,9 @@ impl Module for Crafting {
         let recipe = self.recipes.get(id)?;
         if station == Station::SmithingTable {
             return (times == 1).then(|| self.smith(recipe, inputs))?;
+        }
+        if station == Station::Stonecutter && !matches!(craft, Craft::Recipe { .. }) {
+            return None;
         }
         let consumed = match craft {
             Craft::Recipe { .. } => self.spent_in_grid(recipe, times, inputs)?,
@@ -339,6 +349,17 @@ fn trim() -> Recipe {
         template: tag("trim_templates"),
         result: None,
     }
+}
+
+fn read_stonecutting(line: &str) -> Option<Recipe> {
+    let (needed, made) = line.split_once(" > ")?;
+    let mut words = needed.split(' ');
+    Some(Recipe::Stonecutting {
+        name: format!("stonecutting_{}", words.next()?),
+        priority: words.next()?.parse().ok()?,
+        ingredient: read_ingredient(words.next()?)??,
+        result: read_product(made)?,
+    })
 }
 
 fn read_recipe(line: &str) -> Option<Recipe> {

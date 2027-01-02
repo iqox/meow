@@ -622,3 +622,84 @@ fn the_recipes_name_only_items_of_this_version() -> TestResult {
     assert!(!catalog()?.items.is_empty());
     Ok(())
 }
+
+#[test]
+fn stonecutter_uses_its_own_recipes_and_input() -> TestResult {
+    let mut server = server()?;
+    let id = server.join("Ana");
+    let sent = server.packets(id);
+    let name = "minecraft:cobbled_deepslate_slab";
+    let slab = server.level().item(name, 1).ok_or("missing slab")?;
+    let mut stonecutting = 0;
+    let mut bytes = 0;
+    let mut compressed = (0, 0);
+    let mut recipe_id = None;
+    for packet in sent {
+        if let GamePacket::CraftingData(data) = packet {
+            let mut encoded = bytes::BytesMut::new();
+            GamePacket::CraftingData(data.clone()).encode(&mut encoded)?;
+            let mut before = (*data).clone();
+            before
+                .recipes
+                .retain(|recipe| recipe.block != "stonecutter");
+            let mut previous = bytes::BytesMut::new();
+            GamePacket::CraftingData(Arc::new(before)).encode(&mut previous)?;
+            bytes = encoded.len() - previous.len();
+            let mut codec = meow_protocol::BatchCodec::new(
+                meow_protocol::BatchMode::RakNet,
+                meow_protocol::BatchLimits::default(),
+            );
+            codec.set_stage(meow_protocol::BatchStage::PostSettings {
+                algorithm: meow_protocol::CompressionAlgorithm::Flate,
+                threshold: meow_protocol::DEFAULT_COMPRESSION_THRESHOLD,
+                level: meow_protocol::DEFAULT_COMPRESSION_LEVEL,
+            });
+            compressed = (
+                codec.pack(&[&previous])?.len(),
+                codec.pack(&[&encoded])?.len(),
+            );
+            for recipe in &data.recipes {
+                if recipe.block == "stonecutter" {
+                    stonecutting += 1;
+                    if recipe.results[0].network_id == slab.network_id
+                        && recipe.ingredients.iter().any(|ingredient| {
+                            matches!(
+                                ingredient,
+                                meow_protocol::RecipeIngredient::Item { name, .. }
+                                    if name == "minecraft:cobbled_deepslate"
+                            )
+                        })
+                    {
+                        recipe_id = Some(recipe.network_id);
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "stonecutting catalogue: {bytes} extra uncompressed bytes, {} -> {} compressed batch bytes per join",
+        compressed.0, compressed.1
+    );
+    assert_eq!(stonecutting, 385);
+    let recipe = recipe_id.ok_or("missing stonecutting recipe")?;
+    place_table(&mut server);
+    assert!(open_table(&mut server, id));
+    assert!(server.lay(id, 0, "cobbled_deepslate", 3));
+    assert!(!craft(&mut server, id, recipe, 1));
+    server.close_window(id);
+    server.ticks(3);
+    let [x, y, z] = TABLE;
+    server.console(&format!("fill {x} {y} {z} {x} {y} {z} stonecutter_block"));
+    server.packets(id);
+    server.click_block(id, TABLE);
+    let packets = server.packets(id);
+    assert!(packets.iter().any(|packet| matches!(
+        packet, GamePacket::ContainerOpen(open) if open.container_type == 29
+    )));
+    assert!(server.lay(id, 0, "cobbled_deepslate", 3));
+    let slot = server.grid_slot(id, 0);
+    assert_eq!((slot.container, slot.slot), (53, 3));
+    assert!(craft(&mut server, id, recipe, 2));
+    assert_eq!(total(&server, id, name), 4);
+    Ok(())
+}
