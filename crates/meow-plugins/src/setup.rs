@@ -400,6 +400,7 @@ const fn player_feature(feature: ContractFeature) -> Feature {
         ContractFeature::Frames => Feature::Frames,
         ContractFeature::Paintings => Feature::Paintings,
         ContractFeature::Fire => Feature::Fire,
+        ContractFeature::Brewing => Feature::Brewing,
     }
 }
 

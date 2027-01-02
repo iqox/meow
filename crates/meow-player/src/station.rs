@@ -2,18 +2,21 @@ use std::collections::BTreeMap;
 
 use meow_protocol::{
     CONTAINER_ANVIL_INPUT, CONTAINER_ANVIL_MATERIAL, CONTAINER_BLAST_FURNACE_INGREDIENT,
+    CONTAINER_BREWING_BOTTLE, CONTAINER_BREWING_FUEL, CONTAINER_BREWING_REAGENT,
     CONTAINER_CRAFTING_INPUT, CONTAINER_ENCHANTING_INPUT, CONTAINER_ENCHANTING_MATERIAL,
     CONTAINER_FURNACE_FUEL, CONTAINER_FURNACE_INGREDIENT, CONTAINER_FURNACE_RESULT,
     CONTAINER_SMITHING_INPUT, CONTAINER_SMITHING_MATERIAL, CONTAINER_SMITHING_TEMPLATE,
     CONTAINER_SMOKER_INGREDIENT, CONTAINER_TYPE_ANVIL, CONTAINER_TYPE_BLAST_FURNACE,
-    CONTAINER_TYPE_CRAFTING_TABLE, CONTAINER_TYPE_ENCHANTING_TABLE, CONTAINER_TYPE_FURNACE,
-    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMITHING_TABLE, CONTAINER_TYPE_SMOKER, Enchantment,
-    ItemStack, SlotRef,
+    CONTAINER_TYPE_BREWING_STAND, CONTAINER_TYPE_CRAFTING_TABLE, CONTAINER_TYPE_ENCHANTING_TABLE,
+    CONTAINER_TYPE_FURNACE, CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMITHING_TABLE,
+    CONTAINER_TYPE_SMOKER, Enchantment, ItemStack, SlotRef,
 };
 use meow_world::World;
 
 use crate::attempt::{Attempt, Surroundings};
-use crate::furnace::{FUEL_SLOT, INGREDIENT_SLOT, RESULT_SLOT};
+use crate::furnace::{
+    BOTTLE_SLOTS, FUEL_SLOT, INGREDIENT_SLOT, POWDER_SLOT, REAGENT_SLOT, RESULT_SLOT,
+};
 use crate::inventory::GRID_SLOTS;
 use crate::session::PlaySession;
 
@@ -37,6 +40,7 @@ pub enum Station {
     EnchantingTable,
     Anvil,
     SmithingTable,
+    BrewingStand,
 }
 
 impl Station {
@@ -58,7 +62,11 @@ impl Station {
             Self::EnchantingTable => ENCHANTING_TABLE_START,
             Self::Anvil => ANVIL_START,
             Self::SmithingTable => SMITHING_TABLE_START,
-            Self::Inventory | Self::Furnace | Self::BlastFurnace | Self::Smoker => INVENTORY_START,
+            Self::Inventory
+            | Self::Furnace
+            | Self::BlastFurnace
+            | Self::Smoker
+            | Self::BrewingStand => INVENTORY_START,
         }
     }
 
@@ -72,7 +80,7 @@ impl Station {
             (Self::SmithingTable, 0) => Some(CONTAINER_SMITHING_INPUT),
             (Self::SmithingTable, 1) => Some(CONTAINER_SMITHING_MATERIAL),
             (Self::SmithingTable, _) => Some(CONTAINER_SMITHING_TEMPLATE),
-            (Self::Furnace | Self::BlastFurnace | Self::Smoker, _) => None,
+            (Self::Furnace | Self::BlastFurnace | Self::Smoker | Self::BrewingStand, _) => None,
         }
     }
 
@@ -100,7 +108,7 @@ impl Station {
             Self::CraftingTable => GRID_SLOTS,
             Self::EnchantingTable | Self::Anvil => PAIR_SLOTS,
             Self::SmithingTable => SMITHING_SLOTS,
-            Self::Furnace | Self::BlastFurnace | Self::Smoker => 0,
+            Self::Furnace | Self::BlastFurnace | Self::Smoker | Self::BrewingStand => 0,
         }
     }
 
@@ -108,7 +116,24 @@ impl Station {
         matches!(self, Self::Furnace | Self::BlastFurnace | Self::Smoker)
     }
 
-    pub(crate) const fn furnace_slot(self, container: u8) -> Option<usize> {
+    pub(crate) const fn is_machine(self) -> bool {
+        self.is_furnace() || matches!(self, Self::BrewingStand)
+    }
+
+    pub(crate) fn machine_slot(self, container: u8, slot: usize) -> Option<usize> {
+        if self != Self::BrewingStand {
+            return self.furnace_slot(container).filter(|own| *own == slot);
+        }
+        let is_own = match container {
+            CONTAINER_BREWING_REAGENT => slot == REAGENT_SLOT,
+            CONTAINER_BREWING_BOTTLE => BOTTLE_SLOTS.contains(&slot),
+            CONTAINER_BREWING_FUEL => slot == POWDER_SLOT,
+            _ => false,
+        };
+        is_own.then_some(slot)
+    }
+
+    const fn furnace_slot(self, container: u8) -> Option<usize> {
         match (self, container) {
             (Self::Furnace, CONTAINER_FURNACE_INGREDIENT)
             | (Self::BlastFurnace, CONTAINER_BLAST_FURNACE_INGREDIENT)
@@ -133,6 +158,7 @@ impl Station {
             Self::EnchantingTable => CONTAINER_TYPE_ENCHANTING_TABLE,
             Self::Anvil => CONTAINER_TYPE_ANVIL,
             Self::SmithingTable => CONTAINER_TYPE_SMITHING_TABLE,
+            Self::BrewingStand => CONTAINER_TYPE_BREWING_STAND,
         }
     }
 
@@ -145,6 +171,7 @@ impl Station {
             Self::EnchantingTable => "enchanting_table",
             Self::Anvil => "anvil",
             Self::SmithingTable => "smithing_table",
+            Self::BrewingStand => "brewing_stand",
         }
     }
 }

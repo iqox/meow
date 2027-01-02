@@ -3,11 +3,11 @@ use std::sync::Arc;
 use bytes::BytesMut;
 use meow_binary::Writer;
 use meow_protocol::{
-    ContainerClose, ContainerOpen, ContainerSetData, ContainerSlots, CraftingData, CraftingRecipe,
-    EnchantOption, Enchantment, GamePacket, HeldItem, Interact, InventoryContent, ItemInstance,
-    ItemStack, MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment, ProtocolError,
-    RecipeIngredient, RecipeShape, SlotInfo, SlotRef, SmithingRecipe, StackAction, StackOutcome,
-    StackRequest, StackResponse,
+    BrewingRecipe, ContainerClose, ContainerOpen, ContainerSetData, ContainerSlots, CraftingData,
+    CraftingRecipe, EnchantOption, Enchantment, GamePacket, HeldItem, Interact, InventoryContent,
+    ItemInstance, ItemStack, MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment,
+    ProtocolError, RecipeIngredient, RecipeShape, SlotInfo, SlotRef, SmithingRecipe, StackAction,
+    StackOutcome, StackRequest, StackResponse,
 };
 
 const STONE: i32 = -2_144_268_767;
@@ -99,6 +99,22 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
                 block: "b".to_owned(),
             },
         ],
+        brewing: vec![
+            BrewingRecipe {
+                input: 1,
+                input_data: Some(2),
+                reagent: 3,
+                output: 4,
+                output_data: 5,
+            },
+            BrewingRecipe {
+                input: 1,
+                input_data: None,
+                reagent: 3,
+                output: 4,
+                output_data: 0,
+            },
+        ],
         shield_runtime_id: 380,
     };
     let expected = concat!(
@@ -111,7 +127,7 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
         "01017301046e616d650f6d696e6563726166743a73746f6e65feff0302",
         "01046e616d650f6d696e6563726166743a73746f6e650a0200feff0300",
         "02010000bdc7f7fc0f0a00000000000000000000",
-        "01620501017400feff030000feff030000feff030001620600000001",
+        "01620501017400feff030000feff030000feff03000162060102040600080a010206080001",
     );
     let mut out = BytesMut::new();
     GamePacket::CraftingData(Arc::new(data)).encode(&mut out)?;

@@ -35,7 +35,7 @@ use crate::experience::Experience;
 use crate::fact::{Fact, News};
 use crate::firework::Firework;
 use crate::form::{Answers, Confirm, FormHandler, Menu, Questions};
-use crate::furnace::Furnace;
+use crate::furnace::{BrewingStand, Furnace};
 use crate::hunger::Hunger;
 use crate::inventory::ItemPlace;
 use crate::module::{DataHandler, Decision, Module};
@@ -450,6 +450,10 @@ impl<M: Module> Control<'_, M> {
         let is_put = containers.put(&mut level.world, position, slot, item);
         level.show_containers();
         is_put
+    }
+
+    pub fn set_brewing_stand(&mut self, position: [i32; 3], stand: &BrewingStand) -> bool {
+        self.level.set_brewing_stand(position, stand)
     }
 
     pub fn set_furnace(&mut self, position: [i32; 3], furnace: Furnace) -> bool {

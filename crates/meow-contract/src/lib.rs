@@ -41,6 +41,7 @@ pub enum Feature {
     Frames,
     Paintings,
     Fire,
+    Brewing,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -33,7 +33,7 @@ use crate::fact::{Fact, News};
 use crate::falling::FallingBlocks;
 use crate::form::FormQueue;
 use crate::frame::{framed_stack, is_frame};
-use crate::furnace::{Fires, Furnace, Heat};
+use crate::furnace::{BrewingStand, Fires, Furnace, Heat};
 use crate::interaction::{pressed_ticks, released_button};
 use crate::inventory::ARMOUR_SLOTS;
 use crate::map_picture::{MapPictures, SeenMaps};
@@ -1400,7 +1400,7 @@ impl Level {
     }
 
     pub(super) fn stir_column(&mut self, column: [i32; 2]) {
-        if !self.stations.keys().any(|station| station.is_furnace()) {
+        if !self.stations.keys().any(|station| station.is_machine()) {
             return;
         }
         let palette = &self.catalog.blocks;
@@ -1421,6 +1421,7 @@ impl Level {
     pub fn furnace(&self, position: [i32; 3]) -> Option<Furnace> {
         let furnace = self.containers.furnace(&self.world, position)?;
         let stored = Heat {
+            is_brewing_stand: false,
             burn_left: furnace.burn_left,
             burn_total: furnace.burn_total,
             cooked: furnace.cooked,
@@ -1433,6 +1434,32 @@ impl Level {
             is_cooking,
             ..furnace
         })
+    }
+
+    #[must_use]
+    pub fn brewing_stand(&self, position: [i32; 3]) -> Option<BrewingStand> {
+        let stand = self.containers.brewing_stand(&self.world, position)?;
+        let stored = Heat {
+            is_brewing_stand: true,
+            burn_left: stand.brews_left,
+            burn_total: stand.brews_total,
+            cooked: stand.brewed,
+        };
+        let brewed = self.fires.heat(position, stored, self.ticks).0.cooked;
+        Some(BrewingStand { brewed, ..stand })
+    }
+
+    fn set_brewing_stand(&mut self, position: [i32; 3], stand: &BrewingStand) -> bool {
+        let containers = &mut self.containers;
+        if !containers.set_brewing_stand(&mut self.world, position, stand) {
+            return false;
+        }
+        self.show_containers();
+        self.fires.put_out(position);
+        if stand.brewed > 0 {
+            self.fires.light(position, self.ticks, true);
+        }
+        true
     }
 
     fn set_furnace(&mut self, position: [i32; 3], furnace: &Furnace) -> bool {
@@ -2150,7 +2177,10 @@ impl Level {
             collision: &self.catalog.collision,
         };
         self.projectiles.release_at(position, terrain);
-        if self.containers.furnace(&self.world, position).is_none() {
+        let containers = &self.containers;
+        if containers.furnace(&self.world, position).is_none()
+            && containers.brewing_stand(&self.world, position).is_none()
+        {
             self.fires.put_out(position);
         }
         self.share_block(position, author);

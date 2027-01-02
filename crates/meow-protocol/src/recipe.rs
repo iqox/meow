@@ -10,7 +10,6 @@ const DESCRIPTOR_ITEM: &str = "name";
 const DESCRIPTOR_TAG: &str = "item_tag";
 const UNLOCK_ALWAYS: i32 = 1;
 const UNUSED_LISTS_BEFORE_SMITHING: usize = 4;
-const UNUSED_LISTS_AFTER_SMITHING: usize = 3;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecipeIngredient {
@@ -55,10 +54,20 @@ impl SmithingRecipe {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BrewingRecipe {
+    pub input: i32,
+    pub input_data: Option<i32>,
+    pub reagent: i32,
+    pub output: i32,
+    pub output_data: i32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CraftingData {
     pub recipes: Vec<CraftingRecipe>,
     pub smithing: Vec<SmithingRecipe>,
+    pub brewing: Vec<BrewingRecipe>,
     pub shield_runtime_id: i32,
 }
 
@@ -85,9 +94,25 @@ pub(crate) fn write_crafting_data(
             write_smithing_recipe(writer, recipe, data.shield_runtime_id)?;
         }
     }
-    for _ in 0..UNUSED_LISTS_AFTER_SMITHING {
-        writer.write_var_u32(0);
+    let brewing = data.brewing.iter();
+    let (potions, bottles): (Vec<&BrewingRecipe>, Vec<&BrewingRecipe>) =
+        brewing.partition(|recipe| recipe.input_data.is_some());
+    write_len(writer, potions.len())?;
+    for recipe in potions {
+        writer.write_var_i32(recipe.input);
+        writer.write_var_i32(recipe.input_data.unwrap_or(0));
+        writer.write_var_i32(recipe.reagent);
+        writer.write_var_i32(0);
+        writer.write_var_i32(recipe.output);
+        writer.write_var_i32(recipe.output_data);
     }
+    write_len(writer, bottles.len())?;
+    for recipe in bottles {
+        writer.write_var_i32(recipe.input);
+        writer.write_var_i32(recipe.reagent);
+        writer.write_var_i32(recipe.output);
+    }
+    writer.write_var_u32(0);
     writer.write_bool(true);
     Ok(())
 }

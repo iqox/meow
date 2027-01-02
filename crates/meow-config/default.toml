@@ -69,6 +69,8 @@ crafting = true
 furnaces = true
 # The enchanting table offers enchantments for levels and lapis lazuli.
 enchanting = true
+# Brewing stands turn water bottles into potions.
+brewing = true
 # Anvils repair, combine, and rename, and they wear out.
 anvils = true
 # Water and lava flow, and buckets work.

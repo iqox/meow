@@ -120,7 +120,7 @@ pub use firework::{
 pub use form::{
     Answers, BUSY_CLIENT_PATIENCE_TICKS, Confirm, MAX_PENDING_FORMS, Menu, Question, Questions,
 };
-pub use furnace::Furnace;
+pub use furnace::{BREW_TICKS, BrewingStand, Furnace};
 pub use generators::{FLAT_GENERATOR, GeneratorBlocks, GeneratorPlans, Generators};
 pub use health::{
     DEFAULT_MAX_HEALTH, HIGHEST_MAX_HEALTH, KILL_CREDIT_TICKS, RESPAWN_PROTECTION_TICKS,

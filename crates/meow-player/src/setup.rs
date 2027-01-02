@@ -33,10 +33,11 @@ pub enum Feature {
     Frames,
     Paintings,
     Fire,
+    Brewing,
 }
 
 impl Feature {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Combat,
         Self::Projectiles,
         Self::Hunger,
@@ -54,6 +55,7 @@ impl Feature {
         Self::Frames,
         Self::Paintings,
         Self::Fire,
+        Self::Brewing,
     ];
 }
 

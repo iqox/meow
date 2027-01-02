@@ -62,6 +62,7 @@ Parts of the game that come with the server. Each switch is on by default. `fals
 | `crafting` | Recipes of the game, by hand, at the crafting table, and netherite upgrades and armour trims at the smithing table |
 | `furnaces` | Furnaces, blast furnaces, and smokers cook |
 | `enchanting` | The enchanting table offers enchantments for levels and lapis lazuli |
+| `brewing` | Brewing stands turn water bottles into potions, with blaze powder as fuel |
 | `anvils` | Anvils repair, combine, and rename, and they wear out |
 | `liquids` | Water and lava flow, and buckets work |
 | `gravity` | Sand, gravel, and concrete powder fall |

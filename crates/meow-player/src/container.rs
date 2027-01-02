@@ -11,7 +11,9 @@ use meow_world::{ITEM_TAG_FIELD, World, column_position};
 
 use crate::bed::{BED, bed_data};
 use crate::frame::frame_data;
-use crate::furnace::{FURNACE_SLOTS, Furnace, Heat, RESULT_SLOT};
+use crate::furnace::{
+    BREWING_ID, BREWING_SLOTS, BrewingStand, FURNACE_SLOTS, Furnace, Heat, RESULT_SLOT,
+};
 use crate::inventory::{ContainerItems, ContainerSlot, PlayerInventory};
 use crate::placement::is_skull;
 use crate::session::{BlockEffect, neighbour};
@@ -62,6 +64,7 @@ pub(crate) enum ContainerKind {
     Furnace,
     BlastFurnace,
     Smoker,
+    BrewingStand,
 }
 
 impl ContainerKind {
@@ -75,6 +78,7 @@ impl ContainerKind {
             "furnace" => Some(Self::Furnace),
             "blast_furnace" => Some(Self::BlastFurnace),
             "smoker" => Some(Self::Smoker),
+            "brewing_stand" => Some(Self::BrewingStand),
             "barrel" => Some(Self::Barrel),
             "chest" | "trapped_chest" => Some(Self::Chest),
             "ender_chest" => Some(Self::EnderChest),
@@ -97,6 +101,7 @@ impl ContainerKind {
             Self::Furnace => "Furnace",
             Self::BlastFurnace => "BlastFurnace",
             Self::Smoker => "Smoker",
+            Self::BrewingStand => BREWING_ID,
         }
     }
 
@@ -106,11 +111,13 @@ impl ContainerKind {
             Self::Furnace => Some(Station::Furnace),
             Self::BlastFurnace => Some(Station::BlastFurnace),
             Self::Smoker => Some(Station::Smoker),
+            Self::BrewingStand => Some(Station::BrewingStand),
         }
     }
 
     const fn slots(self) -> usize {
         match self.station() {
+            Some(Station::BrewingStand) => BREWING_SLOTS,
             Some(_) => FURNACE_SLOTS,
             None => CONTAINER_SLOTS,
         }
@@ -126,7 +133,9 @@ impl ContainerKind {
             (Self::Barrel, false) => SOUND_BARREL_CLOSE,
             (Self::ShulkerBox, true) => SOUND_SHULKER_BOX_OPEN,
             (Self::ShulkerBox, false) => SOUND_SHULKER_BOX_CLOSE,
-            (Self::Furnace | Self::BlastFurnace | Self::Smoker, _) => return None,
+            (Self::Furnace | Self::BlastFurnace | Self::Smoker | Self::BrewingStand, _) => {
+                return None;
+            }
         })
     }
 }
@@ -451,9 +460,12 @@ impl Containers {
         updates
     }
 
-    pub(crate) fn furnace(&self, world: &World, position: [i32; 3]) -> Option<Furnace> {
-        let station = ContainerKind::at(&self.catalog.blocks, world, position)?.station()?;
-        let mut slots = [const { None }; FURNACE_SLOTS];
+    fn kept<const SLOTS: usize>(
+        &self,
+        world: &World,
+        position: [i32; 3],
+    ) -> Option<([Option<ItemStack>; SLOTS], Heat)> {
+        let mut slots = [const { None }; SLOTS];
         let data = world.block_data(position);
         for stored in data.into_iter().flat_map(|data| stored_items(data)) {
             let slot = slots.get_mut(slot_of(stored)?)?;
@@ -464,7 +476,70 @@ impl Containers {
             }
         }
         let heat = data.map(|data| Heat::read(data)).unwrap_or_default();
-        let [ingredient, fuel, result] = slots;
+        Some((slots, heat))
+    }
+
+    pub(crate) fn brewing_stand(&self, world: &World, position: [i32; 3]) -> Option<BrewingStand> {
+        let kind = ContainerKind::at(&self.catalog.blocks, world, position)?;
+        let ([reagent, left, middle, right, fuel], heat) =
+            (kind == ContainerKind::BrewingStand).then(|| self.kept(world, position))??;
+        Some(BrewingStand {
+            reagent,
+            bottles: [left, middle, right],
+            fuel,
+            brews_left: heat.burn_left,
+            brews_total: heat.burn_total,
+            brewed: heat.cooked,
+        })
+    }
+
+    pub(crate) fn set_brewing_stand(
+        &mut self,
+        world: &mut World,
+        position: [i32; 3],
+        stand: &BrewingStand,
+    ) -> bool {
+        if self.brewing_stand(world, position).is_none() {
+            return false;
+        }
+        let [left, middle, right] = &stand.bottles;
+        let slots = [&stand.reagent, left, middle, right, &stand.fuel];
+        let heat = Heat {
+            is_brewing_stand: true,
+            burn_left: stand.brews_left,
+            burn_total: stand.brews_total,
+            cooked: stand.brewed,
+        };
+        let Some(is_new) = self.keep(world, position, &slots, heat) else {
+            return false;
+        };
+        let is_filled = [left, middle, right].map(Option::is_some);
+        if self.show_bottles(world, position, is_filled) || is_new {
+            self.changed.push(position);
+        }
+        true
+    }
+
+    fn show_bottles(&self, world: &mut World, position: [i32; 3], is_filled: [bool; 3]) -> bool {
+        let palette = &self.catalog.blocks;
+        let Some(state) = world.block(position).and_then(|block| palette.state(block)) else {
+            return false;
+        };
+        let mut states = (*state.states).clone();
+        for (slot, is_filled) in ["a", "b", "c"].into_iter().zip(is_filled) {
+            let name = format!("brewing_stand_slot_{slot}_bit");
+            states.insert(name, NbtTag::Byte(is_filled.into()));
+        }
+        states != *state.states
+            && palette
+                .hash(&state.name, &states)
+                .is_some_and(|block| world.set_state(position, block).is_ok())
+    }
+
+    pub(crate) fn furnace(&self, world: &World, position: [i32; 3]) -> Option<Furnace> {
+        let station = ContainerKind::at(&self.catalog.blocks, world, position)?.station()?;
+        let ([ingredient, fuel, result], heat) =
+            station.is_furnace().then(|| self.kept(world, position))??;
         Some(Furnace {
             station,
             ingredient,
@@ -487,43 +562,52 @@ impl Containers {
             return false;
         };
         let slots = [&furnace.ingredient, &furnace.fuel, &furnace.result];
-        let is_possible = slots.iter().copied().flatten().all(|stack| {
-            let max = u16::from(self.catalog.stack_sizes.max(stack.network_id));
-            (1..=max).contains(&stack.count)
-        });
-        if before.station != furnace.station || !is_possible {
-            return false;
-        }
-        let Some(kind) = ContainerKind::at(&self.catalog.blocks, world, position) else {
-            return false;
-        };
-        let data = world.block_data(position).map(|data| (**data).clone());
-        let is_new = data.is_none();
-        let mut data = data.unwrap_or_else(|| empty_data(kind.id()));
-        for (slot, stack) in slots.iter().enumerate() {
-            match with_stored(&data, slot, stack.as_ref(), &self.catalog) {
-                Ok(next) => data = next,
-                Err(_) => return false,
-            }
-        }
         let heat = Heat {
+            is_brewing_stand: false,
             burn_left: furnace.burn_left,
             burn_total: furnace.burn_total,
             cooked: furnace.cooked,
         };
-        let Some(data) = heat.write(data) else {
-            return false;
-        };
-        let is_changed = match world.block_data(position) {
-            Some(stored) => **stored != data,
-            None => heat != Heat::default() || slots.iter().any(|stack| stack.is_some()),
-        };
-        if is_changed && world.set_block_data(position, data).is_err() {
+        if before.station != furnace.station {
             return false;
         }
-        let is_shown = is_changed && is_new;
-        if self.show_fire(world, position, furnace.burn_left > 0) || is_shown {
+        let Some(is_new) = self.keep(world, position, &slots, heat) else {
+            return false;
+        };
+        if self.show_fire(world, position, furnace.burn_left > 0) || is_new {
             self.changed.push(position);
+        }
+        true
+    }
+
+    fn keep(
+        &mut self,
+        world: &mut World,
+        position: [i32; 3],
+        slots: &[&Option<ItemStack>],
+        heat: Heat,
+    ) -> Option<bool> {
+        let is_possible = slots.iter().copied().flatten().all(|stack| {
+            let max = u16::from(self.catalog.stack_sizes.max(stack.network_id));
+            (1..=max).contains(&stack.count)
+        });
+        is_possible.then_some(())?;
+        let kind = ContainerKind::at(&self.catalog.blocks, world, position)?;
+        let data = world.block_data(position).map(|data| (**data).clone());
+        let is_new = data.is_none();
+        let mut data = data.unwrap_or_else(|| empty_data(kind.id()));
+        for (slot, stack) in slots.iter().enumerate() {
+            data = with_stored(&data, slot, stack.as_ref(), &self.catalog).ok()?;
+        }
+        let data = heat.write(data)?;
+        let is_changed = match world.block_data(position) {
+            Some(stored) => **stored != data,
+            None => {
+                heat.burn_left > 0 || heat.cooked > 0 || slots.iter().any(|stack| stack.is_some())
+            }
+        };
+        if is_changed {
+            world.set_block_data(position, data).ok()?;
         }
         if let Some(container) = self.open.get_mut(&position) {
             for (slot, stack) in slots.iter().enumerate() {
@@ -533,7 +617,7 @@ impl Containers {
                 }
             }
         }
-        true
+        Some(is_changed && is_new)
     }
 
     fn show_fire(&self, world: &mut World, position: [i32; 3], is_lit: bool) -> bool {
@@ -613,7 +697,8 @@ impl Containers {
             ContainerKind::Barrel
             | ContainerKind::Furnace
             | ContainerKind::BlastFurnace
-            | ContainerKind::Smoker => return false,
+            | ContainerKind::Smoker
+            | ContainerKind::BrewingStand => return false,
             ContainerKind::ShulkerBox => {
                 let data = world.block_data(position);
                 let face = data.and_then(|data| data.get(BOX_FACING)?.as_i8());

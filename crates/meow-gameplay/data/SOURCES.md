@@ -4,6 +4,8 @@
 
 `tags.txt` (SHA-256 `d535cd1b695868c2ab7bdecdc8949e6bf3bd71a2da2ca997b86c10b9f53e0af6`) holds the eleven tags those recipes use and, from the tag table of Dragonfly, the three of the armour trims. The membership comes from `ItemStack.getTags()` on the same official server and agrees with the previous Dragonfly table.
 
+`brewing.txt` (SHA-256 `deae9063eb3c7a32f3f6e5083cbba69845625b5e68be95bb2754c8b84571e419`) lists the 72 potion mixes: the number of the potion, the reagent, and the number of the result. They are the same for drinkable, splash, and lingering potions, and come from the potion table of the same Dragonfly commit.
+
 The twelve netherite upgrades and the armour trims of the smithing table, in `src/crafting.rs`, follow the recipe table of the same Dragonfly commit named below.
 
 A line of `recipes.txt` is the name, the priority, the size (`any` when the order does not matter), the ingredients, `>`, and the results with their count. `-` is an empty place, `#` starts a tag, and `=` gives the metadata of an item that has several variants. After the result count, `@` introduces the result's network NBT in hexadecimal. The hashes are of the files with Unix line endings.

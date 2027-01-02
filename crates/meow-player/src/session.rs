@@ -335,7 +335,7 @@ struct OpenWindow {
 
 impl OpenWindow {
     fn bench(&self) -> Option<Station> {
-        self.station.filter(|station| !station.is_furnace())
+        self.station.filter(|station| !station.is_machine())
     }
 
     fn kind(&self) -> u8 {

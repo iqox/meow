@@ -1196,6 +1196,7 @@ fn is_wanted(gameplay: &GameplayConfig, feature: Feature) -> bool {
         Feature::Frames => gameplay.frames,
         Feature::Paintings => gameplay.paintings,
         Feature::Fire => gameplay.fire,
+        Feature::Brewing => gameplay.brewing,
     }
 }
 

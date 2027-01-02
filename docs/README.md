@@ -25,6 +25,7 @@
 - Bows, crossbows, tridents, pearls, fishing, splash potions, lingering potions, wind charges, firework rockets, experience bottles, snowballs, and eggs
 - Crafting by hand and at the crafting table, furnaces, blast furnaces, and smokers, with the recipes of the game
 - Enchanting tables with bookshelves, and anvils that repair, combine, and rename
+- Brewing stands with every potion of the game
 - Water and lava that flow, buckets, sand that falls, and crops that grow
 - Beds, where everyone sleeping skips the night and where players appear after dying
 - Item frames, glow item frames, and paintings

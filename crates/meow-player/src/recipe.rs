@@ -3,8 +3,8 @@ use std::sync::Arc;
 use meow_binary::Reader;
 use meow_nbt::{NbtEncoding, NbtTag};
 use meow_protocol::{
-    CraftingData, CraftingRecipe, ItemStack, RecipeIngredient, RecipeShape, SmithingRecipe,
-    SpawnCatalog,
+    BrewingRecipe, CraftingData, CraftingRecipe, ItemStack, RecipeIngredient, RecipeShape,
+    SmithingRecipe, SpawnCatalog,
 };
 use thiserror::Error;
 
@@ -84,6 +84,12 @@ pub enum Recipe {
         template: Ingredient,
         result: Option<Product>,
     },
+    Brewing {
+        name: String,
+        input: Ingredient,
+        reagent: Ingredient,
+        result: Product,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
@@ -132,6 +138,7 @@ impl RecipeBook {
         let mut known = Vec::with_capacity(recipes.len());
         let mut shown = Vec::with_capacity(recipes.len());
         let mut smithing = Vec::new();
+        let mut brewing = Vec::new();
         for (network_id, recipe) in (1..).zip(recipes) {
             let described = Described::from(recipe);
             let refuse = |reason: String| RecipeError {
@@ -153,6 +160,7 @@ impl RecipeBook {
                         name: described.name,
                     });
                 }
+                (Station::BrewingStand, _) => brewing.extend(brewing_recipe(&recipe)),
                 _ => shown.push(CraftingRecipe {
                     network_id,
                     shape: recipe.shape,
@@ -170,6 +178,7 @@ impl RecipeBook {
             packet: Arc::new(CraftingData {
                 recipes: shown,
                 smithing,
+                brewing,
                 shield_runtime_id: catalog.creative.shield_runtime_id,
             }),
         })
@@ -188,6 +197,27 @@ impl RecipeBook {
     pub fn packet(&self) -> &Arc<CraftingData> {
         &self.packet
     }
+}
+
+fn brewing_recipe(recipe: &KnownRecipe) -> Option<BrewingRecipe> {
+    let [
+        Some(KnownIngredient::Item { network_id, data }),
+        Some(KnownIngredient::Item {
+            network_id: reagent,
+            ..
+        }),
+    ] = recipe.ingredients.as_slice()
+    else {
+        return None;
+    };
+    let result = recipe.results.first()?;
+    Some(BrewingRecipe {
+        input: *network_id,
+        input_data: data.map(u32::cast_signed),
+        reagent: *reagent,
+        output: result.network_id,
+        output_data: result.metadata.cast_signed(),
+    })
 }
 
 struct Described {
@@ -245,6 +275,19 @@ impl From<Recipe> for Described {
                 station,
                 shape: None,
                 ingredients: vec![Some(ingredient)],
+                results: vec![result],
+                priority: 0,
+            },
+            Recipe::Brewing {
+                name,
+                input,
+                reagent,
+                result,
+            } => Self {
+                name,
+                station: Station::BrewingStand,
+                shape: None,
+                ingredients: vec![Some(input), Some(reagent)],
                 results: vec![result],
                 priority: 0,
             },

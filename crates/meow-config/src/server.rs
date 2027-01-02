@@ -77,6 +77,7 @@ pub struct GameplayConfig {
     pub beds: bool,
     pub frames: bool,
     pub paintings: bool,
+    pub brewing: bool,
     pub fire: bool,
 }
 
@@ -100,6 +101,7 @@ impl Default for GameplayConfig {
             beds: true,
             frames: true,
             paintings: true,
+            brewing: true,
             fire: true,
         }
     }

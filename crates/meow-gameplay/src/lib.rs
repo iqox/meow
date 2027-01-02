@@ -4,6 +4,7 @@
 pub mod anvils;
 pub mod beds;
 mod bone_meal;
+pub mod brewing;
 pub mod combat;
 pub mod crafting;
 pub mod enchanting;
@@ -83,6 +84,7 @@ pub fn with_appetite(
             Feature::Frames => unless_brought(after, &modules, frames::module),
             Feature::Paintings => unless_brought(after, &modules, paintings::module),
             Feature::Fire => unless_brought(after, &modules, fire::module),
+            Feature::Brewing => unless_brought(after, &modules, brewing::module),
         };
     }
     before.prepare_in(setup)?;

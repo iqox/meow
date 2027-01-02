@@ -1301,7 +1301,7 @@ fn location_of(reference: &SlotRef, station: Option<Station>) -> Option<Location
             Some(Location::Slot(index))
         }
         CONTAINER_LEVEL_ENTITY | CONTAINER_BARREL | CONTAINER_SHULKER_BOX
-            if !station.is_some_and(Station::is_furnace) =>
+            if !station.is_some_and(Station::is_machine) =>
         {
             Some(Location::Container(index))
         }
@@ -1313,11 +1313,10 @@ fn location_of(reference: &SlotRef, station: Option<Station>) -> Option<Location
         }
         container => {
             let station = station?;
-            let furnace_slot = station.furnace_slot(container);
+            let machine_slot = station.machine_slot(container, index);
             let cell = station.grid_cell(container, reference.slot);
-            cell.map(Location::Grid).or(furnace_slot
-                .filter(|slot| *slot == index)
-                .map(Location::Container))
+            cell.map(Location::Grid)
+                .or(machine_slot.map(Location::Container))
         }
     }
 }

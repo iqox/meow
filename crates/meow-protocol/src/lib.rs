@@ -189,6 +189,10 @@ pub use inventory::{
     MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment, SlotInfo, SlotRef, StackAction,
     StackOutcome, StackRequest, StackResponse,
 };
+pub use inventory::{
+    CONTAINER_BREWING_BOTTLE, CONTAINER_BREWING_FUEL, CONTAINER_BREWING_REAGENT,
+    CONTAINER_TYPE_BREWING_STAND,
+};
 pub use item::{
     Armour, ArmourTable, BlockEntry, BlockPalette, BlockState, CollisionBox, CollisionShapes,
     CreativeContent, CreativeGroup, CreativeItem, DEFAULT_MAX_STACK_SIZE, EquipmentSlot,
@@ -216,7 +220,9 @@ pub use player::{
     MobArmourEquipment, MoveActorAbsolute, PLAYER_LIST_COLOUR, PlayerList, PlayerListEntry,
     RemoveActor, rotation_byte,
 };
-pub use recipe::{CraftingData, CraftingRecipe, RecipeIngredient, RecipeShape, SmithingRecipe};
+pub use recipe::{
+    BrewingRecipe, CraftingData, CraftingRecipe, RecipeIngredient, RecipeShape, SmithingRecipe,
+};
 pub use skin::{
     ClientControls, DevicePlatform, MAX_ANIMATION_TYPE, MAX_EXPRESSION_TYPE, MAX_PERSONA_PIECES,
     MAX_PIECE_TINTS, MAX_SKIN_ANIMATIONS, MAX_SKIN_SIDE, PersonaPiece, PieceTint, Skin,
