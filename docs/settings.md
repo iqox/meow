@@ -66,7 +66,7 @@ Parts of the game that come with the server. Each switch is on by default. `fals
 | `anvils` | Anvils repair, combine, and rename, and they wear out |
 | `liquids` | Water and lava flow, and buckets work |
 | `gravity` | Sand, gravel, and concrete powder fall |
-| `plants` | Hoes till the ground, shovels make paths, axes strip logs, bone meal makes plants grow, water and rain wet farmland and landing on it ruins it, crops need light, leaves without a tree wither, and crops, trees, melons, pumpkins, berries, nether wart, sugar cane, and cactus grow |
+| `plants` | Hoes till the ground, shovels make paths, axes strip logs, bone meal makes plants grow, water and rain wet farmland and landing on it ruins it, crops need light, leaves without a tree wither, and crops, trees, melons, pumpkins, berries, nether wart, sugar cane, and cactus grow. Bare copper oxidizes over time, honeycomb waxes it, and axes scrape it |
 | `beds` | Sleeping skips the night and sets where a player appears after dying |
 | `frames` | Item frames and glow item frames show an item, turn it, and give it back |
 | `paintings` | Paintings hang on walls and break when hit |

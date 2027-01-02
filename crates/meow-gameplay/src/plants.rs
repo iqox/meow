@@ -3,7 +3,7 @@ use meow_protocol::GameMode;
 use meow_world::BlockSet;
 
 use crate::bone_meal::{BONE_MEAL, fertilize, pick};
-use crate::copper;
+use crate::copper::{self, CopperAges};
 use crate::leaves::{is_leaves, loosen_around, wither};
 use crate::light::{is_bright, sees_sky};
 use crate::trees::{self, is_sapling, tree};
@@ -61,6 +61,7 @@ const STRIPPING_SOUND: &str = "use.wood";
 #[derive(Default)]
 pub struct Plants {
     growing: BlockSet,
+    copper: CopperAges,
 }
 
 #[must_use]
@@ -72,6 +73,7 @@ impl Module for Plants {
     type Player = ();
 
     fn started(&mut self, level: &mut Control<'_, Self>) {
+        self.copper = CopperAges::of(level);
         self.growing = level.blocks_named(|name| {
             CROPS.contains(&name)
                 || STALKS.contains(&name)
@@ -79,6 +81,7 @@ impl Module for Plants {
                 || is_sapling(name)
                 || is_leaves(name)
                 || [WART, BUSH, COCOA, FARMLAND].contains(&name)
+                || copper::can_age(level, name)
         });
     }
 
@@ -131,6 +134,10 @@ impl Module for Plants {
             };
             if is_leaves(name) {
                 wither(level, position, block);
+                continue;
+            }
+            if let Some(age) = self.copper.of_block(block) {
+                self.copper.weather(level, position, age);
                 continue;
             }
             if name == FARMLAND {

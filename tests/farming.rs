@@ -704,3 +704,54 @@ fn both_halves_of_a_copper_door_are_waxed_while_sneaking() {
         server.press(ana, INPUT_STOP_SNEAKING);
     }
 }
+
+#[test]
+fn bare_copper_grows_old_and_keeps_its_shape() {
+    let (mut server, _) = farm(None);
+    let [x, y, z] = NEAR;
+    let mut rows = Vec::new();
+    for (row, block) in (0..).zip([
+        "cut_copper_stairs",
+        "waxed_copper",
+        "copper_ore",
+        "raw_copper_block",
+        "copper_chest",
+        "oxidized_copper",
+    ]) {
+        let place = [x + row * 6, y + 1, z + 4];
+        fill(&mut server, place, place, block);
+        rows.push((place, server.block_at(place).map(str::to_owned)));
+    }
+    let mut seen = Vec::new();
+    for _ in 0..4_000 {
+        server.ticks(100);
+        let now = server.block_at(rows[0].0).unwrap().to_owned();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        if seen.len() == 4 {
+            break;
+        }
+    }
+    let ages = ["", "exposed_", "weathered_", "oxidized_"];
+    assert_eq!(
+        seen,
+        ages.map(|age| format!("minecraft:{age}cut_copper_stairs"))
+    );
+    for (place, before) in &rows[1..] {
+        assert_eq!(server.block_at(*place).map(str::to_owned), *before);
+    }
+}
+
+#[test]
+fn copper_waits_for_its_younger_neighbours() {
+    let (mut server, _) = farm(None);
+    let [x, y, z] = NEAR;
+    let (old, young) = ([x, y + 1, z], [x + 4, y + 1, z]);
+    fill(&mut server, old, old, "weathered_copper");
+    for _ in 0..300 {
+        fill(&mut server, young, young, "copper_block");
+        server.ticks(100);
+        assert_eq!(server.block_at(old), Some("minecraft:weathered_copper"));
+    }
+}
