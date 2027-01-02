@@ -31,8 +31,7 @@ pub(crate) fn plant_block(blocks: &BlockPalette, item: &ItemStack) -> Option<Nbt
     let pottable = (name.ends_with("_sapling") && name != "bamboo_sapling")
         || matches!(
             name,
-            "acacia_sapling"
-                | "sapling"
+            "sapling"
                 | "mangrove_propagule"
                 | "bamboo"
                 | "azalea"
@@ -44,6 +43,7 @@ pub(crate) fn plant_block(blocks: &BlockPalette, item: &ItemStack) -> Option<Nbt
                 | "dead_bush"
                 | "fern"
                 | "dandelion"
+                | "golden_dandelion"
                 | "yellow_flower"
                 | "red_flower"
                 | "poppy"

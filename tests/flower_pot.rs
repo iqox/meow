@@ -177,3 +177,18 @@ fn pot_spills_one_plant_when_inventory_is_full_or_it_breaks() {
     assert_eq!(carried(&server, ana), 0);
     assert_eq!(dropped(&server), 1);
 }
+
+#[test]
+fn an_empty_pot_lets_other_blocks_be_placed_and_takes_the_golden_dandelion() {
+    let (mut server, ana) = setup(GameMode::Survival);
+    assert!(server.hold(ana, "stone", 1));
+    click(&mut server, ana);
+    let [x, y, z] = POT;
+    assert_eq!(server.block_at([x, y + 1, z]), Some("minecraft:stone"));
+    assert_eq!(plant(&server), None);
+    server.console("clear Ana");
+    assert!(server.hold(ana, "golden_dandelion", 1));
+    server.ticks(20);
+    click(&mut server, ana);
+    assert_eq!(plant(&server), Some("minecraft:golden_dandelion"));
+}

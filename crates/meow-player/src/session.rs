@@ -3485,8 +3485,16 @@ impl PlaySession {
         else {
             return false;
         };
-        if (self.pose.sneaking && self.inventory.held().is_some())
+        let held = self.inventory.held();
+        let data = world.block_data(position);
+        let is_idle_pot = self.has_name(block, FLOWER_POT)
+            && data.is_none_or(|data| data.get(PLANT).is_none())
+            && held
+                .and_then(|item| plant_block(&self.blocks, item))
+                .is_none();
+        if (self.pose.sneaking && held.is_some())
             || self.game_mode == GameMode::Spectator
+            || is_idle_pot
         {
             return false;
         }
