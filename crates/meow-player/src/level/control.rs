@@ -1645,8 +1645,19 @@ impl Level {
             if let Some(block) = choose(position, current).filter(|block| *block != current) {
                 let state = self.catalog.blocks.state(block);
                 let name = &state.ok_or(EditError::UnknownBlock(block))?.name;
-                let data = new_block_data(name);
-                self.put_block(position, block, data)?;
+                if crate::campfire::is_campfire(name)
+                    && self
+                        .catalog
+                        .blocks
+                        .state(current)
+                        .is_some_and(|current| &current.name == name)
+                {
+                    self.world.set_state(position, block)?;
+                    self.record_change(position, None);
+                } else {
+                    let data = new_block_data(name);
+                    self.put_block(position, block, data)?;
+                }
                 changed += 1;
             }
         }
@@ -1694,6 +1705,7 @@ impl Level {
         let stops_music = crate::jukebox::has_record(&self.world, position);
         self.world.drain(position)?;
         self.world.set(position, block)?;
+        self.campfires.remove(&position);
         if stops_music {
             self.effects
                 .push((None, crate::jukebox::stop_music(position)));

@@ -86,7 +86,7 @@ use crate::sign::{faces_front, is_sign, is_waxed, sign_block, treated, with_text
 use crate::sponge::{SPONGE, absorb, absorb_sound, water_to_absorb};
 use crate::station::{Craftwork, EnchantOffer, MAX_ENCHANT_OFFERS, Offers, PlayerBench, Station};
 use crate::stored_item::write_item;
-use crate::stored_item::{item_named, slot_of};
+use crate::stored_item::{StoredStack, item_named, read_stored, slot_of};
 use crate::support::holds_bed;
 use crate::support::{attached_block, is_supported};
 
@@ -3149,6 +3149,7 @@ impl PlaySession {
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
                     || self.use_item_holding_block(world, dropped, around, use_item, out)
+                    || self.use_campfire(world, around, use_item, out)
                     || self.use_bell(world, around, use_item, out)
                     || self.use_block(world, around, use_item, out)
                     || self.fill_bottle(world, dropped, around, use_item, out);
@@ -3647,6 +3648,76 @@ impl PlaySession {
                 .ok()?;
             self.inventory.spend_held();
             self.effects.push(music(position, sound));
+        }
+        self.changed.push(position);
+        Some(())
+    }
+
+    fn use_campfire(
+        &mut self,
+        world: &mut World,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let position = use_item.position;
+        if self.pose.sneaking
+            || !crate::campfire::is_lit(world, &self.catalog, position)
+            || self.held_name().and_then(crate::campfire::food).is_none()
+        {
+            return false;
+        }
+        if !self.is_repeated(use_item)
+            && self.within_reach(position)
+            && self.can_edit_blocks()
+            && around.allows(self, world, Attempt::Use(position))
+            && self.lay_food(world, position, &use_item.held).is_some()
+        {
+            self.last_use = Some((position, TICKS_BETWEEN_USES));
+            self.facts.push(Fact::Used(position));
+            send_block(world, position, out);
+        }
+        self.push_slot(self.inventory.held_slot(), out);
+        true
+    }
+
+    fn lay_food(
+        &mut self,
+        world: &mut World,
+        position: [i32; 3],
+        claimed: &meow_protocol::HeldItem,
+    ) -> Option<()> {
+        let held = self.inventory.held().filter(|held| {
+            held.lock_mode().is_none()
+                && held.network_id == claimed.network_id
+                && held.metadata == 0
+        })?;
+        let data = match world.block_data(position) {
+            Some(data) => (**data).clone(),
+            None => new_block_data(self.blocks.state(world.block(position)?)?.name.as_str())?,
+        };
+        if data.get("id").and_then(NbtTag::as_str) != Some(crate::campfire::ID) {
+            return None;
+        }
+        let NbtTag::Compound(mut fields) = data else {
+            return None;
+        };
+        let (slot, time) = crate::campfire::SLOTS.into_iter().find(|(slot, _)| {
+            fields
+                .get(*slot)
+                .is_none_or(|item| matches!(read_stored(item, &self.catalog), StoredStack::Empty))
+        })?;
+        let stack = ItemStack {
+            count: 1,
+            ..held.clone()
+        };
+        fields.insert(slot.to_owned(), write_item(&stack, &self.catalog).ok()?);
+        fields.remove(time);
+        world
+            .set_block_data(position, NbtTag::Compound(fields))
+            .ok()?;
+        if self.game_mode != GameMode::Creative {
+            self.inventory.spend_held();
         }
         self.changed.push(position);
         Some(())

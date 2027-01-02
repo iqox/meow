@@ -122,6 +122,11 @@ pub fn visible_block_data(data: &NbtTag) -> NbtTag {
     if !ITEM_HOLDERS_ON_SHOW.contains(&id) {
         visible.retain(|name, _| !HIDDEN_FIELDS.contains(&name.as_str()));
     }
+    if id == "Campfire" {
+        for time in ["ItemTime1", "ItemTime2", "ItemTime3", "ItemTime4"] {
+            visible.remove(time);
+        }
+    }
     if id == DECORATED_POT {
         visible.remove(POT_ITEM);
     }

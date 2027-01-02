@@ -68,6 +68,7 @@ mod admission;
 mod atlas;
 mod attack;
 mod blocks;
+pub(crate) mod campfire;
 pub(crate) use blocks::with_block_property;
 mod camera;
 mod control;
@@ -419,6 +420,7 @@ pub struct Level {
     effects: Vec<(Option<PlayerId>, BlockEffect)>,
     pressed: BTreeMap<[i32; 3], u64>,
     schedule: Schedule,
+    campfires: BTreeMap<[i32; 3], Option<u64>>,
     settling: Settling,
     busy_ticks: u64,
     loading: BTreeSet<[i32; 2]>,
@@ -608,6 +610,7 @@ impl Level {
             effects: Vec::new(),
             pressed: BTreeMap::new(),
             schedule: Schedule::default(),
+            campfires: BTreeMap::new(),
             settling: Settling::default(),
             busy_ticks: 0,
             loading: BTreeSet::new(),
@@ -915,6 +918,7 @@ impl Level {
         self.members = members;
         self.finish_falls();
         self.fires.store(&mut self.world, self.ticks);
+        self.store_campfires();
         self.store_moving();
         self.dropped.store_unsaved(&mut self.world);
         self.store_pending();
@@ -1036,6 +1040,17 @@ impl Level {
             self.settling.add(*pending);
         }
         self.stir_column(position);
+        let campfires: Vec<_> = self
+            .world
+            .block_data_in(position)
+            .filter(|(_, data)| {
+                data.get("id").and_then(meow_nbt::NbtTag::as_str) == Some(crate::campfire::ID)
+            })
+            .map(|(position, _)| position)
+            .collect();
+        for position in campfires {
+            self.stir_campfire(position, false);
+        }
         self.connect_old_blocks(position);
         let waiting: Vec<PlayerId> = self
             .members
@@ -2273,7 +2288,10 @@ impl Level {
         self.dropped.store_unsaved(&mut self.world);
         self.dropped
             .store_chunks(&mut self.world, |chunk| !used.contains(&chunk));
+        self.pause_campfires(is_used);
         self.world.unload_unused(&used);
+        self.campfires
+            .retain(|position, _| self.world.is_loaded(block_chunk(*position)));
         self.dropped.forget_unloaded(&self.world);
         self.paintings.forget_unloaded(&self.world);
         self.failed_columns

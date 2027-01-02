@@ -92,12 +92,25 @@ impl Level {
         }
         self.with_modules(out, |modules, level, out| {
             for awaited in due {
-                modules.tell_due(level, out, awaited);
+                if crate::campfire::is_due(awaited.owner) {
+                    if level
+                        .campfires
+                        .get(&awaited.position)
+                        .is_some_and(Option::is_some)
+                    {
+                        level.stir_campfire(awaited.position, true);
+                    }
+                } else {
+                    modules.tell_due(level, out, awaited);
+                }
             }
             let settled = level.settling.take();
             level.note_busy_blocks();
             if !settled.is_empty() {
                 level.wet_sponges(modules, &settled);
+                for &position in &settled {
+                    level.stir_campfire(position, false);
+                }
                 modules.tell_settled(level, out, &settled);
             }
         });

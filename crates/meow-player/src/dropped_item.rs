@@ -484,6 +484,9 @@ impl DroppedItems {
             Some(data) if state.is_some_and(|state| state.name == JUKEBOX) => {
                 record_in(data, &self.catalog)?.into_iter().collect()
             }
+            Some(data) if state.is_some_and(|state| crate::campfire::is_campfire(&state.name)) => {
+                crate::campfire::contents(data, &self.catalog)?
+            }
             Some(data) => known_items(data, &self.catalog)?,
             None => Vec::new(),
         };
