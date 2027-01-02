@@ -1,4 +1,4 @@
-use meow_contract::{Event, read, write};
+use meow_contract::{Event, Order, read, write};
 
 #[test]
 fn plugins_that_are_already_published_understand_the_same_bytes() {
@@ -45,4 +45,12 @@ fn plugins_that_are_already_published_understand_the_same_bytes() {
 fn a_plugin_ignores_what_a_newer_server_adds_at_the_end() {
     assert_eq!(read(&[1, 5, 9, 9]), Some(Event::Join { player: 5 }));
     assert_eq!(read::<Event>(&[1]), None);
+}
+
+#[test]
+fn a_skin_keeps_its_bytes_when_it_is_copied_at_once() {
+    let order = Order::SetSkin(5, vec![7, 200, 0], true);
+    let bytes = write(&order).unwrap();
+    assert!(bytes.ends_with(&[5, 3, 7, 200, 0, 1]), "{bytes:?}");
+    assert_eq!(read(&bytes), Some(order));
 }

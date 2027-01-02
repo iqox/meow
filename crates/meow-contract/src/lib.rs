@@ -1042,7 +1042,11 @@ pub enum Order {
     SetFlying(PlayerNumber, bool),
     SetAbsorption(PlayerNumber, f32),
     SetAlwaysShowNameTag(PlayerNumber, bool),
-    SetSkin(PlayerNumber, Vec<u8>, bool),
+    SetSkin(
+        PlayerNumber,
+        #[serde(serialize_with = "at_once")] Vec<u8>,
+        bool,
+    ),
     ShowForm(PlayerNumber, u32, String, Vec<FormField>),
     CloseForms(PlayerNumber),
     SetNaturalRegeneration(PlayerNumber, bool),
