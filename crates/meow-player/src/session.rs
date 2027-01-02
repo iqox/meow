@@ -432,6 +432,7 @@ pub struct PlaySession {
     changed: Vec<[i32; 3]>,
     effects: Vec<BlockEffect>,
     last_use: Option<([i32; 3], u8)>,
+    page_pause: u8,
     items: Arc<[ItemEntry]>,
     bottle_items: Option<(i16, i16)>,
     written_sign: Option<OpenSign>,
@@ -526,6 +527,7 @@ impl PlaySession {
             changed: Vec::new(),
             effects: Vec::new(),
             last_use: None,
+            page_pause: 0,
             items: Arc::clone(&catalog.items),
             bottle_items: bottle_items(&catalog.items),
             written_sign: None,
@@ -1966,6 +1968,7 @@ impl PlaySession {
         self.using = self
             .using
             .map(|(item, ticks)| (item, ticks.saturating_add(1)));
+        self.page_pause = self.page_pause.saturating_sub(1);
         self.last_use = self
             .last_use
             .and_then(|(position, ticks)| Some((position, ticks.checked_sub(1)?)))
@@ -3787,7 +3790,7 @@ impl PlaySession {
         if !self.is_lectern_at(world, position)
             || !self.within_reach(position)
             || self.game_mode == GameMode::Spectator
-            || self.last_use.is_some_and(|(last, _)| last == position)
+            || self.page_pause > 0
         {
             return;
         }
@@ -3795,7 +3798,7 @@ impl PlaySession {
         let Some(next) = data.and_then(|data| at_page(data, turn.page, &self.catalog)) else {
             return;
         };
-        self.last_use = Some((position, TICKS_BETWEEN_PAGES));
+        self.page_pause = TICKS_BETWEEN_PAGES;
         if around.allows(self, world, Attempt::Use(position))
             && world.set_block_data(position, next).is_ok()
         {

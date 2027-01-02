@@ -345,3 +345,49 @@ fn framed_and_shelved_books_hide_their_pages() {
         );
     }
 }
+
+#[test]
+fn pages_of_many_lecterns_share_one_pause() {
+    let (mut server, ana) = writer();
+    let bea = server.join("Bea");
+    for page in 0..50 {
+        edit(&mut server, ana, replace(page, &"word ".repeat(66)));
+    }
+    let book = server.player(ana).unwrap().inventory().held().cloned();
+    assert_eq!(server.level_mut().install(Give(ana, book.unwrap())), Ok(()));
+    server.start();
+    server.console("fill 2 64 0 2 64 3 lectern");
+    server.ticks(5);
+    let lecterns = [0, 1, 2, 3].map(|z| [2, 64, z]);
+    for (slot, position) in (0..).zip(lecterns) {
+        server.select(ana, slot);
+        server.click_block(ana, position);
+        server.ticks(5);
+    }
+    server.packets(bea);
+    for page in 0..20 {
+        for position in lecterns {
+            let pages = 50;
+            let page = page % 2 + 1;
+            server.send(
+                ana,
+                GamePacket::PageTurn(PageTurn {
+                    page,
+                    pages,
+                    position,
+                }),
+            );
+        }
+        server.tick();
+    }
+    let (mut turns, mut size) = (0, 0);
+    for packet in server.packets(bea) {
+        if matches!(packet, GamePacket::BlockActorData(_)) {
+            let mut bytes = BytesMut::new();
+            assert_eq!(packet.encode(&mut bytes), Ok(()));
+            turns += 1;
+            size += bytes.len();
+        }
+    }
+    assert!((1..=4).contains(&turns), "{turns} page turns, {size} bytes");
+}
