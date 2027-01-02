@@ -673,3 +673,61 @@ fn restoring_a_player_restores_where_it_comes_back() {
     });
     assert_eq!(place(&mut server), Some(SPAWN));
 }
+
+fn ray(server: &mut TestServer, id: PlayerId, cause: Cause) {
+    with(server, id, move |player| {
+        player.hurt(60.0, cause);
+    });
+}
+
+#[test]
+fn a_totem_in_either_hand_saves_its_owner_once() {
+    let (mut server, ana) = arena(fighting());
+    let luis = server.join("Luis");
+    server.ticks(2);
+    assert!(server.hold(ana, "totem_of_undying", 1));
+    server.packets(luis);
+    ray(&mut server, ana, Cause::Other("ray"));
+    assert!(is_alive(&server, ana));
+    assert_eq!(health(&server, ana), 1.0);
+    let held = server
+        .player(ana)
+        .and_then(|player| player.inventory().held());
+    assert!(held.is_none());
+    let seen = server.packets(luis);
+    assert!(seen.iter().any(|packet| matches!(packet,
+        GamePacket::ActorEvent(event) if event.runtime_id == ana && event.event == 65)));
+    assert!(
+        seen.iter()
+            .any(|packet| matches!(packet, GamePacket::WorldEvent(event) if event.event == 1_052))
+    );
+    server.ticks(60);
+    assert!(health(&server, ana) > 1.0);
+
+    server.console("give Ana totem_of_undying");
+    let totem = server
+        .player(ana)
+        .and_then(|player| player.inventory().held().cloned());
+    assert!(totem.is_some());
+    with(&mut server, ana, |player| {
+        player.clear_items().set_offhand(totem);
+    });
+    ray(&mut server, ana, Cause::Other("ray"));
+    assert!(is_alive(&server, ana));
+    ray(&mut server, ana, Cause::Other("ray"));
+    assert!(!is_alive(&server, ana));
+}
+
+#[test]
+fn a_totem_does_not_stop_the_void_or_a_command() {
+    for uses_command in [false, true] {
+        let (mut server, ana) = arena(fighting());
+        assert!(server.hold(ana, "totem_of_undying", 1));
+        if uses_command {
+            server.console("kill Ana");
+        } else {
+            ray(&mut server, ana, Cause::Void);
+        }
+        assert!(!is_alive(&server, ana));
+    }
+}

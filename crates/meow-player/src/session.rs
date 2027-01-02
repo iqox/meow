@@ -1407,6 +1407,22 @@ impl PlaySession {
         self.inventory_outdated = true;
     }
 
+    pub(crate) fn spend_totem(&mut self, totem: i32) -> bool {
+        let is_held = self
+            .inventory
+            .held()
+            .is_some_and(|held| held.network_id == totem);
+        if is_held {
+            self.inventory.spend_held();
+        } else if self.inventory.offhand().stack.network_id == totem {
+            self.inventory.set_item(ItemPlace::Offhand, None);
+        } else {
+            return false;
+        }
+        self.inventory_outdated = true;
+        true
+    }
+
     pub(crate) fn correct_inventory(&mut self) {
         self.inventory_outdated = true;
     }

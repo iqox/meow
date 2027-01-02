@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
 use meow_protocol::{
-    ACTOR_EVENT_DEATH, ACTOR_EVENT_HURT, ActorEvent, DeathInfo, GamePacket, ItemStack,
-    PLAYER_ACTION_RESPAWN, RESPAWN_CLIENT_READY, RESPAWN_READY, RESPAWN_SEARCHING, Respawn,
-    SOUND_BIG_FALL, SOUND_SMALL_FALL, SetActorMotion, Text, WorldSound,
+    ACTOR_EVENT_DEATH, ACTOR_EVENT_HURT, ACTOR_EVENT_TOTEM, ActorEvent, DeathInfo, GamePacket,
+    ItemStack, PLAYER_ACTION_RESPAWN, RESPAWN_CLIENT_READY, RESPAWN_READY, RESPAWN_SEARCHING,
+    Respawn, SOUND_BIG_FALL, SOUND_SMALL_FALL, SetActorMotion, Text, WORLD_EVENT_TOTEM, WorldEvent,
+    WorldSound,
 };
 use meow_world::MIN_Y;
 
 use super::{Level, LevelEvent, Member, MemberState, PlayerId, push_packets, remove_actor};
 use crate::attempt::Attempt;
 use crate::combat::{Cause, Damage, Death, Harm, WITHER};
-use crate::effect::Effect;
+use crate::effect::{ActiveEffect, Effect};
 use crate::fact::{Fact, News};
 use crate::module::{Author, Decision, MessageFormat};
 use crate::session::PlaySession;
@@ -18,6 +19,12 @@ use crate::session::PlaySession;
 pub const VOID_DEPTH: f32 = 16.0;
 
 const VOID_DAMAGE: f32 = 10.0;
+const TOTEM: &str = "minecraft:totem_of_undying";
+const TOTEM_EFFECTS: [(Effect, u32); 3] = [
+    (Effect::Regeneration, 800),
+    (Effect::FireResistance, 800),
+    (Effect::Absorption, 100),
+];
 const BURN_DAMAGE: f32 = 1.0;
 const BIG_FALL_DAMAGE: f32 = 4.0;
 const DEATH_VISIBLE_TICKS: u64 = 22;
@@ -126,12 +133,11 @@ impl Level {
         }
         let survives = health.lose(damage.amount);
         let cause = damage.cause;
-        let session = if damage.amount > 0.0 && session.bed().is_some() {
+        if damage.amount > 0.0 && session.bed().is_some() {
             self.wake(id, out);
-            self.session_mut(id)?
-        } else {
-            session
-        };
+        }
+        let survives = survives || (cause != Cause::Void && self.save_with_totem(id, out));
+        let session = self.session_mut(id)?;
         if survives {
             let mut packets = Vec::new();
             if damage.amount > 0.0 {
@@ -164,6 +170,46 @@ impl Level {
             self.end_life(id, cause, damage.weapon.clone(), out);
         }
         Some(damage)
+    }
+
+    fn save_with_totem(&mut self, id: PlayerId, out: &mut Events) -> bool {
+        let Some(totem) = self.item(TOTEM, 1).map(|totem| totem.network_id) else {
+            return false;
+        };
+        let Some(session) = self.session_mut(id) else {
+            return false;
+        };
+        if !session.spend_totem(totem) {
+            return false;
+        }
+        session.vitals_mut().spare();
+        let position = session.position();
+        let mut packets = Vec::new();
+        session.clear_effects(&mut packets);
+        for (effect, ticks) in TOTEM_EFFECTS {
+            let active = ActiveEffect {
+                effect,
+                level: 2,
+                ticks,
+                has_particles: true,
+            };
+            session.add_effect(active, &mut packets);
+        }
+        let saved = GamePacket::ActorEvent(ActorEvent {
+            runtime_id: id,
+            event: ACTOR_EVENT_TOTEM,
+            data: 0,
+        });
+        packets.push(saved.clone());
+        push_packets(id, packets, out);
+        self.show_to_viewers(id, &saved, out);
+        let sound = GamePacket::WorldEvent(WorldEvent {
+            event: WORLD_EVENT_TOTEM,
+            position,
+            data: 0,
+        });
+        self.show_around(position, sound, out);
+        true
     }
 
     pub(super) fn judge(&mut self, id: PlayerId, damage: &mut Damage) -> Decision {
