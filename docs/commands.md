@@ -52,7 +52,7 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `op <player>`, `deop <player>` | Gives or takes the operator permission |
 | `world ...` | See [worlds and copies](worlds.md) |
 | `backup now` | Copies every world, the data of the plugins, and the settings into the folder `backups` |
-| `status` | Shows the memory in use, and the players and speed of each world. A healthy world runs at 20 ticks per second |
+| `status` | Shows the version of meow and of Minecraft, the memory in use, and the players and speed of each world. A healthy world runs at 20 ticks per second |
 | `reload` | Reads `config.toml`, the folder `plugins`, and the [options of the plugins](plugins.md) again. The name, the description, the player limit, the backups, the logs, and the plugins change at once |
 | `stop` | Saves and stops the server |
 

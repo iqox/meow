@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use meow_config::{ServerConfig, WorldName};
 use meow_player::{Caller, ModuleOptions, OptionPlans, Reply, ServerRequest};
+use meow_protocol::GAME_VERSION;
 use meow_storage::{StorageError, WorldBackup, is_world};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinSet, spawn_blocking};
@@ -374,7 +375,10 @@ async fn tell_status(level: &mpsc::WeakSender<LevelCommand>, running: Duration) 
         _ => String::new(),
     };
     let running = status::uptime(running);
-    let mut replies = vec![Reply::done(format!("Running for {running}{memory}"))];
+    let mut replies = vec![Reply::done(format!(
+        "meow {} for Minecraft {GAME_VERSION}, running for {running}{memory}",
+        env!("CARGO_PKG_VERSION")
+    ))];
     let answers = timeout(STATUS_PATIENCE, ask(level, LevelCommand::Measure)).await;
     let Ok(Some(answers)) = answers else {
         replies.push(Reply::failed("The default world does not answer"));
