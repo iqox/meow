@@ -315,6 +315,7 @@ impl Level {
         packets.push(GamePacket::AvailableCommands(
             self.command_list(is_operator),
         ));
+        packets.push(GamePacket::DaylightCycle(self.settings.daylight_cycle));
         packets.push(self.shown_time());
         packets.push(compass_packet(self.settings.position));
         packets.extend(self.weather.packets());

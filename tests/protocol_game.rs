@@ -296,3 +296,17 @@ fn client_only_packets_cannot_be_encoded() {
     );
     assert_eq!(&out[..], b"keep");
 }
+
+#[test]
+fn daylight_cycle_rule_uses_the_game_rules_changed_packet() {
+    for is_running in [false, true] {
+        let mut bytes = bytes::BytesMut::new();
+        GamePacket::DaylightCycle(is_running)
+            .encode(&mut bytes)
+            .unwrap();
+        let mut expected = vec![72, 1, 15];
+        expected.extend_from_slice(b"doDayLightCycle");
+        expected.extend_from_slice(&[1, 1, u8::from(is_running)]);
+        assert_eq!(&bytes[..], &expected);
+    }
+}

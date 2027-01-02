@@ -440,6 +440,14 @@ impl Level {
             ("time", Some(Argument::Choice(action)), Some(value), _) => {
                 Ok(vec![self.change_time(action, &value, out)])
             }
+            ("time", Some(Argument::Choice("stop")), None, _) => {
+                self.set_daylight_cycle(false, out);
+                Ok(vec![Reply::done("Stopped the daylight cycle")])
+            }
+            ("time", Some(Argument::Choice("start")), None, _) => {
+                self.set_daylight_cycle(true, out);
+                Ok(vec![Reply::done("Started the daylight cycle")])
+            }
             ("effect", Some(Argument::Player(target)), Some(Argument::Choice(effect)), seconds) => {
                 let Some(effect) = Effect::named(effect) else {
                     return self.end_effects(caller, &target, out);
@@ -903,6 +911,20 @@ impl Level {
     pub(super) fn set_time(&mut self, time: i64, out: &mut Events) {
         self.settings.time = time;
         self.show_time(out);
+    }
+
+    pub(super) fn set_daylight_cycle(&mut self, is_running: bool, out: &mut Events) {
+        if self.settings.daylight_cycle == is_running {
+            return;
+        }
+        self.settings.daylight_cycle = is_running;
+        self.save_due = true;
+        self.time_changed = true;
+        let rule = GamePacket::DaylightCycle(is_running);
+        let time = self.shown_time();
+        for id in self.playing() {
+            push_packets(id, vec![rule.clone(), time.clone()], out);
+        }
     }
 
     fn show_time(&mut self, out: &mut Events) {

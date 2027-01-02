@@ -648,7 +648,7 @@ impl<M: Module> Control<'_, M> {
     }
 
     pub fn set_daylight_cycle(&mut self, is_moving: bool) {
-        self.level.settings.daylight_cycle = is_moving;
+        self.level.set_daylight_cycle(is_moving, self.out);
     }
 
     pub fn set_weather(&mut self, weather: Weather) {

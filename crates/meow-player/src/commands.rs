@@ -192,6 +192,13 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
             "time",
             "Changes or tells the time of the world",
             vec![
+                vec![Parameter::required(
+                    "cycle",
+                    Kind::Choice {
+                        name: "DaylightCycle",
+                        values: &["stop", "start"],
+                    },
+                )],
                 vec![Parameter::required("set", SET), value(0..=i32::MAX)],
                 vec![
                     Parameter::required("set", SET),

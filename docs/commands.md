@@ -33,6 +33,7 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `setworldspawn [place]` | Chooses where new players appear |
 | `spawnpoint [player] [place]` | Chooses where a player appears after dying |
 | `fill <from> <to> <block>` | Fills a zone of up to 32,768 blocks. Add `replace`, `keep`, `hollow`, or `outline`, or `replace <block>` to change only that block |
+| `time stop`, `time start` | Pauses or resumes the sun and moon in the current world. The world keeps this setting when it closes |
 | `time set <value>` | Also `time set day`, `noon`, `sunset`, `night`, `midnight`, `sunrise` |
 | `time add <value>`, `time query <daytime, day, or gametime>` | Adds to the time, or tells it |
 | `weather <clear, rain, or thunder>` | Changes the weather |

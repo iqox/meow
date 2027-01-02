@@ -207,6 +207,7 @@ pub struct UnsavedLevel {
     pub columns: Vec<UnsavedColumn>,
     pub players: Vec<UnsavedPlayer>,
     pub time: i64,
+    pub daylight_cycle: bool,
     pub spawn: Option<[i32; 3]>,
 }
 
@@ -932,6 +933,7 @@ impl Level {
             columns,
             players,
             time: self.settings.time,
+            daylight_cycle: self.settings.daylight_cycle,
             spawn: self.moved_spawn,
         })
     }
@@ -2480,6 +2482,9 @@ impl Level {
                     let commands = self.command_list(is_operator);
                     if !commands.is_empty() {
                         packets.push(GamePacket::AvailableCommands(commands));
+                    }
+                    if sequence.daylight_cycle() != self.settings.daylight_cycle {
+                        packets.push(GamePacket::DaylightCycle(self.settings.daylight_cycle));
                     }
                     packets.push(self.shown_time());
                     packets.push(camera_presets());

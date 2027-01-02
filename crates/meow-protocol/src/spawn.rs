@@ -72,6 +72,11 @@ impl SpawnSequence {
     }
 
     #[must_use]
+    pub fn daylight_cycle(&self) -> bool {
+        self.settings.daylight_cycle
+    }
+
+    #[must_use]
     pub fn later_radius(&self) -> Option<RequestChunkRadius> {
         self.later_radius
     }

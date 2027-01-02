@@ -235,6 +235,21 @@ impl Storage {
         time: i64,
         spawn: Option<[i32; 3]>,
     ) -> Result<SaveReport, StorageError> {
+        let daylight_cycle = self
+            .level
+            .as_ref()
+            .is_none_or(|kept| kept.data.daylight_cycle);
+        self.save_with_daylight_cycle(columns, players, time, spawn, daylight_cycle)
+    }
+
+    pub fn save_with_daylight_cycle(
+        &mut self,
+        columns: &[UnsavedColumn],
+        players: &[StoredPlayer],
+        time: i64,
+        spawn: Option<[i32; 3]>,
+        daylight_cycle: bool,
+    ) -> Result<SaveReport, StorageError> {
         let mut report = SaveReport::default();
         let mut records = Vec::new();
         for unsaved in columns {
@@ -250,7 +265,7 @@ impl Storage {
         if self.level.is_none() {
             self.start_level(time, spawn)?;
         }
-        let next_level = self.next_level(time, spawn)?;
+        let next_level = self.next_level(time, spawn, daylight_cycle)?;
         if !records.is_empty() {
             self.shared = Weak::new();
         }
@@ -277,15 +292,20 @@ impl Storage {
         &self,
         time: i64,
         spawn: Option<[i32; 3]>,
+        daylight_cycle: bool,
     ) -> Result<Option<KeptLevel>, LevelDataError> {
         let Some(kept) = &self.level else {
             return Ok(None);
         };
         let is_moved = spawn.is_some_and(|spawn| spawn != kept.data.spawn);
-        if !self.needs_level_write && !is_moved && time == kept.data.time {
+        if !self.needs_level_write
+            && !is_moved
+            && time == kept.data.time
+            && daylight_cycle == kept.data.daylight_cycle
+        {
             return Ok(None);
         }
-        kept.updated(time, spawn).map(Some)
+        kept.updated(time, spawn, daylight_cycle).map(Some)
     }
 
     fn start_level(&mut self, time: i64, spawn: Option<[i32; 3]>) -> Result<(), StorageError> {

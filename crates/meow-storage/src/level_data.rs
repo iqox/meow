@@ -138,9 +138,14 @@ impl KeptLevel {
         &self,
         time: i64,
         spawn: Option<[i32; 3]>,
+        daylight_cycle: bool,
     ) -> Result<Self, LevelDataError> {
         let mut compound = self.compound.clone();
         compound.insert("Time".to_owned(), NbtTag::Long(time));
+        compound.insert(
+            "dodaylightcycle".to_owned(),
+            NbtTag::Byte(i8::from(daylight_cycle)),
+        );
         if let Some([x, y, z]) = spawn {
             compound.insert("SpawnX".to_owned(), NbtTag::Int(x));
             compound.insert("SpawnY".to_owned(), NbtTag::Int(y));
@@ -149,6 +154,7 @@ impl KeptLevel {
         let (compound, bytes) = encode_compound(compound)?;
         let data = LevelData {
             time,
+            daylight_cycle,
             spawn: spawn.unwrap_or(self.data.spawn),
             ..self.data.clone()
         };

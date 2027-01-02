@@ -452,3 +452,23 @@ fn a_damaged_file_never_stops_the_storage() {
     }
     assert!(unreadable > 0);
 }
+
+#[test]
+fn saving_only_the_daylight_cycle_updates_the_world_on_disk() {
+    let folder = Folder::new("daylight-cycle");
+    let mut storage = folder.open();
+    storage.save(&[], &[], 6000, None).unwrap();
+    storage
+        .save_with_daylight_cycle(&[], &[], 6000, None, false)
+        .unwrap();
+    drop(storage);
+    let mut storage = folder.open();
+    let level = storage.level().unwrap().unwrap();
+    assert_eq!(level.time, 6000);
+    assert!(!level.daylight_cycle);
+    storage
+        .save_with_daylight_cycle(&[], &[], 6000, None, true)
+        .unwrap();
+    drop(storage);
+    assert!(folder.open().level().unwrap().unwrap().daylight_cycle);
+}

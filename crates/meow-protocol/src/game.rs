@@ -127,6 +127,7 @@ pub const ID_CRAFTING_DATA: u16 = 52;
 pub const ID_LEVEL_CHUNK: u16 = 58;
 pub const ID_BIOME_DEFINITION_LIST: u16 = 122;
 pub const ID_REQUEST_CHUNK_RADIUS: u16 = 69;
+const ID_GAME_RULES_CHANGED: u16 = 72;
 pub const ID_CHUNK_RADIUS_UPDATED: u16 = 70;
 pub const ID_SET_LOCAL_PLAYER_AS_INITIALISED: u16 = 113;
 pub const ID_NETWORK_CHUNK_PUBLISHER_UPDATE: u16 = 121;
@@ -416,6 +417,7 @@ pub enum GamePacket {
     ClientCacheStatus(bool),
     ClientCacheBlobStatus(ClientCacheBlobStatus),
     ClientCacheMissResponse(Vec<CacheBlob>),
+    DaylightCycle(bool),
 }
 
 impl GamePacket {
@@ -444,6 +446,7 @@ impl GamePacket {
             Self::BiomeDefinitionList(_) => ID_BIOME_DEFINITION_LIST,
             Self::StartGame(_) => ID_START_GAME,
             Self::SetTime(_) => ID_SET_TIME,
+            Self::DaylightCycle(_) => ID_GAME_RULES_CHANGED,
             Self::ItemRegistry(_) => ID_ITEM_REGISTRY,
             Self::RequestChunkRadius(_) => ID_REQUEST_CHUNK_RADIUS,
             Self::ChunkRadiusUpdated(_) => ID_CHUNK_RADIUS_UPDATED,
@@ -552,6 +555,9 @@ impl GamePacket {
             Self::BiomeDefinitionList(biomes) => write_biome_definitions(&mut writer, biomes)?,
             Self::StartGame(start) => write_start_game(&mut writer, start)?,
             Self::SetTime(time) => writer.write_var_i32(*time),
+            Self::DaylightCycle(is_running) => {
+                write_daylight_rule(&mut writer, "doDayLightCycle", true, *is_running)?;
+            }
             Self::ItemRegistry(items) => write_item_registry(&mut writer, items)?,
             Self::ChunkRadiusUpdated(update) => writer.write_var_i32(update.radius),
             Self::NetworkChunkPublisherUpdate(update) => {
@@ -846,11 +852,20 @@ fn write_game_rules(writer: &mut Writer<'_>, start: &StartGame) -> Result<(), Pr
         writer.write_var_u32(0);
         return Ok(());
     }
+    write_daylight_rule(writer, DAYLIGHT_CYCLE_RULE, false, false)
+}
+
+fn write_daylight_rule(
+    writer: &mut Writer<'_>,
+    name: &str,
+    is_modifiable: bool,
+    is_running: bool,
+) -> Result<(), ProtocolError> {
     writer.write_var_u32(1);
-    writer.write_str(DAYLIGHT_CYCLE_RULE)?;
-    writer.write_bool(false);
+    writer.write_str(name)?;
+    writer.write_bool(is_modifiable);
     writer.write_var_u32(BOOLEAN_RULE);
-    writer.write_bool(false);
+    writer.write_bool(is_running);
     Ok(())
 }
 

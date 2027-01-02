@@ -1064,3 +1064,37 @@ fn an_operator_fills_a_bounded_zone() {
     let far = "/fill -30000000 -64 -30000000 30000000 319 30000000 stone";
     assert_eq!(server.run(ANA, far).len(), 1);
 }
+
+#[test]
+fn time_commands_pause_and_resume_the_world_clock() {
+    let mut server = Server::playing(GameMode::Survival);
+    server.console("time start");
+    assert!(server.level.has_daylight_cycle());
+    server.tick();
+    let stopped = server.level.time();
+    for id in [ANA, LUIS] {
+        assert!(server.take(id).contains(&GamePacket::DaylightCycle(true)));
+    }
+    server.console("time stop");
+    assert!(!server.level.has_daylight_cycle());
+    for id in [ANA, LUIS] {
+        assert_eq!(
+            server.take(id),
+            [
+                GamePacket::DaylightCycle(false),
+                GamePacket::SetTime(i32::try_from(stopped).unwrap())
+            ]
+        );
+    }
+    let unsaved = server.level.take_unsaved().unwrap();
+    assert!(!unsaved.daylight_cycle);
+    assert_eq!(unsaved.time, stopped);
+    server.level.finish_save(&[], &[]);
+    for _ in 0..30 {
+        server.tick();
+    }
+    assert_eq!(server.level.time(), stopped);
+    server.console("time start");
+    server.tick();
+    assert_eq!(server.level.time(), stopped + 1);
+}

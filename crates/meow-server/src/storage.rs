@@ -82,10 +82,17 @@ pub(crate) fn run_storage(
                 columns,
                 players,
                 time,
+                daylight_cycle,
                 spawn,
             }) => {
                 let (saved_players, players) = encode_players(&players, catalog);
-                match storage.save(&columns, &players, time, spawn) {
+                match storage.save_with_daylight_cycle(
+                    &columns,
+                    &players,
+                    time,
+                    spawn,
+                    daylight_cycle,
+                ) {
                     Ok(report) => {
                         for (position, err) in &report.refused {
                             tracing::error!(?position, %err, "column not saved");
