@@ -777,3 +777,52 @@ fn liquids_advance_and_dry_one_block_per_delay() {
         );
     }
 }
+
+#[test]
+fn bottles_fill_from_a_source_and_keep_the_water() {
+    let mut rig = Rig::new(GameMode::Survival);
+    let ana = rig.ana();
+    let source = [2, GROUND + 1, 2];
+    rig.set_block(source, "water");
+    assert!(rig.server.hold(ana, "glass_bottle", 2));
+    rig.server.click_block(ana, source);
+    let player = rig.server.player(ana).unwrap();
+    assert_eq!(player.inventory().held().unwrap().count, 1);
+    let level = rig.server.level();
+    let potion = (0..36)
+        .filter_map(|slot| player.inventory().slot(slot))
+        .find(|item| level.item_name(item) == Some("minecraft:potion"))
+        .unwrap();
+    assert_eq!((potion.count, potion.metadata), (1, 0));
+    assert_eq!(rig.depth_at(source), Some(0));
+
+    rig.server.ticks(5);
+    rig.server.click_block(ana, source);
+    let held = rig.server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(rig.server.level().item_name(held), Some("minecraft:potion"));
+    assert_eq!((held.count, held.metadata), (1, 0));
+    assert_eq!(rig.depth_at(source), Some(0));
+}
+
+#[test]
+fn refused_bottle_fills_restore_the_held_slot() {
+    let position = [2, GROUND + 1, 2];
+    let zones = Zones::default().with(Zone::between(position, position), ZoneRules::protected());
+    let mut rig = Rig::with_zones(GameMode::Survival, Some(zones));
+    let ana = rig.ana();
+    rig.set_block(position, "water");
+    assert!(rig.server.hold(ana, "glass_bottle", 1));
+    rig.server.packets(ana);
+    rig.server.click_block(ana, position);
+    let held = rig.server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(
+        rig.server.level().item_name(held),
+        Some("minecraft:glass_bottle")
+    );
+    let bottle = held.network_id;
+    assert!(rig.server.packets(ana).iter().any(|packet| {
+        matches!(packet, meow_protocol::GamePacket::InventorySlot(slot)
+            if slot.slot == 0 && slot.item.stack.network_id == bottle && slot.item.stack.count == 1)
+    }));
+    assert_eq!(rig.depth_at(position), Some(0));
+}

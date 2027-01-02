@@ -379,6 +379,7 @@ pub struct PlaySession {
     effects: Vec<BlockEffect>,
     last_use: Option<([i32; 3], u8)>,
     items: Arc<[ItemEntry]>,
+    bottle_items: Option<(i16, i16)>,
     written_sign: Option<OpenSign>,
     set_aside: Vec<NbtTag>,
     mining: Arc<MiningTable>,
@@ -469,6 +470,7 @@ impl PlaySession {
             effects: Vec::new(),
             last_use: None,
             items: Arc::clone(&catalog.items),
+            bottle_items: bottle_items(&catalog.items),
             written_sign: None,
             set_aside: Vec::new(),
             mining: Arc::clone(&catalog.mining),
@@ -2984,7 +2986,8 @@ impl PlaySession {
                     || self.use_sign(world, around, use_item, out)
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
-                    || self.use_block(world, around, use_item, out);
+                    || self.use_block(world, around, use_item, out)
+                    || self.fill_bottle(world, dropped, around, use_item, out);
                 if let Some(Fact::Clicked(click)) = click.and_then(|at| self.facts.get_mut(at)) {
                     click.is_answered = is_answered;
                 }
@@ -3399,6 +3402,72 @@ impl PlaySession {
         {
             send_block(world, position, out);
         }
+        true
+    }
+
+    fn fill_bottle(
+        &mut self,
+        world: &World,
+        dropped: &mut DroppedItems,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let Some((bottle, potion)) = self.bottle_items else {
+            return false;
+        };
+        let Some(held) = self
+            .inventory
+            .held()
+            .filter(|held| held.network_id == i32::from(bottle))
+        else {
+            return false;
+        };
+        let slot = self.inventory.held_slot();
+        let position = use_item.position;
+        let is_source = [world.block(position), world.second_layer(position)]
+            .into_iter()
+            .flatten()
+            .any(|block| {
+                is_water(&self.blocks, block)
+                    && self
+                        .blocks
+                        .state(block)
+                        .and_then(|state| state.states.get("liquid_depth"))
+                        .and_then(NbtTag::as_i32)
+                        == Some(0)
+            });
+        if self.game_mode == GameMode::Survival
+            && self.is_alive()
+            && self.container.is_none()
+            && i32::from(slot) == use_item.hotbar_slot
+            && is_source
+            && !self.is_repeated(use_item)
+            && self.within_reach(position)
+            && held.lock_mode().is_none()
+            && held.network_id == use_item.held.network_id
+            && held.count == use_item.held.count
+        {
+            let count = held.count;
+            let potion = ItemStack {
+                network_id: i32::from(potion),
+                count: 1,
+                ..ItemStack::empty()
+            };
+            if !around.allows(self, world, Attempt::Use(position)) {
+                self.push_slot(slot, out);
+                return true;
+            }
+            self.last_use = Some((position, TICKS_BETWEEN_USES));
+            if count == 1 {
+                self.inventory
+                    .set_item(ItemPlace::Slot(slot.into()), Some(potion));
+            } else if self.receive(world, dropped, potion) == 1 {
+                self.inventory.spend_held();
+                return true;
+            }
+        }
+        self.push_slot(slot, out);
         true
     }
 
@@ -4521,4 +4590,14 @@ fn no_request() -> StackRequest {
         id: 0,
         actions: Vec::new(),
     }
+}
+
+fn bottle_items(items: &[ItemEntry]) -> Option<(i16, i16)> {
+    let id = |name| {
+        items
+            .iter()
+            .find(|item| item.name == name)
+            .map(|item| item.runtime_id)
+    };
+    Some((id("minecraft:glass_bottle")?, id("minecraft:potion")?))
 }
