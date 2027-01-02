@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+meow-command = { path = "../meow-command" }
 meow-player = { path = "../meow-player" }
 meow-protocol = { path = "../meow-protocol" }
 meow-world = { path = "../meow-world" }

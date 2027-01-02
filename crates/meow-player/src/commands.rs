@@ -167,6 +167,11 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
             ]],
         ),
         operator(
+            "defaultgamemode",
+            "Changes the game mode of new players in this world",
+            vec![vec![Parameter::required("mode", MODES)]],
+        ),
+        operator(
             "give",
             "Gives an item to a player",
             vec![vec![

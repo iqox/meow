@@ -27,6 +27,8 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | Command | What it does |
 | --- | --- |
 | `gamemode <mode> [player]` | `survival`, `creative`, `adventure`, or `spectator` |
+| `defaultgamemode <mode>` | The mode of players who enter this world for the first time, until the server restarts. To keep it, change `game_mode` in `config.toml` |
+| `difficulty <peaceful, easy, normal, or hard>` | How hard hunger is in this world, until the server restarts. To keep it, change `difficulty` in `config.toml`. It needs `hunger` |
 | `give <player> <item> [amount]` | Gives an item |
 | `enchant <player> <enchantment> [level]` | Enchants the item in the hand of a player |
 | `xp <amount> [player]` | Gives experience points. With an `L` they are levels: `xp 10L`, or `xp -5L` to take them |

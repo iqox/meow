@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
+use meow_command::{Access, Argument, Call, Command, Parameter, ParameterKind};
 use meow_player::{
-    BlockBreak, Cause, Control, Damage, Death, Decision, Effect, Hunger, Level, Module,
-    PlaySession, PlayerId, PlayerView, Sound,
+    BlockBreak, Caller, Cause, Control, Damage, Death, Decision, Effect, Hunger, Level, Module,
+    PlaySession, PlayerId, PlayerView, Reply, Sound,
 };
 use meow_protocol::{GameMode, ItemStack};
 
@@ -31,6 +32,7 @@ const SLOW_TICKS: u8 = 80;
 const PEACEFUL_HEAL_TICKS: u8 = 20;
 const EASY_STARVATION: f32 = 10.0;
 const NORMAL_STARVATION: f32 = 1.0;
+const DIFFICULTIES: &[&str] = &["peaceful", "easy", "normal", "hard"];
 const STARVATION: Cause = Cause::Other("starvation");
 
 pub const FOODS: [(&str, u8, f32); 40] = [
@@ -82,11 +84,23 @@ pub struct Appetite {
     starvation: Starvation,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Starvation {
     Above(f32),
     Normal,
     Peaceful,
+}
+
+impl Starvation {
+    fn named(difficulty: &str) -> Option<Self> {
+        Some(match difficulty {
+            "peaceful" => Self::Peaceful,
+            "easy" => Self::Above(EASY_STARVATION),
+            "normal" => Self::Normal,
+            "hard" => Self::Above(0.0),
+            _ => return None,
+        })
+    }
 }
 
 #[must_use]
@@ -201,6 +215,37 @@ impl Appetite {
 
 impl Module for Appetite {
     type Player = u8;
+
+    fn commands(&self) -> Vec<Command> {
+        let kind = ParameterKind::Choice {
+            name: "Difficulty",
+            values: DIFFICULTIES,
+        };
+        vec![Command {
+            name: "difficulty",
+            description: "Changes how hard hunger is in this world",
+            aliases: &[],
+            access: Access::Operator,
+            overloads: vec![vec![Parameter::required("difficulty", kind)]],
+        }]
+    }
+
+    fn run(
+        &mut self,
+        _: &mut Control<'_, Self>,
+        _: Caller,
+        call: &Call,
+    ) -> Result<Vec<Reply>, Reply> {
+        let Some(Argument::Choice(name)) = call.arguments.first() else {
+            return Err(Reply::failed("The difficulty is missing"));
+        };
+        if let Some(starvation) = Starvation::named(name) {
+            self.starvation = starvation;
+        }
+        Ok(vec![Reply::done(format!(
+            "Changed the difficulty of this world to {name}"
+        ))])
+    }
 
     fn started(&mut self, level: &mut Control<'_, Self>) {
         for (name, food, saturation) in FOODS {

@@ -428,6 +428,12 @@ impl Level {
             ("gamemode", Some(Argument::Choice(mode)), target, _) => {
                 self.change_mode(caller, mode_named(mode), &named_or_caller(target), out)
             }
+            ("defaultgamemode", Some(Argument::Choice(mode)), ..) => {
+                self.settings.game_mode = mode_named(mode);
+                Ok(vec![Reply::done(format!(
+                    "New players of this world now start in {mode}"
+                ))])
+            }
             ("give", Some(Argument::Player(target)), Some(Argument::Item(item)), amount) => {
                 let amount = match amount {
                     Some(Argument::Integer(amount)) => u16::try_from(amount).unwrap_or(1),

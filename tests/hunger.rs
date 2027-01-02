@@ -487,3 +487,24 @@ fn peaceful_recovers_food_and_health_without_spending_food() {
             .all(|packet| !matches!(packet, meow_protocol::GamePacket::UpdateAttributes(_)))
     );
 }
+
+#[test]
+fn an_operator_changes_the_difficulty_and_the_mode_of_new_players() {
+    let (mut server, ana) = survival(hunger::module());
+    feed(&mut server, ana, 10, 0.0);
+    server.console("difficulty peaceful");
+    server.ticks(100);
+    assert_eq!(server.player(ana).unwrap().hunger().food, 20);
+    server.console("difficulty hard");
+    feed(&mut server, ana, 0, 0.0);
+    with(&mut server, ana, |player| {
+        player.hurt(15.0, Cause::Other("test"));
+    });
+    server.ticks(85);
+    assert!(server.player(ana).unwrap().health() < 5.0);
+    server.console("difficulty harder");
+    server.console("defaultgamemode creative");
+    let ben = server.join("Ben");
+    assert_eq!(server.player(ben).unwrap().game_mode(), GameMode::Creative);
+    assert_eq!(server.player(ana).unwrap().game_mode(), GameMode::Survival);
+}

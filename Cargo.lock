@@ -1172,6 +1172,7 @@ dependencies = [
 name = "meow-gameplay"
 version = "0.0.2"
 dependencies = [
+ "meow-command",
  "meow-player",
  "meow-protocol",
  "meow-world",
