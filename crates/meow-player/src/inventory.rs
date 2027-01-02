@@ -559,6 +559,45 @@ impl PlayerInventory {
         }
     }
 
+    pub(crate) fn clear_matching(&mut self, network_id: i32, limit: u32) -> u32 {
+        let contents = &mut self.contents;
+        let slots = contents
+            .slots
+            .iter_mut()
+            .chain(&mut contents.armour)
+            .chain([&mut contents.offhand, &mut contents.cursor])
+            .chain(&mut contents.grid);
+        let mut count = 0;
+        for place in slots {
+            let Some(slot) = place
+                .as_mut()
+                .filter(|slot| slot.item.network_id == network_id)
+            else {
+                continue;
+            };
+            if limit == 0 {
+                count += u32::from(slot.item.count);
+                continue;
+            }
+            let taken = u16::try_from(limit - count)
+                .unwrap_or(u16::MAX)
+                .min(slot.item.count);
+            slot.item.count -= taken;
+            count += u32::from(taken);
+            if slot.item.count == 0 {
+                *place = None;
+            }
+            if count == limit {
+                break;
+            }
+        }
+        if count > 0 && limit != 0 {
+            contents.created = None;
+            self.last_requests.clear();
+        }
+        count
+    }
+
     pub(crate) fn clear(&mut self) -> u32 {
         let next_stack_id = self.contents.next_id();
         let contents = &self.contents;

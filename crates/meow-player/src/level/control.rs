@@ -1920,15 +1920,19 @@ impl Level {
         }
     }
 
-    pub(super) fn take_items(&mut self, id: PlayerId) -> u32 {
+    pub(super) fn take_items(&mut self, id: PlayerId, item: Option<i32>, limit: u32) -> u32 {
         let Some(member) = self.members.get_mut(&id) else {
             return 0;
         };
         let MemberState::Playing(session) = &mut member.state else {
             return 0;
         };
-        member.touched = true;
-        session.clear_items()
+        let count = match item {
+            Some(item) => session.clear_matching_items(item, limit),
+            None => session.clear_items(),
+        };
+        member.touched |= count > 0 && limit != 0;
+        count
     }
 
     pub(super) fn give_item(&mut self, id: PlayerId, stack: ItemStack) -> u16 {

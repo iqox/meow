@@ -232,8 +232,12 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
         ),
         operator(
             "clear",
-            "Removes every item of a player",
-            vec![vec![Parameter::optional("player", Kind::Player)]],
+            "Removes items from a player's inventory",
+            vec![vec![
+                Parameter::optional("player", Kind::Player),
+                Parameter::optional("item", Kind::Item),
+                Parameter::optional("maxCount", Kind::Integer(-1..=i32::MAX)),
+            ]],
         ),
         operator(
             "kill",

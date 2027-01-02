@@ -1663,6 +1663,15 @@ impl PlaySession {
         is_taken
     }
 
+    pub(crate) fn clear_matching_items(&mut self, network_id: i32, limit: u32) -> u32 {
+        let count = self.inventory.clear_matching(network_id, limit);
+        if count > 0 && limit != 0 {
+            self.inventory_outdated = true;
+            self.pose.gliding &= self.wears_elytra();
+        }
+        count
+    }
+
     pub(crate) fn clear_items(&mut self) -> u32 {
         self.inventory_outdated = true;
         self.pose.gliding = false;

@@ -1066,6 +1066,34 @@ fn an_operator_fills_a_bounded_zone() {
 }
 
 #[test]
+fn clear_can_limit_the_items_removed_from_each_player() {
+    let mut server = Server::playing(GameMode::Survival);
+    server.run(ANA, "/give @a stone 70");
+    server.run(ANA, "/give @s dirt 5");
+    assert_eq!(
+        server.run(ANA, "/clear @a stone 65"),
+        [
+            (true, "%commands.clear.success|Ana|65".to_owned()),
+            (true, "%commands.clear.success|Luis Dos|65".to_owned())
+        ]
+    );
+    assert_eq!(server.count(ANA, "stone"), 5);
+    assert_eq!(server.count(LUIS, "stone"), 5);
+    assert_eq!(
+        server.run(ANA, "/clear @s stone 0"),
+        done("%commands.clear.testing|Ana|5")
+    );
+    assert_eq!(server.count(ANA, "stone"), 5);
+    assert_eq!(server.count(ANA, "dirt"), 5);
+    assert_eq!(
+        server.run(ANA, "/clear @s stone"),
+        done("%commands.clear.success|Ana|5")
+    );
+    assert_eq!(server.count(ANA, "stone"), 0);
+    assert_eq!(server.count(ANA, "dirt"), 5);
+}
+
+#[test]
 fn time_commands_pause_and_resume_the_world_clock() {
     let mut server = Server::playing(GameMode::Survival);
     server.console("time start");

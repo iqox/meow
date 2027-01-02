@@ -117,6 +117,7 @@ const CLEARED: Phrase = Phrase::new(
     "%commands.clear.success",
     "Cleared the inventory of {}, removing {} items",
 );
+const CLEAR_TEST: Phrase = Phrase::new("%commands.clear.testing", "{} has {} matching items");
 const NOTHING_TO_CLEAR: Phrase = Phrase::new(
     "%commands.clear.failure.no.items",
     "Could not clear the inventory of {}, no items to remove",
@@ -469,7 +470,21 @@ impl Level {
             ("weather", Some(Argument::Choice(weather)), ..) => {
                 Ok(vec![self.order_weather(weather, out)])
             }
-            ("clear", target, ..) => self.empty_inventories(caller, &named_or_caller(target)),
+            ("clear", target, item, limit) => {
+                let item = match item {
+                    Some(Argument::Item(name)) => Some(
+                        self.item(&name, 1)
+                            .ok_or_else(|| Reply::failure(ITEM_NOT_FOUND, [name]))?
+                            .network_id,
+                    ),
+                    _ => None,
+                };
+                let limit = match limit {
+                    Some(Argument::Integer(limit)) => u32::try_from(limit).unwrap_or(u32::MAX),
+                    _ => u32::MAX,
+                };
+                self.empty_inventories(caller, &named_or_caller(target), item, limit)
+            }
             ("kill", target, ..) => self.kill(caller, &named_or_caller(target), out),
             ("kick", Some(Argument::Player(target)), reason, _) => {
                 let reason = match reason {
@@ -802,13 +817,21 @@ impl Level {
         }
     }
 
-    fn empty_inventories(&mut self, caller: Caller, target: &Target) -> Result<Vec<Reply>, Reply> {
+    fn empty_inventories(
+        &mut self,
+        caller: Caller,
+        target: &Target,
+        item: Option<i32>,
+        limit: u32,
+    ) -> Result<Vec<Reply>, Reply> {
         let mut replies = Vec::new();
         for id in self.targets(caller, target)? {
             let name = self.member_name(id);
-            replies.push(match self.take_items(id) {
-                0 => Reply::failure(NOTHING_TO_CLEAR, [name]),
-                removed => Reply::success(CLEARED, [name, removed.to_string()]),
+            let count = self.take_items(id, item, limit);
+            replies.push(match (limit, count) {
+                (_, 0) => Reply::failure(NOTHING_TO_CLEAR, [name]),
+                (0, matching) => Reply::success(CLEAR_TEST, [name, matching.to_string()]),
+                (_, removed) => Reply::success(CLEARED, [name, removed.to_string()]),
             });
         }
         Ok(replies)

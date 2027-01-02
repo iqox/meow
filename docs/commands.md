@@ -38,7 +38,7 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `time add <value>`, `time query <daytime, day, or gametime>` | Adds to the time, or tells it |
 | `weather <clear, rain, or thunder>` | Changes the weather |
 | `effect <player> <effect> [seconds] [amplifier]` | Gives an effect. `0` is the first level and `1` the second. `effect <player> clear` removes all |
-| `clear [player]` | Removes all items |
+| `clear [player] [item] [maxCount]` | Removes items and reports the number taken from each player. Use `clear @s stone 3` to remove up to three stone from yourself. Omit the limit or use `-1` to remove all matching items. Use `0` to count them without removing them |
 | `kill [player]` | Kills a player |
 | `say <message>` | Message to everyone |
 | `title <player> <title, subtitle, or actionbar> <text>` | Shows a big text. `title <player> clear` removes it |
