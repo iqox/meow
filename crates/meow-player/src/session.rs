@@ -222,6 +222,10 @@ pub enum BlockEffect {
         position: [i32; 3],
         direction: i32,
     },
+    Cauldron {
+        position: [i32; 3],
+        event: i32,
+    },
 }
 
 impl BlockEffect {
@@ -235,6 +239,7 @@ impl BlockEffect {
             | Self::Cracking { position, .. }
             | Self::Mended { position }
             | Self::Framed { position, .. }
+            | Self::Cauldron { position, .. }
             | Self::Bell { position, .. }
             | Self::Hit { position, .. } => position,
         }
@@ -297,11 +302,13 @@ impl BlockEffect {
                 position: position.map(|axis| axis as f32),
                 data: 0,
             }),
-            Self::Framed { position, event } => GamePacket::WorldEvent(WorldEvent {
-                event,
-                position: position.map(|axis| axis as f32 + 0.5),
-                data: 0,
-            }),
+            Self::Framed { position, event } | Self::Cauldron { position, event } => {
+                GamePacket::WorldEvent(WorldEvent {
+                    event,
+                    position: position.map(|axis| axis as f32 + 0.5),
+                    data: 0,
+                })
+            }
             Self::Bell {
                 position,
                 direction,
@@ -3150,6 +3157,7 @@ impl PlaySession {
                     || self.use_frame(world, around, use_item, out)
                     || self.use_item_holding_block(world, dropped, around, use_item, out)
                     || self.use_campfire(world, around, use_item, out)
+                    || self.use_cauldron(world, dropped, around, use_item, out)
                     || self.use_bell(world, around, use_item, out)
                     || self.use_block(world, around, use_item, out)
                     || self.fill_bottle(world, dropped, around, use_item, out);
@@ -3650,6 +3658,94 @@ impl PlaySession {
             self.effects.push(music(position, sound));
         }
         self.changed.push(position);
+        Some(())
+    }
+
+    fn use_cauldron(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let position = use_item.position;
+        let Some(block) = world
+            .block(position)
+            .filter(|block| self.has_name(*block, crate::cauldron::NAME))
+        else {
+            return false;
+        };
+        let Some(held) = self.inventory.held() else {
+            return false;
+        };
+        let Some(action) = self
+            .held_name()
+            .and_then(|name| crate::cauldron::Use::with_item(name, held.metadata))
+        else {
+            return false;
+        };
+        if self.pose.sneaking || self.game_mode == GameMode::Spectator {
+            return false;
+        }
+        if !self.is_repeated(use_item)
+            && self.within_reach(position)
+            && self.can_edit_blocks()
+            && held.lock_mode().is_none()
+            && held.network_id == use_item.held.network_id
+            && held.metadata == use_item.held.metadata
+            && world
+                .block_data(position)
+                .is_none_or(|data| crate::cauldron::is_plain(data))
+            && let Some((next, result, event)) = action.change(&self.blocks, block)
+            && around.allows(self, world, Attempt::Use(position))
+            && self
+                .exchange_at_cauldron(world, dropped, position, (next, result), out)
+                .is_some()
+        {
+            self.last_use = Some((position, TICKS_BETWEEN_USES));
+            self.effects.push(BlockEffect::Cauldron { position, event });
+            self.facts.push(Fact::Used(position));
+        }
+        send_block(world, position, out);
+        self.push_slot(self.inventory.held_slot(), out);
+        true
+    }
+
+    fn exchange_at_cauldron(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        position: [i32; 3],
+        (block, result): (u32, &str),
+        out: &mut Vec<GamePacket>,
+    ) -> Option<()> {
+        if self.game_mode == GameMode::Creative {
+            self.write_block(world, position, block)?;
+            return Some(());
+        }
+        let mut result = item_named(result, &self.catalog)?;
+        result.count = 1;
+        let count = self.inventory.held()?.count;
+        let spill = if count > 1 && !self.inventory.has_room_for_some(&result) {
+            Some(dropped.plan_scatter(world, position, std::iter::once(&result))?)
+        } else {
+            None
+        };
+        self.write_block(world, position, block)?;
+        if count == 1 {
+            self.inventory.set_item(
+                ItemPlace::Slot(self.inventory.held_slot().into()),
+                Some(result),
+            );
+        } else {
+            self.inventory.spend_held();
+            if let Some(plan) = spill {
+                dropped.apply_scatter(position, plan);
+            } else {
+                self.pick_up(&result, out);
+            }
+        }
         Some(())
     }
 
