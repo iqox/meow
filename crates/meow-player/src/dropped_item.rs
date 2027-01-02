@@ -368,6 +368,10 @@ impl DroppedItems {
         self.items.iter().map(|(id, item)| (*id, item))
     }
 
+    pub(crate) fn has_items_or_changes(&self) -> bool {
+        !self.items.is_empty() || !self.changes.is_empty()
+    }
+
     #[must_use]
     pub fn get(&self, id: u64) -> Option<&DroppedItem> {
         self.items.get(&id)

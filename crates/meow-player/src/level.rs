@@ -360,14 +360,19 @@ impl Member {
         }
     }
 
-    fn used_columns(&self, used: &mut BTreeSet<[i32; 2]>) {
+    fn used_columns(&self, used: &mut BTreeSet<[i32; 2]>, views: &mut BTreeSet<([i32; 2], i32)>) {
         match &self.state {
             MemberState::Loading | MemberState::Away { .. } => {}
             MemberState::Spawning { actions, sent, .. } => {
                 used.extend(sent);
                 used.extend(actions.iter().filter_map(chunk_to_send));
             }
-            MemberState::Playing(session) => used.extend(session.chunks().chunks()),
+            MemberState::Playing(session) => {
+                let chunks = session.chunks();
+                if views.insert((chunks.center(), chunks.radius())) {
+                    used.extend(chunks.chunks());
+                }
+            }
         }
     }
 
@@ -1805,6 +1810,9 @@ impl Level {
         self.dropped.tick(&self.world, &|chunk| {
             members.values().any(|member| member.has_chunk(chunk))
         });
+        if relocated.is_empty() && !self.dropped.has_items_or_changes() {
+            return Vec::new();
+        }
         let access = self.access.as_ref();
         let mut refused = Vec::new();
         for (&id, member) in &mut self.members {
@@ -1853,6 +1861,9 @@ impl Level {
             }
         }
         let changes = self.dropped.take_changes();
+        if changes.is_empty() && relocated.is_empty() {
+            return refused;
+        }
         for (&id, member) in &mut self.members {
             if member.session().is_none() {
                 continue;
@@ -2209,8 +2220,9 @@ impl Level {
 
     fn unload_columns(&mut self) {
         let mut used = BTreeSet::new();
+        let mut views = BTreeSet::new();
         for member in self.members.values() {
-            member.used_columns(&mut used);
+            member.used_columns(&mut used, &mut views);
         }
         used.extend(self.kept.keys().copied());
         used.extend(self.containers.blocks().map(block_chunk));
