@@ -64,6 +64,7 @@ mod screen;
 mod session;
 mod setup;
 mod sign;
+mod sponge;
 mod station;
 mod stored_item;
 mod structure;

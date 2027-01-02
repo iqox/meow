@@ -83,6 +83,7 @@ use crate::placement::{
 use crate::record::{Home, PlayerRecord};
 use crate::screen::{BossBar, Screen, Sidebar};
 use crate::sign::{faces_front, is_sign, is_waxed, sign_block, with_text, written_text};
+use crate::sponge::{SPONGE, absorb, absorb_sound, water_to_absorb};
 use crate::station::{Craftwork, EnchantOffer, MAX_ENCHANT_OFFERS, Offers, PlayerBench, Station};
 use crate::stored_item::write_item;
 use crate::stored_item::{item_named, slot_of};
@@ -3857,12 +3858,13 @@ impl PlaySession {
                     && !around.is_occupied(*position, boxes)
             })
             && let Some(&(position, block)) = parts.first()
-            && let placed = (BlockPlacement {
+            && let mut placed = (BlockPlacement {
                 position,
                 block,
                 positions: parts.iter().map(|(position, _)| *position).collect(),
             })
             && around.allows(self, world, Attempt::Place(&placed))
+            && let Some(water) = self.placement_water(world, around, position, block)
         {
             self.set_blocks(world, &parts, out);
             is_placed = world.block(position) == Some(block);
@@ -3890,6 +3892,14 @@ impl PlaySession {
                 }
             }
             if is_placed {
+                if absorb(world, &self.blocks, position, &water) {
+                    placed.block = world.block(position).unwrap_or(block);
+                    for place in water {
+                        self.changed.push(place);
+                        send_block(world, place, out);
+                    }
+                    self.effects.push(absorb_sound(position));
+                }
                 self.facts.push(Fact::Placed(placed));
             }
             placed_sign = parts
@@ -4057,6 +4067,35 @@ impl PlaySession {
             let halves = upper.into_iter().chain(head);
             [(target, placed)].into_iter().chain(halves).collect()
         })
+    }
+
+    fn placement_water(
+        &self,
+        world: &World,
+        around: &mut dyn Surroundings,
+        position: [i32; 3],
+        block: u32,
+    ) -> Option<Vec<[i32; 3]>> {
+        if !self.has_name(block, SPONGE) {
+            return Some(Vec::new());
+        }
+        let water = water_to_absorb(world, &self.blocks, position);
+        if let Some(&first) = water.first() {
+            let mut broken = BlockBreak {
+                position: first,
+                block: world.block(first)?,
+                positions: water.clone(),
+                drops: Vec::new(),
+            };
+            if !water
+                .iter()
+                .all(|place| world.is_editable(column_position(*place)))
+                || !around.allows(self, world, Attempt::Break(&mut broken))
+            {
+                return None;
+            }
+        }
+        Some(water)
     }
 
     fn is_door(&self, block: u32) -> bool {

@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use meow_protocol::{BlockPalette, CollisionBox, GamePacket, ItemStack, SpawnCatalog};
 use meow_world::{BlockSet, MAX_Y, MIN_Y, WorldError, column_position};
 
 use super::control::EditError;
-use super::{JournalEntry, Level, LevelEvent, PlayerId, full_name, show_moving};
+use super::{InstalledModules, JournalEntry, Level, LevelEvent, PlayerId, full_name, show_moving};
 use crate::blast::Blast;
 use crate::block_drops::{Harvest, drops_of, picked_item};
 use crate::container::new_block_data;
@@ -15,6 +15,7 @@ use crate::module::Decision;
 use crate::placement::{are_halves, integer, is_replaceable, retyped};
 use crate::schedule::{Awaited, BUSY_TICKS, MAX_BLOCKS_PER_TICK};
 use crate::session::{BlockEffect, neighbour};
+use crate::sponge::{SPONGE, absorb, absorb_sound, water_at, water_to_absorb};
 use crate::terrain::Terrain as WorldTerrain;
 use crate::zone::Zone;
 
@@ -96,9 +97,53 @@ impl Level {
             let settled = level.settling.take();
             level.note_busy_blocks();
             if !settled.is_empty() {
+                level.wet_sponges(modules, &settled);
                 modules.tell_settled(level, out, &settled);
             }
         });
+    }
+
+    fn wet_sponges(&mut self, modules: &mut InstalledModules, settled: &[[i32; 3]]) {
+        let mut sponges = BTreeSet::new();
+        let is_dry = |position| {
+            self.world
+                .block(position)
+                .and_then(|block| self.catalog.blocks.state(block))
+                .is_some_and(|state| state.name == SPONGE)
+        };
+        for &position in settled {
+            if is_dry(position) {
+                sponges.insert(position);
+            } else if water_at(&self.world, &self.catalog.blocks, position) {
+                sponges.extend(
+                    (0..6)
+                        .filter_map(|face| neighbour(position, face))
+                        .filter(|place| is_dry(*place)),
+                );
+            }
+        }
+        for position in sponges {
+            let water = water_to_absorb(&self.world, &self.catalog.blocks, position);
+            let terrain = WorldTerrain {
+                world: &self.world,
+                palette: &self.catalog.blocks,
+            };
+            if !water.is_empty()
+                && std::iter::once(&position).chain(&water).all(|&place| {
+                    self.world.is_editable(column_position(place))
+                        && modules.may_edit(&terrain, Zone::between(place, place))
+                            == Decision::Allow
+                })
+                && absorb(&mut self.world, &self.catalog.blocks, position, &water)
+            {
+                self.effects.push((None, absorb_sound(position)));
+                for place in std::iter::once(position).chain(water) {
+                    self.record_change(place, None);
+                    self.facts
+                        .push_back(News::Edited(Zone::between(place, place)));
+                }
+            }
+        }
     }
 
     fn note_busy_blocks(&mut self) {

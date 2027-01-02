@@ -1706,13 +1706,11 @@ impl Level {
         self.pasted_this_tick = 0;
         self.release_buttons(self.ticks);
         self.tell_refused_requests(out);
-        if self.modules.is_empty() {
-            self.settling.clear();
-        } else {
+        if !self.modules.is_empty() {
             self.collect_facts();
             self.report(out);
-            self.tell_blocks(out);
         }
+        self.tell_blocks(out);
         let gone_orbs = self.tick_orbs();
         if !self.modules.is_empty() {
             self.with_modules(out, |modules, level, out| modules.ticked(level, out));

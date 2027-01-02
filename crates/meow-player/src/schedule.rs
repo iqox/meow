@@ -126,8 +126,4 @@ impl Settling {
     pub(crate) fn is_empty(&self) -> bool {
         self.queue.is_empty()
     }
-
-    pub(crate) fn clear(&mut self) {
-        *self = Self::default();
-    }
 }
