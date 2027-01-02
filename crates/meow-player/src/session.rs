@@ -743,7 +743,9 @@ impl PlaySession {
     }
 
     pub(crate) fn heal(&mut self, amount: f32, out: &mut Vec<GamePacket>) {
+        let before = self.health();
         if self.health.heal(amount) {
+            self.facts.push(Fact::Healed(self.health() - before));
             out.push(self.health_attribute());
         }
     }
@@ -1576,7 +1578,12 @@ impl PlaySession {
     }
 
     pub(crate) fn set_experience(&mut self, experience: Experience, out: &mut Vec<GamePacket>) {
+        let before = self.experience.level;
         self.experience = experience.bounded();
+        let level = self.experience.level;
+        if level != before {
+            self.facts.push(Fact::Levelled { before, level });
+        }
         if self.shown_experience != self.experience {
             self.shown_experience = self.experience;
             out.push(self.experience_attributes());
@@ -1590,6 +1597,7 @@ impl PlaySession {
         }
         let experience = record.experience.unwrap_or_default();
         if self.experience != experience {
+            self.experience = experience.bounded();
             self.set_experience(experience, out);
         }
     }

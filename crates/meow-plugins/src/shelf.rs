@@ -604,6 +604,18 @@ impl Module for Shelf {
         }
     }
 
+    fn healed(&mut self, level: &mut Control<'_, Self>, player: PlayerId, amount: f32) {
+        for plugin in &mut self.plugins {
+            plugin.healed(level, player, amount);
+        }
+    }
+
+    fn levelled(&mut self, level: &mut Control<'_, Self>, player: PlayerId, before: u16, now: u16) {
+        for plugin in &mut self.plugins {
+            plugin.levelled(level, player, before, now);
+        }
+    }
+
     fn may_teleport(&mut self, player: &mut PlayerView<'_, ()>, position: [f32; 3]) -> Decision {
         first_refusal(&mut self.plugins, |plugin| {
             plugin.may_teleport(player, position)

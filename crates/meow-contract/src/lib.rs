@@ -826,6 +826,15 @@ pub enum Event {
         player: PlayerNumber,
         effect: String,
     },
+    Healed {
+        player: PlayerNumber,
+        amount: f32,
+    },
+    LevelChanged {
+        player: PlayerNumber,
+        before: u16,
+        level: u16,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

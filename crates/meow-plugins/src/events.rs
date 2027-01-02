@@ -674,6 +674,29 @@ impl RunningPlugin {
         }
     }
 
+    pub(crate) fn healed(&mut self, level: &mut Control<'_, Shelf>, player: PlayerId, amount: f32) {
+        if self.hears("healed") {
+            self.tell(level, "healed", Event::Healed { player, amount });
+        }
+    }
+
+    pub(crate) fn levelled(
+        &mut self,
+        level: &mut Control<'_, Shelf>,
+        player: PlayerId,
+        before: u16,
+        now: u16,
+    ) {
+        if self.hears("level_changed") {
+            let event = Event::LevelChanged {
+                player,
+                before,
+                level: now,
+            };
+            self.tell(level, "level_changed", event);
+        }
+    }
+
     pub(crate) fn may_teleport(
         &mut self,
         player: &PlayerView<'_, ()>,

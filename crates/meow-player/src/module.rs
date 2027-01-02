@@ -270,6 +270,11 @@ pub trait Module: Send + Sized + 'static {
 
     fn recovered(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _effect: Effect) {}
 
+    fn healed(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _amount: f32) {}
+
+    fn levelled(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _before: u16, _now: u16) {
+    }
+
     fn flew(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _is_flying: bool) {}
 
     fn held(&mut self, _level: &mut Control<'_, Self>, _id: PlayerId, _hotbar_slot: u8) {}
@@ -558,6 +563,8 @@ impl<M: Module> Installation<M> {
             Fact::Woke => module.woke(control, id),
             Fact::Affected(active) => module.affected(control, id, *active),
             Fact::Recovered(effect) => module.recovered(control, id, *effect),
+            Fact::Healed(amount) => module.healed(control, id, *amount),
+            Fact::Levelled { before, level } => module.levelled(control, id, *before, *level),
             Fact::Flew(is_flying) => module.flew(control, id, *is_flying),
             Fact::Held(hotbar_slot) => module.held(control, id, *hotbar_slot),
             Fact::ChangedMode(mode) => module.changed_mode(control, id, *mode),

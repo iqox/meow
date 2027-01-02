@@ -34,6 +34,8 @@ pub(crate) enum Fact {
     Woke,
     Affected(ActiveEffect),
     Recovered(Effect),
+    Healed(f32),
+    Levelled { before: u16, level: u16 },
     Held(u8),
     ChangedMode(GameMode),
     Clicked(Click),

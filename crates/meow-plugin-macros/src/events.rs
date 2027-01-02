@@ -57,6 +57,8 @@ macro_rules! event_catalog {
             ("wake", "Wake", [("player", "Player")], no, "A player leaves a bed."),
             ("effect_added", "EffectAdded", [("player", "Player"), ("effect", "String"), ("level", "u8"), ("ticks", "u32")], no, "A player gets an effect."),
             ("effect_ended", "EffectEnded", [("player", "Player"), ("effect", "String")], no, "A player loses an effect."),
+            ("healed", "Healed", [("player", "Player"), ("amount", "f32")], no, "A player gets health back."),
+            ("level_changed", "LevelChanged", [("player", "Player"), ("before", "u16"), ("level", "u16")], no, "The experience level of a player goes up or down."),
         }
     };
 }

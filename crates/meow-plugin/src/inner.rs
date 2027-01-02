@@ -74,6 +74,12 @@ impl Known<Self> for u32 {
     }
 }
 
+impl Known<Self> for u16 {
+    fn know(self) -> Self {
+        self
+    }
+}
+
 impl Known<Self> for u8 {
     fn know(self) -> Self {
         self

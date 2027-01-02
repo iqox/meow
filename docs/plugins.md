@@ -209,6 +209,8 @@ A [state parameter](#remembering-things) can have a name you choose.
 | `wake` | `player: Player` | no |
 | `effect_added` | `player: Player`, `effect: String`, `level: u8`, `ticks: u32` | no |
 | `effect_ended` | `player: Player`, `effect: String` | no |
+| `healed` | `player: Player`, `amount: f32` | no |
+| `level_changed` | `player: Player`, `before: u16`, `level: u16` | no |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`

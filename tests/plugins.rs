@@ -10199,3 +10199,42 @@ fn a_plugin_hears_pearls_beds_and_effects() {
     let told = server.messages(ana);
     assert!(told.contains(&"wake".to_owned()), "{told:?}");
 }
+
+const GROWTH_PLUGIN: &str = r#"use meow::*;
+
+#[event]
+fn healed(player: Player, amount: f32) {
+    player.message(format!("healed:{amount:.1}"));
+}
+
+#[event]
+fn level_changed(player: Player, before: u16, level: u16) {
+    player.message(format!("level:{before}:{level}"));
+}
+"#;
+
+#[test]
+fn a_plugin_hears_healing_and_levels() {
+    let code = build(&written("growth_plugin", GROWTH_PLUGIN), "growth_plugin");
+    let mut server = server(GameMode::Survival, [plugin("growth", &code)]);
+    let ana = server.join("Ana");
+    server.ticks(60);
+    let quiet = server.messages(ana);
+    assert!(!quiet.iter().any(|told| told.starts_with("level:")));
+
+    server.console("xp 3L Ana");
+    server.console("xp 1 Ana");
+    server.console("xp -2L Ana");
+    server.fall(ana, 12.0);
+    server.ticks(2);
+    assert!(server.player(ana).unwrap().health() < 20.0);
+    server.console("effect Ana instant_health 1 0");
+    server.ticks(2);
+    let told = server.messages(ana);
+    let heard = |start: &str| {
+        let told = told.iter().filter(|told| told.starts_with(start));
+        told.cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(heard("level:"), ["level:0:3", "level:3:1"]);
+    assert_eq!(heard("healed:"), ["healed:4.0"]);
+}
