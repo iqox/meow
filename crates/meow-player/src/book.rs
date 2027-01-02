@@ -11,6 +11,7 @@ use crate::record::current_item;
 pub(crate) const WRITABLE: &str = "minecraft:writable_book";
 const WRITTEN: &str = "minecraft:written_book";
 const PAGES: &str = "pages";
+const CONTENTS: [&str; 2] = [PAGES, "Items"];
 const TEXT: &str = "text";
 const PHOTO: &str = "photoname";
 const MAX_BOOK_BYTES: usize = 16 * 1024;
@@ -96,11 +97,15 @@ pub(crate) fn page_count(book: &ItemStack) -> i32 {
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
-pub(crate) fn without_pages(item: &mut ItemStack) {
+pub(crate) fn without_contents(item: &mut ItemStack) {
     let fields = item.nbt.as_deref().and_then(NbtTag::as_compound);
-    if let Some(fields) = fields.filter(|fields| fields.contains_key(PAGES)) {
+    if let Some(fields) =
+        fields.filter(|fields| CONTENTS.iter().any(|name| fields.contains_key(*name)))
+    {
         let mut fields = fields.clone();
-        fields.remove(PAGES);
+        for name in CONTENTS {
+            fields.remove(name);
+        }
         item.nbt = (!fields.is_empty()).then(|| Arc::new(NbtTag::Compound(fields)));
     }
 }

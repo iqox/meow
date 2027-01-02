@@ -8,6 +8,7 @@ use meow_protocol::{ItemStack, Skin};
 use meow_world::{MAX_Y, MIN_Y};
 use thiserror::Error;
 
+use crate::book::without_contents;
 use crate::display::MAX_DISPLAY_TEXT_BYTES;
 use crate::inventory::ARMOUR_SLOTS;
 use crate::level::{EditError, MAX_KEPT_COLUMNS, is_inside};
@@ -399,6 +400,8 @@ fn write_item(writer: &mut Writer<'_>, item: Option<&ItemStack>) -> Result<(), R
         writer.write_var_i32(0);
         return Ok(());
     };
+    let mut item = item.clone();
+    without_contents(&mut item);
     writer.write_var_i32(item.network_id);
     writer.write_var_u32(item.metadata);
     writer.write_var_i32(item.block_runtime_id);

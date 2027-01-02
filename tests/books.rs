@@ -1,11 +1,14 @@
+use std::sync::Arc;
+
 use bytes::BytesMut;
 use meow_nbt::NbtTag;
-use meow_player::PlayerId;
+use meow_player::{Control, Module, PlayerId};
 use meow_protocol::{
-    BookChange, BookEdit, CONTAINER_TYPE_LECTERN, GameMode, GamePacket, MAX_BOOK_PAGES,
+    BookChange, BookEdit, CONTAINER_TYPE_LECTERN, GameMode, GamePacket, ItemStack, MAX_BOOK_PAGES,
     MAX_PAGE_CHARACTERS, PageTurn,
 };
 use meow_testing::TestServer;
+use meow_world::visible_block_data;
 
 fn writer() -> (TestServer, PlayerId) {
     let Ok(mut server) = TestServer::new(GameMode::Survival) else {
@@ -255,4 +258,90 @@ fn page_turns_match_the_wire() {
     assert!(packet.encode(&mut bytes).is_ok());
     assert_eq!(&bytes[..], [125, 2, 9, 2, 128, 1, 1]);
     assert_eq!(GamePacket::decode(&bytes), Ok(packet));
+}
+
+struct Give(PlayerId, ItemStack);
+
+impl Module for Give {
+    type Player = ();
+
+    fn started(&mut self, level: &mut Control<'_, Self>) {
+        if let Some(mut player) = level.player(self.0) {
+            for slot in 0..36 {
+                player.set_item(slot, Some(self.1.clone()));
+            }
+        }
+    }
+}
+
+fn fields(fields: Vec<(&str, NbtTag)>) -> NbtTag {
+    let named = fields
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value));
+    NbtTag::Compound(named.collect())
+}
+
+fn book(slot: i8) -> NbtTag {
+    let page = fields(vec![("text", NbtTag::String("secret".repeat(80)))]);
+    let details = vec![
+        ("title", NbtTag::String("Diary".to_owned())),
+        ("pages", NbtTag::List(vec![page; 30])),
+    ];
+    fields(vec![
+        ("Name", NbtTag::String("minecraft:written_book".to_owned())),
+        ("Count", NbtTag::Byte(1)),
+        ("Damage", NbtTag::Short(0)),
+        ("Slot", NbtTag::Byte(slot)),
+        ("tag", fields(details)),
+    ])
+}
+
+fn is_readable(bytes: &[u8]) -> [bool; 2] {
+    [&b"Diary"[..], &b"secret"[..]].map(|text| bytes.windows(text.len()).any(|part| part == text))
+}
+
+#[test]
+fn boxes_full_of_books_keep_the_pages_without_sending_them() {
+    let (mut server, ana) = writer();
+    let bea = server.join("Bea");
+    server.ticks(20);
+    let books = fields(vec![("Items", NbtTag::List((0..27).map(book).collect()))]);
+    let full = ItemStack {
+        nbt: Some(Arc::new(books)),
+        ..server.level().item("undyed_shulker_box", 1).unwrap()
+    };
+    assert_eq!(server.level_mut().install(Give(ana, full.clone())), Ok(()));
+    for id in [ana, bea] {
+        server.packets(id);
+    }
+    server.start();
+    server.ticks(5);
+    let held = server.player(ana).unwrap().inventory().held();
+    assert_eq!(held, Some(&full));
+    for (id, sees) in [(ana, [true, false]), (bea, [false, false])] {
+        let mut sent = BytesMut::new();
+        for packet in server.packets(id) {
+            let mut bytes = BytesMut::new();
+            assert_eq!(packet.encode(&mut bytes), Ok(()));
+            sent.extend_from_slice(&bytes);
+        }
+        assert!(sent.len() < 256 * 1024, "{}", sent.len());
+        assert_eq!(is_readable(&sent), sees);
+    }
+}
+
+#[test]
+fn framed_and_shelved_books_hide_their_pages() {
+    for (id, holder, item) in [
+        ("ItemFrame", "Item", book(0)),
+        ("Shelf", "Items", NbtTag::List(vec![book(0), book(1)])),
+    ] {
+        let id = NbtTag::String(id.to_owned());
+        let shown = visible_block_data(&fields(vec![("id", id), (holder, item)]));
+        let shown = format!("{shown:?}");
+        assert!(
+            shown.contains("Diary") && !shown.contains("secret"),
+            "{shown}"
+        );
+    }
 }

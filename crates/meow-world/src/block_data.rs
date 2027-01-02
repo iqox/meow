@@ -17,6 +17,8 @@ const FRAMED_ITEM: &str = "Item";
 const ITEM_DETAILS: &str = "tag";
 const DECORATED_POT: &str = "DecoratedPot";
 const POT_ITEM: &str = "item";
+const SHELF_ITEMS: &str = "Items";
+const PAGES: &str = "pages";
 const SIGN_SIDES: [&str; 2] = ["FrontText", "BackText"];
 const SIGN_OWNER: &str = "TextOwner";
 
@@ -133,7 +135,16 @@ pub fn visible_block_data(data: &NbtTag) -> NbtTag {
     if let Some(NbtTag::Compound(item)) = visible.get_mut(FRAMED_ITEM)
         && let Some(NbtTag::Compound(details)) = item.get_mut(ITEM_DETAILS)
     {
-        details.retain(|name, _| !HIDDEN_FIELDS.contains(&name.as_str()));
+        details.retain(|name, _| !HIDDEN_FIELDS.contains(&name.as_str()) && name != PAGES);
+    }
+    if let Some(NbtTag::List(items)) = visible.get_mut(SHELF_ITEMS) {
+        for item in items {
+            if let NbtTag::Compound(item) = item
+                && let Some(NbtTag::Compound(details)) = item.get_mut(ITEM_DETAILS)
+            {
+                details.retain(|name, _| !HIDDEN_FIELDS.contains(&name.as_str()) && name != PAGES);
+            }
+        }
     }
     for side in SIGN_SIDES {
         if let Some(NbtTag::Compound(text)) = visible.get_mut(side) {

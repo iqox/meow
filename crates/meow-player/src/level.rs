@@ -22,7 +22,7 @@ use meow_world::{BlockUpgrades, Column, MIN_Y, SavedColumn, UnsavedColumn, World
 
 use crate::attempt::{Attempt, Surroundings};
 use crate::blast::exposure;
-use crate::book::without_pages;
+use crate::book::without_contents;
 use crate::camera::{Camera, camera_presets};
 use crate::chat::{CHAT_BURST, CHAT_PER_SECOND, COMMAND_BURST, COMMANDS_PER_SECOND};
 use crate::combat::{Combat, Harm};
@@ -3103,7 +3103,7 @@ fn looks_alike(items: &[ItemInstance], others: &[ItemInstance]) -> bool {
 
 fn shown(mut item: ItemInstance) -> ItemInstance {
     without_damage(&mut item.stack);
-    without_pages(&mut item.stack);
+    without_contents(&mut item.stack);
     ItemInstance {
         stack_id: 0,
         ..item

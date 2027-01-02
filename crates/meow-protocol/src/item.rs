@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -25,6 +26,10 @@ pub struct ItemEntry {
     pub version: i32,
     pub data: NbtTag,
 }
+
+const PACKED: &str = "Items";
+const DETAILS: &str = "tag";
+const PAGES: &str = "pages";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemStack {
@@ -481,7 +486,8 @@ pub(crate) fn write_item_stack_body(
         Some(nbt) => {
             data.write_i16_le(USER_DATA_NBT_MARKER);
             data.write_u8(USER_DATA_NBT_VERSION);
-            meow_nbt::encode(&mut data, NbtEncoding::LittleEndian, "", nbt)?;
+            let nbt = without_packed_pages(nbt);
+            meow_nbt::encode(&mut data, NbtEncoding::LittleEndian, "", &nbt)?;
         }
         None => data.write_i16_le(0),
     }
@@ -499,6 +505,44 @@ pub(crate) fn write_item_stack_body(
     }
     writer.write_byte_array(&user_data)?;
     Ok(())
+}
+
+fn without_packed_pages(nbt: &NbtTag) -> Cow<'_, NbtTag> {
+    let has_pages = |item: &NbtTag| item.get(DETAILS).and_then(|tag| tag.get(PAGES)).is_some();
+    let Some((fields, items)) = nbt
+        .as_compound()
+        .zip(nbt.get(PACKED).and_then(NbtTag::as_list))
+        .filter(|(_, items)| items.iter().any(has_pages))
+    else {
+        return Cow::Borrowed(nbt);
+    };
+    let plain = |item: &NbtTag| {
+        let Some(kept) = item.as_compound().filter(|_| has_pages(item)) else {
+            return item.clone();
+        };
+        let without = |fields: &BTreeMap<String, NbtTag>, name: &str| {
+            let kept = fields.iter().filter(|(field, _)| *field != name);
+            kept.map(|(field, value)| (field.clone(), value.clone()))
+                .collect::<BTreeMap<_, _>>()
+        };
+        let mut shown = without(kept, DETAILS);
+        if let Some(details) = item.get(DETAILS).and_then(NbtTag::as_compound) {
+            shown.insert(
+                DETAILS.to_owned(),
+                NbtTag::Compound(without(details, PAGES)),
+            );
+        }
+        NbtTag::Compound(shown)
+    };
+    let others = fields.iter().filter(|(name, _)| *name != PACKED);
+    let mut shown: BTreeMap<_, _> = others
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    shown.insert(
+        PACKED.to_owned(),
+        NbtTag::List(items.iter().map(plain).collect()),
+    );
+    Cow::Owned(NbtTag::Compound(shown))
 }
 
 fn is_empty_compound(tag: &NbtTag) -> bool {
