@@ -26,6 +26,7 @@ pub enum Argument {
     Decimal(f32),
     Player(Target),
     Position([Coordinate; 3]),
+    Angle(Coordinate),
     Item(String),
     Choice(&'static str),
     Word(String),
@@ -153,6 +154,7 @@ fn parse_argument(
             _ if text.starts_with('@') => return Err(unexpected(line, word)),
             _ => Argument::Player(Target::Named(unquoted(line, word)?)),
         },
+        ParameterKind::Angle => Argument::Angle(coordinate(line, word, 0.0)?),
         ParameterKind::Position => {
             let x = coordinate(line, word, BLOCK_CENTRE)?;
             let mut next = |centre| {

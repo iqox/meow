@@ -181,9 +181,18 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
                 "tp",
                 "Moves a player to a position or to another player",
                 vec![
-                    vec![Parameter::required("destination", Kind::Position)],
+                    vec![
+                        Parameter::required("destination", Kind::Position),
+                        Parameter::optional("yaw", Kind::Angle),
+                        Parameter::optional("pitch", Kind::Angle),
+                    ],
                     vec![Parameter::required("destination", Kind::Player)],
-                    vec![player(), Parameter::required("destination", Kind::Position)],
+                    vec![
+                        player(),
+                        Parameter::required("destination", Kind::Position),
+                        Parameter::optional("yaw", Kind::Angle),
+                        Parameter::optional("pitch", Kind::Angle),
+                    ],
                     vec![player(), Parameter::required("destination", Kind::Player)],
                 ],
             )

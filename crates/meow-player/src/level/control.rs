@@ -1955,7 +1955,7 @@ impl Level {
         self.place(id, position, None, out)
     }
 
-    fn place(
+    pub(super) fn place(
         &mut self,
         id: PlayerId,
         position: [f32; 3],

@@ -10,6 +10,7 @@ pub enum Access {
 pub enum ParameterKind {
     Integer(RangeInclusive<i32>),
     Decimal,
+    Angle,
     Player,
     Position,
     Item,
@@ -50,7 +51,7 @@ impl Parameter {
     fn usage(&self) -> String {
         let kind = match &self.kind {
             ParameterKind::Integer(_) => "int".to_owned(),
-            ParameterKind::Decimal => "float".to_owned(),
+            ParameterKind::Decimal | ParameterKind::Angle => "float".to_owned(),
             ParameterKind::Player => "target".to_owned(),
             ParameterKind::Position => "x y z".to_owned(),
             ParameterKind::Item => "item".to_owned(),

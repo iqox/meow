@@ -1066,6 +1066,41 @@ fn an_operator_fills_a_bounded_zone() {
 }
 
 #[test]
+fn teleport_can_set_yaw_and_pitch() {
+    let mut server = Server::playing(GameMode::Survival);
+    assert_eq!(
+        server.run(ANA, "/tp @s ~ ~ ~ 123.5 -34.25"),
+        done("%commands.tp.success.coordinates|Ana|0.50|64.00|0.50")
+    );
+    let moved = server
+        .take(ANA)
+        .into_iter()
+        .find_map(|packet| match packet {
+            GamePacket::MovePlayer(movement) => Some(movement),
+            _ => None,
+        })
+        .unwrap();
+    let rotation = [moved.pitch, moved.yaw, moved.head_yaw];
+    assert_eq!(rotation, [-34.25, 123.5, 123.5]);
+    assert_eq!(server.level.player(ANA).unwrap().rotation(), rotation);
+    assert_eq!(server.run(ANA, "/tp ~ ~ ~ 45").len(), 1);
+    assert_eq!(
+        server.level.player(ANA).unwrap().rotation(),
+        [-34.25, 45.0, 45.0]
+    );
+    server.run(ANA, "/tp @s ~ ~ ~ ~10 ~5");
+    assert_eq!(
+        server.level.player(ANA).unwrap().rotation(),
+        [-29.25, 55.0, 55.0]
+    );
+    server.run(ANA, "/tp @s ~ ~ ~ 270 -100");
+    assert_eq!(
+        server.level.player(ANA).unwrap().rotation(),
+        [-89.0, -90.0, -90.0]
+    );
+}
+
+#[test]
 fn clear_can_limit_the_items_removed_from_each_player() {
     let mut server = Server::playing(GameMode::Survival);
     server.run(ANA, "/give @a stone 70");

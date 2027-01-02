@@ -432,11 +432,11 @@ impl Level {
                 };
                 self.give(caller, &target, &item, amount)
             }
-            ("tp", Some(Argument::Player(target)), Some(destination), _) => {
-                self.teleport(caller, &target, &destination, out)
+            ("tp", Some(Argument::Player(target)), Some(destination), yaw) => {
+                self.teleport(caller, &target, &destination, [yaw, fourth], out)
             }
-            ("tp", Some(destination), ..) => {
-                self.teleport(caller, &Target::Caller, &destination, out)
+            ("tp", Some(destination), yaw, pitch) => {
+                self.teleport(caller, &Target::Caller, &destination, [yaw, pitch], out)
             }
             ("time", Some(Argument::Choice(action)), Some(value), _) => {
                 Ok(vec![self.change_time(action, &value, out)])
@@ -866,6 +866,7 @@ impl Level {
         caller: Caller,
         target: &Target,
         destination: &Argument,
+        angles: [Option<Argument>; 2],
         out: &mut Events,
     ) -> Result<Vec<Reply>, Reply> {
         let targets = self.targets(caller, target)?;
@@ -891,7 +892,27 @@ impl Level {
         let mut replies = Vec::new();
         for id in targets {
             let name = self.member_name(id);
-            self.move_player(id, position, out);
+            let rotation = match (&angles, self.player(id)) {
+                ([Some(Argument::Angle(yaw)), pitch], Some(session)) => {
+                    let [old_pitch, old_yaw, _] = session.rotation();
+                    let yaw = angle_from(*yaw, old_yaw.rem_euclid(360.0));
+                    let pitch = match pitch {
+                        Some(Argument::Angle(pitch)) => angle_from(*pitch, old_pitch),
+                        _ => old_pitch,
+                    };
+                    let yaw = yaw % 360.0;
+                    let yaw = if yaw >= 180.0 {
+                        yaw - 360.0
+                    } else if yaw < -180.0 {
+                        yaw + 360.0
+                    } else {
+                        yaw
+                    };
+                    Some([pitch.clamp(-89.0, 89.0), yaw])
+                }
+                _ => None,
+            };
+            self.place(id, position, rotation, out);
             replies.push(match goal {
                 Some(goal) => Reply::success(TELEPORTED, [name, self.member_name(goal)]),
                 None => {
@@ -1116,6 +1137,14 @@ pub(super) fn absolute(coordinates: &[Coordinate; 3], origin: [f32; 3]) -> Optio
         };
     }
     is_inside(position).then_some(position)
+}
+
+fn angle_from(angle: Coordinate, origin: f32) -> f32 {
+    if angle.is_relative {
+        angle.value + origin
+    } else {
+        angle.value
+    }
 }
 
 fn named_or_caller(target: Option<Argument>) -> Target {
