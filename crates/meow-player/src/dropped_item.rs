@@ -10,6 +10,7 @@ use meow_protocol::{
 };
 use meow_world::{MIN_Y, World, column_position};
 
+use crate::book::without_pages;
 use crate::container::filled_box;
 use crate::flower_pot::{FLOWER_POT, plant_in};
 use crate::frame::{framed_stack, is_frame};
@@ -164,12 +165,11 @@ impl DroppedItem {
             [METADATA_WIDTH, METADATA_HEIGHT]
                 .map(|side| (side, MetadataValue::Float(DROPPED_ITEM_SIZE))),
         );
+        let mut stack = self.stack.clone();
+        without_pages(&mut stack);
         GamePacket::AddItemActor(Box::new(AddItemActor {
             runtime_id: id,
-            item: ItemInstance {
-                stack: self.stack.clone(),
-                stack_id: 0,
-            },
+            item: ItemInstance { stack, stack_id: 0 },
             shield_runtime_id,
             position: self.position(),
             velocity: self.velocity(),

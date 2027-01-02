@@ -5,6 +5,7 @@ mod attempt;
 mod bed;
 mod blast;
 mod block_drops;
+mod book;
 mod camera;
 mod cauldron;
 pub(crate) use level::campfire;

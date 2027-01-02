@@ -1,0 +1,171 @@
+use bytes::BytesMut;
+use meow_nbt::NbtTag;
+use meow_player::PlayerId;
+use meow_protocol::{
+    BookChange, BookEdit, GameMode, GamePacket, MAX_BOOK_PAGES, MAX_PAGE_CHARACTERS,
+};
+use meow_testing::TestServer;
+
+fn writer() -> (TestServer, PlayerId) {
+    let Ok(mut server) = TestServer::new(GameMode::Survival) else {
+        unreachable!("the game data is valid");
+    };
+    server.start();
+    let ana = server.join("Ana");
+    assert!(server.hold(ana, "writable_book", 1));
+    server.ticks(2);
+    (server, ana)
+}
+
+fn edit(server: &mut TestServer, id: PlayerId, change: BookChange) {
+    server.send(id, GamePacket::BookEdit(BookEdit { slot: 0, change }));
+    server.ticks(1);
+}
+
+fn replace(page: i32, text: &str) -> BookChange {
+    BookChange::Replace {
+        page,
+        text: text.to_owned(),
+    }
+}
+
+fn add(page: i32, text: &str) -> BookChange {
+    BookChange::Add {
+        page,
+        text: text.to_owned(),
+    }
+}
+
+fn pages(server: &TestServer, id: PlayerId) -> Vec<String> {
+    let held = server.player(id).unwrap().inventory().held().unwrap();
+    let pages = held.nbt.as_deref().and_then(|nbt| nbt.get("pages"));
+    let pages = pages.and_then(NbtTag::as_list).into_iter().flatten();
+    let text = pages.map(|page| page.get("text").and_then(NbtTag::as_str).unwrap());
+    text.map(str::to_owned).collect()
+}
+
+fn field(server: &TestServer, id: PlayerId, name: &str) -> Option<NbtTag> {
+    let held = server.player(id)?.inventory().held()?;
+    held.nbt.as_deref()?.get(name).cloned()
+}
+
+#[test]
+fn a_book_keeps_every_kind_of_change() {
+    let (mut server, ana) = writer();
+    for (change, left) in [
+        (replace(0, "one"), vec!["one"]),
+        (replace(2, "three\nlines"), vec!["one", "", "three\nlines"]),
+        (add(1, "two"), vec!["one", "two", "", "three\nlines"]),
+        (
+            BookChange::Delete { page: 2 },
+            vec!["one", "two", "three\nlines"],
+        ),
+        (
+            BookChange::Swap { pages: [0, 1] },
+            vec!["two", "one", "three\nlines"],
+        ),
+        (
+            BookChange::Delete { page: 7 },
+            vec!["two", "one", "three\nlines"],
+        ),
+        (replace(1, "o\u{7}ne!"), vec!["two", "one!", "three\nlines"]),
+    ] {
+        edit(&mut server, ana, change);
+        assert_eq!(pages(&server, ana), left);
+    }
+}
+
+#[test]
+fn a_signed_book_has_the_real_author_and_cannot_change() {
+    let (mut server, ana) = writer();
+    edit(&mut server, ana, replace(0, "mine"));
+    let sign = |title: &str| BookChange::Sign {
+        title: title.to_owned(),
+        author: "Notch".to_owned(),
+    };
+    edit(&mut server, ana, sign("Diary"));
+    edit(&mut server, ana, replace(0, "changed"));
+    edit(&mut server, ana, sign("Other"));
+    let level = server.level();
+    let held = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(level.item_name(held), Some("minecraft:written_book"));
+    assert_eq!(pages(&server, ana), ["mine"]);
+    let text = |text: &str| Some(NbtTag::String(text.to_owned()));
+    assert_eq!(field(&server, ana, "title"), text("Diary"));
+    assert_eq!(field(&server, ana, "author"), text("Ana"));
+}
+
+#[test]
+fn hostile_books_stay_small_and_others_never_receive_the_pages() {
+    let (mut server, ana) = writer();
+    let bea = server.join("Bea");
+    server.ticks(20);
+    server.packets(bea);
+    let last = i32::from(MAX_BOOK_PAGES);
+    for change in [
+        replace(-1, "no"),
+        replace(last, "no"),
+        add(i32::MAX, "no"),
+        BookChange::Swap {
+            pages: [0, i32::MIN],
+        },
+        replace(0, &"a".repeat(MAX_PAGE_CHARACTERS + 1)),
+    ] {
+        edit(&mut server, ana, change);
+        assert!(pages(&server, ana).is_empty());
+    }
+    for page in 0..last {
+        edit(
+            &mut server,
+            ana,
+            replace(page, &"\u{4e16}".repeat(MAX_PAGE_CHARACTERS)),
+        );
+    }
+    let size: usize = pages(&server, ana).iter().map(String::len).sum();
+    assert!((8 * 1024..=16 * 1024).contains(&size), "{size}");
+    edit(&mut server, ana, add(0, "one more"));
+    assert!(pages(&server, ana).len() <= usize::from(MAX_BOOK_PAGES));
+
+    server.console("give Ana stone");
+    server.select(ana, 1);
+    server.ticks(2);
+    server.select(ana, 0);
+    server.ticks(5);
+    let seen = server.packets(bea);
+    let mut held = seen.iter().filter_map(|packet| match packet {
+        GamePacket::HeldItemUpdate(update) => Some(&update.item.stack),
+        _ => None,
+    });
+    assert!(held.clone().count() > 0);
+    assert!(held.all(|stack| stack.nbt.is_none()));
+}
+
+#[test]
+fn book_edits_match_the_wire_and_are_bounded() {
+    let decoded = |bytes: &[u8]| {
+        let mut packet = vec![97];
+        packet.extend_from_slice(bytes);
+        GamePacket::decode(&packet).ok()
+    };
+    let packet = |change| Some(GamePacket::BookEdit(BookEdit { slot: 2, change }));
+    assert_eq!(
+        decoded(&[4, 0, 2, 2, b'H', b'i', 0]),
+        packet(replace(1, "Hi"))
+    );
+    assert_eq!(decoded(&[4, 1, 2, 1, b'A', 0]), packet(add(1, "A")));
+    assert_eq!(decoded(&[4, 2, 6]), packet(BookChange::Delete { page: 3 }));
+    assert_eq!(
+        decoded(&[4, 3, 0, 2]),
+        packet(BookChange::Swap { pages: [0, 1] })
+    );
+    let sign = BookChange::Sign {
+        title: "T".to_owned(),
+        author: "A".to_owned(),
+    };
+    assert_eq!(decoded(&[4, 4, 1, b'T', 1, b'A', 0]), packet(sign.clone()));
+    let mut bytes = BytesMut::new();
+    assert!(packet(sign).unwrap().encode(&mut bytes).is_ok());
+    assert_eq!(&bytes[..], [97, 4, 4, 1, b'T', 1, b'A', 0]);
+    assert_eq!(decoded(&[4, 5, 0]), None);
+    assert_eq!(decoded(&[4, 0, 2, 255, 255, 3]), None);
+}

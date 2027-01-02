@@ -52,6 +52,10 @@ pub trait Surroundings {
         true
     }
 
+    fn writer(&self) -> Option<&str> {
+        None
+    }
+
     fn has_frames(&self) -> bool {
         false
     }

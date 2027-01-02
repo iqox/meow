@@ -14,11 +14,11 @@ use meow_protocol::{
     ActorMetadata, Animate, ArmourTable, Attribute, BASE_FLY_SPEED, BASE_VERTICAL_FLY_SPEED,
     BASE_WALK_SPEED, BLOCK_ACTION_ABORT_BREAK, BLOCK_ACTION_CONTINUE_DESTROY,
     BLOCK_ACTION_PREDICT_DESTROY, BLOCK_ACTION_START_BREAK, BLOCK_ACTION_STOP_BREAK,
-    BLOCK_EVENT_LID, BlockAction, BlockActorData, BlockEvent, BlockPalette, COMMAND_PERMISSION_ANY,
-    COMMAND_PERMISSION_GAME_DIRECTORS, CONTAINER_TYPE_CHEST, CONTAINER_TYPE_INVENTORY,
-    ChunkRadiusUpdated, CollisionBox, CollisionShapes, ContainerClose, ContainerOpen, EffectChange,
-    EnchantOption, Enchantment, GameMode, GamePacket, HeldItemUpdate, HudElement,
-    INPUT_MISSED_SWING, INPUT_START_CRAWLING, INPUT_START_FLYING, INPUT_START_GLIDING,
+    BLOCK_EVENT_LID, BlockAction, BlockActorData, BlockEvent, BlockPalette, BookChange, BookEdit,
+    COMMAND_PERMISSION_ANY, COMMAND_PERMISSION_GAME_DIRECTORS, CONTAINER_TYPE_CHEST,
+    CONTAINER_TYPE_INVENTORY, ChunkRadiusUpdated, CollisionBox, CollisionShapes, ContainerClose,
+    ContainerOpen, EffectChange, EnchantOption, Enchantment, GameMode, GamePacket, HeldItemUpdate,
+    HudElement, INPUT_MISSED_SWING, INPUT_START_CRAWLING, INPUT_START_FLYING, INPUT_START_GLIDING,
     INPUT_START_JUMPING, INPUT_START_SNEAKING, INPUT_START_SPRINTING, INPUT_START_SWIMMING,
     INPUT_STOP_CRAWLING, INPUT_STOP_FLYING, INPUT_STOP_GLIDING, INPUT_STOP_SNEAKING,
     INPUT_STOP_SPRINTING, INPUT_STOP_SWIMMING, INTERACT_OPEN_INVENTORY, InventoryContent,
@@ -41,6 +41,7 @@ use meow_world::{World, column_position, visible_block_data};
 use crate::attempt::{Attempt, BlockBreak, BlockPlacement, Surroundings};
 use crate::bed::{BED, Bedroom, bed_data, head_of_bed, lying_on};
 use crate::block_drops::{BANNERS, Harvest, banner_data, drops_of, picked_item, with_design};
+use crate::book::{WRITABLE, edited};
 use crate::chest_menu::ChestContent;
 use crate::chunks::ChunkView;
 use crate::combat::{Cause, POISON, WITHER, blunted, warded};
@@ -63,8 +64,8 @@ use crate::hit::Strike;
 use crate::hunger::{FULL_FOOD, Hunger};
 use crate::interaction::{is_berry_bush, is_other_half, opened_like, used_block};
 use crate::inventory::{
-    ARMOUR_SLOTS, ContainerItems, ContainerSlot, GRID_SLOTS, InventoryItems, ItemPlace,
-    PlayerInventory,
+    ARMOUR_SLOTS, ContainerItems, ContainerSlot, GRID_SLOTS, INVENTORY_SLOTS, InventoryItems,
+    ItemPlace, PlayerInventory,
 };
 use crate::jukebox::{
     JUKEBOX, RECORD_ITEM, has_record, music, record_in, record_sound, stop_music,
@@ -1850,6 +1851,7 @@ impl PlaySession {
                 }
                 self.open_menu_if_due(out);
             }
+            GamePacket::BookEdit(edit) => self.edit_book(around, &edit, out),
             GamePacket::ContainerClose(close) => {
                 self.on_menu_closed(world, close.window, out);
                 let is_any = matches!(close.window, 0 | WINDOW_NOT_OPENED);
@@ -3233,9 +3235,12 @@ impl PlaySession {
     }
 
     fn held_name(&self) -> Option<&str> {
-        let held = self.inventory.held()?;
+        self.item_name(self.inventory.held()?)
+    }
+
+    fn item_name(&self, stack: &ItemStack) -> Option<&str> {
         let mut items = self.items.iter();
-        let entry = items.find(|item| i32::from(item.runtime_id) == held.network_id)?;
+        let entry = items.find(|item| i32::from(item.runtime_id) == stack.network_id)?;
         Some(&entry.name)
     }
 
@@ -4864,6 +4869,30 @@ impl PlaySession {
         let held = self.inventory.slot(usize::from(slot));
         let is_known = held.is_some_and(|held| held.damage() == damage);
         if !is_known {
+            self.push_slot(slot, out);
+        }
+    }
+
+    fn edit_book(&mut self, around: &dyn Surroundings, edit: &BookEdit, out: &mut Vec<GamePacket>) {
+        let Some(slot) = u8::try_from(edit.slot)
+            .ok()
+            .filter(|slot| usize::from(*slot) < INVENTORY_SLOTS)
+        else {
+            return;
+        };
+        let book = self.inventory.slot(slot.into()).filter(|book| {
+            self.game_mode != GameMode::Spectator && self.item_name(book) == Some(WRITABLE)
+        });
+        let Some(book) = book else {
+            return;
+        };
+        let next = edited(book, &edit.change, around.writer(), &self.catalog);
+        let is_shown = next.is_none() || matches!(edit.change, BookChange::Sign { .. });
+        if let Some(next) = next {
+            self.inventory
+                .set_item(ItemPlace::Slot(slot.into()), Some(next));
+        }
+        if is_shown {
             self.push_slot(slot, out);
         }
     }

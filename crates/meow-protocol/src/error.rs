@@ -111,6 +111,8 @@ pub enum ProtocolError {
     UnknownFormCancelReason(u8),
     #[error("unknown inventory transaction type {0}")]
     UnknownTransactionType(u32),
+    #[error("unknown book edit {0}")]
+    InvalidBookEdit(u32),
     #[error("invalid map item data area")]
     InvalidMapArea,
     #[error("packet {0} must come from the server")]

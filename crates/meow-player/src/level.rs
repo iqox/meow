@@ -22,6 +22,7 @@ use meow_world::{BlockUpgrades, Column, MIN_Y, SavedColumn, UnsavedColumn, World
 
 use crate::attempt::{Attempt, Surroundings};
 use crate::blast::exposure;
+use crate::book::without_pages;
 use crate::camera::{Camera, camera_presets};
 use crate::chat::{CHAT_BURST, CHAT_PER_SECOND, COMMAND_BURST, COMMANDS_PER_SECOND};
 use crate::combat::{Combat, Harm};
@@ -553,6 +554,10 @@ impl Surroundings for Scene<'_> {
                 false
             }
         }
+    }
+
+    fn writer(&self) -> Option<&str> {
+        Some(&self.profile.name)
     }
 
     fn has_frames(&self) -> bool {
@@ -3043,6 +3048,7 @@ fn looks_alike(items: &[ItemInstance], others: &[ItemInstance]) -> bool {
 
 fn shown(mut item: ItemInstance) -> ItemInstance {
     without_damage(&mut item.stack);
+    without_pages(&mut item.stack);
     ItemInstance {
         stack_id: 0,
         ..item

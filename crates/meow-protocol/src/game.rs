@@ -12,6 +12,7 @@ use crate::actor::{
     write_take_item_actor, write_update_attributes,
 };
 use crate::biome::{BiomeDefinition, write_biome_definitions};
+use crate::book::{BookEdit, read_book_edit, write_book_edit};
 use crate::camera::{
     CameraInstruction, CameraPreset, CameraShake, write_camera_instruction, write_camera_presets,
     write_camera_shake,
@@ -117,6 +118,7 @@ pub const ID_MOB_EQUIPMENT: u16 = 31;
 pub const ID_BLOCK_PICK_REQUEST: u16 = 34;
 pub const ID_INTERACT: u16 = 33;
 pub const ID_SET_SPAWN_POSITION: u16 = 43;
+pub const ID_BOOK_EDIT: u16 = 97;
 pub const ID_EMOTE: u16 = 138;
 pub const ID_SET_HUD: u16 = 308;
 pub const ID_CONTAINER_OPEN: u16 = 46;
@@ -404,6 +406,7 @@ pub enum GamePacket {
     Transfer(Transfer),
     SetSpawnPosition([i32; 3]),
     SetHud(SetHud),
+    BookEdit(BookEdit),
     Emote(Emote),
     FormRequest(FormRequest),
     FormResponse(FormResponse),
@@ -520,6 +523,7 @@ impl GamePacket {
             Self::Transfer(_) => ID_TRANSFER,
             Self::SetSpawnPosition(_) => ID_SET_SPAWN_POSITION,
             Self::SetHud(_) => ID_SET_HUD,
+            Self::BookEdit(_) => ID_BOOK_EDIT,
             Self::Emote(_) => ID_EMOTE,
             Self::FormRequest(_) => ID_FORM_REQUEST,
             Self::FormResponse(_) => ID_FORM_RESPONSE,
@@ -640,6 +644,7 @@ impl GamePacket {
                 write_block_pos(&mut writer, *position);
             }
             Self::SetHud(value) => write_set_hud(&mut writer, value)?,
+            Self::BookEdit(edit) => write_book_edit(&mut writer, edit)?,
             Self::Emote(value) => write_emote(&mut writer, value)?,
             Self::FormRequest(value) => write_form_request(&mut writer, value)?,
             Self::CloseForms => {}
@@ -694,6 +699,7 @@ impl GamePacket {
                     runtime_id: reader.read_var_u64()?,
                 })
             }
+            ID_BOOK_EDIT => Self::BookEdit(read_book_edit(&mut reader)?),
             ID_EMOTE => Self::Emote(read_emote(&mut reader)?),
             ID_INTERACT => Self::Interact(read_interact(&mut reader)?),
             ID_MOB_EQUIPMENT => Self::MobEquipment(read_mob_equipment(&mut reader)?),
