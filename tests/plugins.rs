@@ -434,6 +434,12 @@ fn the_example_greets_and_guards_the_floor() {
 }
 
 #[test]
+fn an_operator_lists_the_plugins() {
+    let mut server = server(GameMode::Creative, [plugin("welcome", welcome())]);
+    assert_eq!(server.console("plugins"), ["Plugins (1): welcome"]);
+}
+
+#[test]
 fn a_command_reads_its_arguments_and_waits() {
     let mut server = server(GameMode::Survival, [plugin("welcome", welcome())]);
     let ana = server.join("Ana");

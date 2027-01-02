@@ -23,13 +23,15 @@ use crate::reply::{Phrase, Reply};
 use crate::session::PlaySession;
 use crate::weather::Weather;
 
-const SERVER_COMMANDS: [&str; 13] = [
+const SERVER_COMMANDS: [&str; 15] = [
     "list",
     "say",
     "op",
     "deop",
     "ban",
     "unban",
+    "banip",
+    "unbanip",
     "banlist",
     "allowlist",
     "world",
@@ -527,6 +529,8 @@ impl Level {
                 self.ban(caller, &target, reason, out)
             }
             ("unban", Some(Argument::Player(target)), ..) => self.unban(caller, &target),
+            ("banip", Some(Argument::Word(address)), ..) => self.ban_address(&address),
+            ("unbanip", Some(Argument::Word(address)), ..) => self.unban_address(&address),
             ("banlist", ..) => self.list_bans(),
             ("allowlist", Some(Argument::Choice(action)), Some(Argument::Player(target)), _) => {
                 self.change_allowlist(caller, action, &target)

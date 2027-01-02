@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 use std::ops::RangeInclusive;
 
 use serde::Deserialize;
@@ -20,6 +21,7 @@ const HEADER: &str = "\
 pub struct AccessList {
     pub operators: BTreeMap<String, String>,
     pub banned: Vec<BannedPlayer>,
+    pub banned_addresses: BTreeSet<IpAddr>,
     pub allowed: Vec<ListedPlayer>,
     pub is_allowlist_enabled: bool,
 }
@@ -40,6 +42,7 @@ pub struct BannedPlayer {
 #[serde(default, deny_unknown_fields)]
 struct StoredAccess {
     allowlist_enabled: bool,
+    banned_addresses: Vec<IpAddr>,
     operators: Vec<StoredOperator>,
     banned: Vec<StoredBan>,
     allowed: Vec<StoredAllowed>,
@@ -71,6 +74,11 @@ struct StoredAllowed {
 impl AccessList {
     pub fn parse(source: &str) -> Result<Self, ConfigError> {
         let stored: StoredAccess = toml::from_str(source)?;
+        if stored.banned_addresses.len() > MAX_LISTED_PLAYERS {
+            return Err(ConfigError::TooManyPlayers("banned_addresses"));
+        }
+        let addresses = stored.banned_addresses.iter();
+        let banned_addresses = addresses.map(IpAddr::to_canonical).collect();
         let mut operators = BTreeMap::new();
         let mut known = Known::new("operators", "operators.name");
         for StoredOperator { xuid, name } in stored.operators {
@@ -93,6 +101,7 @@ impl AccessList {
         Ok(Self {
             operators,
             banned,
+            banned_addresses,
             allowed: allowed.collect::<Result<_, _>>()?,
             is_allowlist_enabled: stored.allowlist_enabled,
         })
@@ -104,6 +113,13 @@ impl AccessList {
             "{HEADER}\nallowlist_enabled = {}\n",
             self.is_allowlist_enabled
         );
+        if !self.banned_addresses.is_empty() {
+            source.push_str("banned_addresses = [\n");
+            for address in &self.banned_addresses {
+                source.push_str(&format!("    \"{address}\",\n"));
+            }
+            source.push_str("]\n");
+        }
         for (xuid, name) in &self.operators {
             source.push_str("\n[[operators]]\n");
             write_value(&mut source, "xuid", xuid);

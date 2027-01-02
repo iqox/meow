@@ -31,7 +31,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::{Bytes, BytesMut};
 use meow_auth::{OidcKeys, RefresherConfig, spawn_key_refresher};
-use meow_config::{DEFAULT_FILE, Difficulty, GameplayConfig, ServerConfig};
+use meow_config::{AccessList, DEFAULT_FILE, Difficulty, GameplayConfig, ServerConfig};
 use meow_gameplay::{hunger, with_appetite};
 use meow_nethernet::{
     DISCOVERY_PORT, LanConfig, MAX_PEERS, NetherNetConnection, ServerIdentity, ServerStatus,
@@ -43,7 +43,7 @@ use meow_player::{
 };
 use meow_protocol::{
     BATCH_BUDGET_CAPACITY, BATCH_BUDGET_PER_SECOND, BatchCodec, BatchLimits, BatchMode, ChunkCache,
-    CompressionAlgorithm, DEFAULT_COMPRESSION_THRESHOLD, DISCONNECT_BAD_PACKET,
+    CompressionAlgorithm, DEFAULT_COMPRESSION_THRESHOLD, DISCONNECT_BAD_PACKET, DISCONNECT_KICKED,
     DISCONNECT_SHUTDOWN, DISCONNECT_SKIN_ISSUE, DISCONNECT_TIMEOUT, Disconnect, GAME_VERSION,
     GamePacket, HandshakePacket, ID_DISCONNECT, LoginAction, LoginSequence, LoginSettings,
     LoginVerifier, NetworkSettings, PACKET_BUDGET_CAPACITY, PACKET_BUDGET_PER_SECOND,
@@ -151,6 +151,7 @@ struct LoginRules {
     keys: OidcKeys,
     server_scalar: [u8; 48],
     require_xbox_auth: bool,
+    access: watch::Receiver<AccessList>,
 }
 
 struct Wire {
@@ -161,6 +162,7 @@ struct Wire {
     opened_at: Instant,
     allowed_chunks: watch::Sender<u64>,
     catalogs: watch::Sender<PackedCatalogs>,
+    access: watch::Receiver<AccessList>,
     sent: u64,
 }
 
@@ -419,7 +421,7 @@ async fn serve() -> Result<(), io::Error> {
     let (stop_tx, mut stop) = mpsc::channel(1);
     let (open_worlds, mut worlds_closed) = mpsc::channel(1);
     let (access_tx, access) = watch::channel(access_list);
-    let access_task = tokio::spawn(access::keep_access(access));
+    let access_task = tokio::spawn(access::keep_access(access.clone()));
     let (requests_tx, requests) = mpsc::channel(WAITING_REQUESTS);
     let (closing, is_closing) = watch::channel(false);
     let (settings_tx, mut settings) = watch::channel(config.clone());
@@ -524,6 +526,7 @@ async fn serve() -> Result<(), io::Error> {
         keys,
         server_scalar,
         require_xbox_auth: config.require_xbox_auth,
+        access,
     };
     let (catalogs, _) = watch::channel(PackedCatalogs::default());
     let mut sessions = JoinSet::new();
@@ -710,6 +713,21 @@ fn read_settings(path: &Path, max_bytes: u64) -> Result<String, io::Error> {
     Ok(source)
 }
 
+fn is_banned(access: &AccessList, peer: SocketAddr) -> bool {
+    access.banned_addresses.contains(&peer.ip().to_canonical())
+}
+
+async fn until_banned(access: &mut watch::Receiver<AccessList>, peer: SocketAddr) {
+    let is_open = access.wait_for(|list| is_banned(list, peer)).await.is_ok();
+    if !is_open {
+        std::future::pending::<()>().await;
+    }
+}
+
+fn banned() -> Disconnect {
+    Disconnect::new(DISCONNECT_KICKED, "You are banned")
+}
+
 fn port_error(addr: SocketAddr, err: &io::Error) -> io::Error {
     let port = addr.port();
     if err.kind() == io::ErrorKind::AddrInUse {
@@ -836,6 +854,7 @@ async fn serve_connection(
         opened_at: Instant::now(),
         allowed_chunks,
         catalogs,
+        access: rules.access.clone(),
         sent: 0,
     };
 
@@ -844,6 +863,12 @@ async fn serve_connection(
         Ok(Ok(Some(login))) => {
             let name = login.identity.display_name.clone();
             tracing::info!(%peer, %name, id, "player authenticated");
+            if is_banned(&wire.access.borrow(), peer) {
+                tracing::info!(%peer, %name, "refused a banned address");
+                kick(&mut wire, banned()).await;
+                wire.link.close().await;
+                return;
+            }
             let skin = match Skin::from_client_data(&login.client_data) {
                 Ok(skin) => skin,
                 Err(err) => {
@@ -910,6 +935,7 @@ async fn run_login(
         keys,
         server_scalar,
         require_xbox_auth,
+        ..
     }: LoginRules,
     salt: [u8; 16],
 ) -> Result<Option<VerifiedLogin>, BoxError> {
@@ -982,6 +1008,7 @@ async fn play(
     );
     let mut spawn_deadline = pin!(sleep(SPAWN_TIMEOUT));
     let mut spawned = false;
+    let mut access = wire.access.clone();
     let mut outbound = Vec::new();
     let mut payloads: Vec<Bytes> = Vec::new();
     loop {
@@ -1031,6 +1058,10 @@ async fn play(
                     return;
                 }
                 outbound.clear();
+            }
+            () = until_banned(&mut access, peer) => {
+                kick(wire, banned()).await;
+                return;
             }
             Ok(()) = delivered.changed() => {
                 let messages = *delivered.borrow_and_update();

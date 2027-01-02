@@ -367,7 +367,21 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
             "Lets a banned player join again",
             vec![vec![player()]],
         ),
-        operator("banlist", "Lists the banned players", vec![vec![]]),
+        operator(
+            "banip",
+            "Disconnects an internet address and keeps it from joining again",
+            vec![vec![Parameter::required("address", Kind::Word)]],
+        ),
+        operator(
+            "unbanip",
+            "Lets a banned internet address join again",
+            vec![vec![Parameter::required("address", Kind::Word)]],
+        ),
+        operator(
+            "banlist",
+            "Lists the banned players and addresses",
+            vec![vec![]],
+        ),
         operator(
             "allowlist",
             "Chooses who may join while the allowlist is on",

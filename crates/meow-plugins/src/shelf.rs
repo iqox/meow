@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use meow_command::{Call, Command};
+use meow_command::{Access, Call, Command};
 use meow_contract::DataAnswer;
 use meow_player::{
     ActiveEffect, BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage,
@@ -72,12 +72,23 @@ impl Plugins {
     }
 }
 
+const LIST: &str = "plugins";
+
 pub struct Shelf {
     plugins: Vec<RunningPlugin>,
     item_names: Arc<BTreeMap<i32, String>>,
 }
 
 impl Shelf {
+    fn list(&self) -> Reply {
+        let names: Vec<&str> = self
+            .plugins
+            .iter()
+            .map(|plugin| plugin.code().compiled.name.as_str())
+            .collect();
+        Reply::done(format!("Plugins ({}): {}", names.len(), names.join(", ")))
+    }
+
     fn new(plugins: &Plugins) -> Self {
         Self {
             plugins: plugins.iter().map(open).collect(),
@@ -208,7 +219,15 @@ impl Module for Shelf {
             .plugins
             .iter()
             .flat_map(|plugin| &plugin.code().compiled.commands);
-        commands.cloned().collect()
+        let mut commands: Vec<Command> = commands.cloned().collect();
+        if commands.iter().all(|command| command.name != LIST) {
+            commands.push(Command {
+                access: Access::Operator,
+                overloads: vec![Vec::new()],
+                ..Command::new(LIST, "Lists the plugins of the server")
+            });
+        }
+        commands
     }
 
     fn run(
@@ -223,6 +242,7 @@ impl Module for Shelf {
         };
         match self.plugins.iter_mut().find(owns) {
             Some(plugin) => plugin.run(level, caller, call),
+            None if call.command == LIST => Ok(vec![self.list()]),
             None => Err(Reply::failed("That command is not here any more")),
         }
     }

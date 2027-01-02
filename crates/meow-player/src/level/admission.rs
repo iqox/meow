@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use meow_command::Target;
 use meow_config::{
     AccessList, BAN_REASON_CHARACTERS, BannedPlayer, ListedPlayer, MAX_LISTED_PLAYERS,
@@ -23,6 +25,12 @@ const BANNED: Phrase = Phrase::new("%commands.ban.success", "Banned player {}");
 const NOT_BANNED: Phrase = Phrase::new("%commands.ban.failed", "Could not ban player {}");
 const UNBANNED: Phrase = Phrase::new("%commands.unban.success", "Unbanned player {}");
 const NOT_UNBANNED: Phrase = Phrase::new("%commands.unban.failed", "Could not unban player {}");
+const NOT_AN_ADDRESS: Phrase = plain("{} is not an internet address");
+const ADDRESS_BANNED: Phrase = plain("Banned the address {}");
+const ADDRESS_ALREADY_BANNED: Phrase = plain("The address {} is already banned");
+const ADDRESS_UNBANNED: Phrase = plain("Unbanned the address {}");
+const ADDRESS_NOT_BANNED: Phrase = plain("The address {} is not banned");
+const ADDRESS_COUNT: Phrase = plain("There are {} banned addresses");
 const BAN_COUNT: Phrase = plain("There are {} banned players");
 const ALLOWED: Phrase = Phrase::new(
     "%commands.allowlist.add.success",
@@ -147,8 +155,35 @@ impl Level {
         Ok(vec![Reply::success(UNBANNED, [name])])
     }
 
+    pub(super) fn ban_address(&mut self, written: &str) -> Result<Vec<Reply>, Reply> {
+        let addresses = &mut self.verified_access()?.banned_addresses;
+        let address = address(written)?;
+        if addresses.len() >= MAX_LISTED_PLAYERS {
+            return Err(Reply::failure(LIST_FULL, []));
+        }
+        if !addresses.insert(address) {
+            let address = address.to_string();
+            return Err(Reply::failure(ADDRESS_ALREADY_BANNED, [address]));
+        }
+        self.access_changed = true;
+        Ok(vec![Reply::success(ADDRESS_BANNED, [address.to_string()])])
+    }
+
+    pub(super) fn unban_address(&mut self, written: &str) -> Result<Vec<Reply>, Reply> {
+        let addresses = &mut self.verified_access()?.banned_addresses;
+        let address = address(written)?;
+        if !addresses.remove(&address) {
+            let address = address.to_string();
+            return Err(Reply::failure(ADDRESS_NOT_BANNED, [address]));
+        }
+        self.access_changed = true;
+        let address = address.to_string();
+        Ok(vec![Reply::success(ADDRESS_UNBANNED, [address])])
+    }
+
     pub(super) fn list_bans(&mut self) -> Result<Vec<Reply>, Reply> {
-        let banned = &self.verified_access()?.banned;
+        let access = self.verified_access()?;
+        let (banned, addresses) = (&access.banned, &access.banned_addresses);
         let title = Reply::success(BAN_COUNT, [banned.len().to_string()]);
         let lines = banned.iter().map(|ban| {
             if ban.reason.is_empty() {
@@ -157,7 +192,12 @@ impl Level {
                 format!("{}: {}", ban.player.name, ban.reason)
             }
         });
-        Ok(listing(title, lines))
+        let mut replies = listing(title, lines);
+        if !addresses.is_empty() {
+            let title = Reply::success(ADDRESS_COUNT, [addresses.len().to_string()]);
+            replies.extend(listing(title, addresses.iter().map(IpAddr::to_string)));
+        }
+        Ok(replies)
     }
 
     pub(super) fn turn_allowlist(&mut self, action: &str) -> Result<Vec<Reply>, Reply> {
@@ -263,6 +303,12 @@ impl Level {
             .or_else(listed)
             .unwrap_or(ListedPlayer { xuid: None, name })
     }
+}
+
+fn address(written: &str) -> Result<IpAddr, Reply> {
+    let address = written.parse::<IpAddr>();
+    let address = address.map_err(|_| Reply::failure(NOT_AN_ADDRESS, [clean_message(written)]))?;
+    Ok(address.to_canonical())
 }
 
 fn banned(reason: &str) -> Disconnect {

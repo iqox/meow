@@ -353,3 +353,38 @@ fn a_player_still_online_is_banned_by_account_after_many_visitors() {
         |(id, event): &(PlayerId, LevelEvent)| *id == ana && matches!(event, LevelEvent::Kick(_));
     assert!(out.iter().any(is_kicked));
 }
+
+#[test]
+fn an_address_is_banned_once_and_forgiven() {
+    let mut door = Door::open();
+    for (line, answer) in [
+        ("banip 203.0.113.7", "Banned the address 203.0.113.7"),
+        (
+            "banip ::ffff:203.0.113.7",
+            "The address 203.0.113.7 is already banned",
+        ),
+        ("banip 2001:db8::1", "Banned the address 2001:db8::1"),
+        ("banip Ana", "Ana is not an internet address"),
+        (
+            "unbanip 203.0.113.8",
+            "The address 203.0.113.8 is not banned",
+        ),
+    ] {
+        assert_eq!(door.console(line), [answer]);
+    }
+    assert_eq!(door.saved().banned_addresses.len(), 2);
+    assert_eq!(
+        door.console("banlist"),
+        [
+            "There are 0 banned players",
+            "There are 2 banned addresses",
+            "203.0.113.7",
+            "2001:db8::1",
+        ]
+    );
+    for address in ["203.0.113.7", "2001:db8::1"] {
+        let answer = format!("Unbanned the address {address}");
+        assert_eq!(door.console(&format!("unbanip {address}")), [answer]);
+    }
+    assert!(door.saved().banned_addresses.is_empty());
+}

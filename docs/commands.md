@@ -49,6 +49,8 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `playsound <sound> [player]` | Plays a sound |
 | `kick <player> [reason]` | Disconnects a player |
 | `ban <player> [reason]`, `unban <player>`, `banlist` | Keeps players out |
+| `banip <address>`, `unbanip <address>` | Keeps an internet address out. The server window shows the address of each player next to the name when it enters. A house, a school, or a whole phone network can share one address, so prefer `ban` |
+| `plugins` | Lists the plugins of the server |
 | `allowlist on`, `off`, `list` | Only listed players and operators can join while it is on |
 | `allowlist add <player>`, `allowlist remove <player>` | Changes the list |
 | `op <player>`, `deop <player>` | Gives or takes the operator permission |
