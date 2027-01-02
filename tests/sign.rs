@@ -437,3 +437,65 @@ fn a_sign_without_data_gets_it_only_from_someone_near() {
         assert_eq!(player.opened().is_some(), has_data);
     }
 }
+
+#[test]
+fn dyes_ink_and_honeycomb_change_a_sign_once_and_are_spent() {
+    let style = |player: &Player, side: &str, key: &str| {
+        let data = player.world.block_data(SIGN).unwrap();
+        data.get(side)
+            .and_then(|side| side.get(key))
+            .cloned()
+            .unwrap()
+    };
+    let left = |player: &Player| player.session.inventory().held().is_some();
+    for (item, key, value) in [
+        (
+            "red_dye",
+            "SignTextColor",
+            NbtTag::Int(0xff_b0_2e_26_u32.cast_signed()),
+        ),
+        (
+            "bone_meal",
+            "SignTextColor",
+            NbtTag::Int(0xff_f0_f0_f0_u32.cast_signed()),
+        ),
+        ("glow_ink_sac", "IgnoreLighting", NbtTag::Byte(1)),
+    ] {
+        for game_mode in [GameMode::Survival, GameMode::Creative] {
+            let mut player = Player::new(game_mode, item, 0.0);
+            assert!(player.world.set(SIGN, block("standing_sign")).is_ok());
+            let plain = match key {
+                "IgnoreLighting" => NbtTag::Byte(0),
+                _ => NbtTag::Int(0xff_00_00_00_u32.cast_signed()),
+            };
+            player.click(SIGN, 2);
+            assert_eq!(player.opened(), None, "{item}");
+            let sides = ["FrontText", "BackText"].map(|side| style(&player, side, key));
+            assert_eq!(sides.iter().filter(|side| **side == value).count(), 1);
+            assert_eq!(sides.iter().filter(|side| **side == plain).count(), 1);
+            assert_eq!(left(&player), game_mode == GameMode::Creative);
+            player.walk([3.5, 64.0, 0.5], 0.0, 0);
+            player.click(SIGN, 2);
+            assert!(player.opened().is_some());
+        }
+    }
+}
+
+#[test]
+fn honeycomb_closes_a_sign_and_plain_ink_opens_one_that_does_not_glow() {
+    let mut player = Player::new(GameMode::Survival, "honeycomb", 0.0);
+    assert!(player.world.set(SIGN, block("standing_sign")).is_ok());
+    player.click(SIGN, 2);
+    let data = player.world.block_data(SIGN).unwrap();
+    assert_eq!(data.get("IsWaxed"), Some(&NbtTag::Byte(1)));
+    assert!(player.session.inventory().held().is_none());
+    player.walk([3.5, 64.0, 0.5], 0.0, 0);
+    player.click(SIGN, 2);
+    assert_eq!(player.opened(), None);
+
+    let mut player = Player::new(GameMode::Survival, "ink_sac", 0.0);
+    assert!(player.world.set(SIGN, block("standing_sign")).is_ok());
+    player.click(SIGN, 2);
+    assert!(player.opened().is_some());
+    assert!(player.session.inventory().held().is_some());
+}

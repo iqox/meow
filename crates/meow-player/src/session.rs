@@ -82,7 +82,7 @@ use crate::placement::{
 };
 use crate::record::{Home, PlayerRecord};
 use crate::screen::{BossBar, Screen, Sidebar};
-use crate::sign::{faces_front, is_sign, is_waxed, sign_block, with_text, written_text};
+use crate::sign::{faces_front, is_sign, is_waxed, sign_block, treated, with_text, written_text};
 use crate::sponge::{SPONGE, absorb, absorb_sound, water_to_absorb};
 use crate::station::{Craftwork, EnchantOffer, MAX_ENCHANT_OFFERS, Offers, PlayerBench, Station};
 use crate::stored_item::write_item;
@@ -2340,10 +2340,32 @@ impl PlaySession {
                     self.add_block_data(world, position, block);
                     self.changed.push(position);
                 }
-                self.open_sign(world, position, is_front, out);
+                if self.treat_sign(world, position, is_front).is_some() {
+                    self.push_slot(self.inventory.held_slot(), out);
+                } else {
+                    self.open_sign(world, position, is_front, out);
+                }
             }
         }
         true
+    }
+
+    fn treat_sign(&mut self, world: &mut World, position: [i32; 3], is_front: bool) -> Option<()> {
+        let data = world
+            .block_data(position)
+            .filter(|_| self.can_write(world, position))?;
+        let (next, event) = treated(data, is_front, self.held_name()?)?;
+        self.inventory
+            .held()
+            .filter(|held| held.lock_mode().is_none())?;
+        world.set_block_data(position, next).ok()?;
+        if self.game_mode != GameMode::Creative {
+            self.inventory.spend_held();
+        }
+        self.effects.push(BlockEffect::Framed { position, event });
+        self.facts.push(Fact::Used(position));
+        self.changed.push(position);
+        Some(())
     }
 
     fn open_sign(

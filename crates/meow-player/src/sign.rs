@@ -21,12 +21,33 @@ const BACK: &str = "BackText";
 const TEXT: &str = "Text";
 const OWNER: &str = "TextOwner";
 const WAXED: &str = "IsWaxed";
-const SIDE_STYLE: [&str; 4] = [
-    "SignTextColor",
-    "IgnoreLighting",
-    "HideGlowOutline",
-    "PersistFormatting",
+const COLOR: &str = "SignTextColor";
+const GLOW: &str = "IgnoreLighting";
+const DYE_USED: i32 = 1065;
+const INK_USED: i32 = 1066;
+const WAX_ON: i32 = 2030;
+const DYES: [(&str, i32); 19] = [
+    ("white_dye", 0xf0_f0f0),
+    ("bone_meal", 0xf0_f0f0),
+    ("orange_dye", 0xf9_801d),
+    ("magenta_dye", 0xc7_4ebd),
+    ("light_blue_dye", 0x3a_b3da),
+    ("yellow_dye", 0xfe_d83d),
+    ("lime_dye", 0x80_c71f),
+    ("pink_dye", 0xf3_8baa),
+    ("gray_dye", 0x47_4f52),
+    ("light_gray_dye", 0x9d_9d97),
+    ("cyan_dye", 0x16_9c9c),
+    ("purple_dye", 0x89_32b8),
+    ("blue_dye", 0x3c_44aa),
+    ("lapis_lazuli", 0x3c_44aa),
+    ("brown_dye", 0x83_5432),
+    ("cocoa_beans", 0x83_5432),
+    ("green_dye", 0x5e_7c16),
+    ("red_dye", 0xb0_2e26),
+    ("black_dye", 0),
 ];
+const SIDE_STYLE: [&str; 4] = [COLOR, GLOW, "HideGlowOutline", "PersistFormatting"];
 const OPAQUE_BLACK: i32 = -16_777_216;
 
 pub(crate) fn is_hanging_sign(name: &str) -> bool {
@@ -177,13 +198,17 @@ pub(crate) fn new_sign_data(name: &str) -> Option<NbtTag> {
     ))
 }
 
-fn side_with(mut fields: BTreeMap<String, NbtTag>, text: String) -> NbtTag {
-    for (name, value) in SIDE_STYLE.into_iter().zip([
+fn plain_style() -> impl Iterator<Item = (&'static str, NbtTag)> {
+    SIDE_STYLE.into_iter().zip([
         NbtTag::Int(OPAQUE_BLACK),
         NbtTag::Byte(0),
         NbtTag::Byte(0),
         NbtTag::Byte(1),
-    ]) {
+    ])
+}
+
+fn side_with(mut fields: BTreeMap<String, NbtTag>, text: String) -> NbtTag {
+    for (name, value) in plain_style() {
         fields.entry(name.to_owned()).or_insert(value);
     }
     fields.insert(TEXT.to_owned(), NbtTag::String(text));
@@ -217,6 +242,45 @@ fn text_of(side: &NbtTag) -> Option<String> {
 }
 
 pub(crate) fn with_text(data: &NbtTag, is_front: bool, text: String) -> Option<NbtTag> {
+    with_side(data, is_front, |side| {
+        let current = side.get(TEXT).and_then(NbtTag::as_str).unwrap_or_default();
+        (current != text).then_some(text)
+    })
+}
+
+pub(crate) fn treated(data: &NbtTag, is_front: bool, item: &str) -> Option<(NbtTag, i32)> {
+    let item = item.strip_prefix("minecraft:")?;
+    if item == "honeycomb" {
+        let NbtTag::Compound(mut fields) = data.clone() else {
+            return None;
+        };
+        fields.insert(WAXED.to_owned(), NbtTag::Byte(1));
+        return Some((NbtTag::Compound(fields), WAX_ON));
+    }
+    let (key, value, event) = match item {
+        "ink_sac" => (GLOW, NbtTag::Byte(0), INK_USED),
+        "glow_ink_sac" => (GLOW, NbtTag::Byte(1), INK_USED),
+        _ => {
+            let (_, color) = DYES.iter().find(|(dye, _)| *dye == item)?;
+            (COLOR, NbtTag::Int(OPAQUE_BLACK | color), DYE_USED)
+        }
+    };
+    let next = with_side(data, is_front, |side| {
+        if side.get(key) == Some(&value) {
+            return None;
+        }
+        side.insert(key.to_owned(), value);
+        let text = side.get(TEXT).and_then(NbtTag::as_str);
+        Some(text.unwrap_or_default().to_owned())
+    })?;
+    Some((next, event))
+}
+
+fn with_side(
+    data: &NbtTag,
+    is_front: bool,
+    change: impl FnOnce(&mut BTreeMap<String, NbtTag>) -> Option<String>,
+) -> Option<NbtTag> {
     let NbtTag::Compound(mut fields) = data.clone() else {
         return None;
     };
@@ -230,14 +294,14 @@ pub(crate) fn with_text(data: &NbtTag, is_front: bool, text: String) -> Option<N
         fields.insert(FRONT.to_owned(), side_with(front, old.to_owned()));
     }
     let name = if is_front { FRONT } else { BACK };
-    let side = match fields.remove(name) {
+    let mut side = match fields.remove(name) {
         Some(NbtTag::Compound(side)) => side,
         _ => BTreeMap::new(),
     };
-    let current = side.get(TEXT).and_then(NbtTag::as_str).unwrap_or_default();
-    if current == text {
-        return None;
+    for (style, value) in plain_style() {
+        side.entry(style.to_owned()).or_insert(value);
     }
+    let text = change(&mut side)?;
     fields.insert(name.to_owned(), side_with(side, text));
     Some(NbtTag::Compound(fields))
 }
