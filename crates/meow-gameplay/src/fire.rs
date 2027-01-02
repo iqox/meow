@@ -218,7 +218,11 @@ fn burn_planks(level: &mut Control<'_, Fire>, flame: [i32; 3]) -> bool {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn blow_up(level: &mut Control<'_, Fire>, [x, y, z]: [f32; 3], lit_by: Option<PlayerId>) {
     let block_origin = [x, y + BLOCK_BLAST_HEIGHT, z];
-    let breakable = breakable_around(level, block_origin.map(|axis| axis.floor() as i32));
+    let breakable = if level.may_blast(block_origin, POWER) {
+        breakable_around(level, block_origin.map(|axis| axis.floor() as i32))
+    } else {
+        BTreeSet::new()
+    };
     let mut chained = Vec::new();
     let blast = level.explode_with_block_origin(
         [x, y + HALF_HEIGHT, z],

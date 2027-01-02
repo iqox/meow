@@ -584,6 +584,41 @@ impl RunningPlugin {
         decision(self.judge(player, None, Some(terrain), "click_block", event))
     }
 
+    pub(crate) fn may_run(&mut self, player: &PlayerView<'_, ()>, line: &str) -> Decision {
+        if !self.hears("run_command") {
+            return Decision::Allow;
+        }
+        let event = Event::RunCommand {
+            player: player.id,
+            line: line.trim_start_matches('/').to_owned(),
+        };
+        decision(self.judge(player, None, None, "run_command", event))
+    }
+
+    pub(crate) fn may_throw(&mut self, player: &PlayerView<'_, ()>, kind: &str) -> Decision {
+        if !self.hears("throw_projectile") {
+            return Decision::Allow;
+        }
+        let event = Event::ThrowProjectile {
+            player: player.id,
+            projectile: short(kind),
+        };
+        decision(self.judge(player, None, None, "throw_projectile", event))
+    }
+
+    pub(crate) fn may_blast(
+        &mut self,
+        terrain: &Terrain<'_>,
+        position: [f32; 3],
+        power: f32,
+    ) -> Decision {
+        if !self.hears("explosion") {
+            return Decision::Allow;
+        }
+        let event = Event::Explosion { position, power };
+        decision(self.judge_place(terrain, "explosion", event))
+    }
+
     pub(crate) fn may_drop(&mut self, player: &PlayerView<'_, ()>, item: &str) -> Decision {
         if !self.hears("drop_item") {
             return Decision::Allow;

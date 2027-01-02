@@ -792,6 +792,18 @@ pub enum Event {
         player: PlayerNumber,
         block: BlockAt,
     },
+    RunCommand {
+        player: PlayerNumber,
+        line: String,
+    },
+    ThrowProjectile {
+        player: PlayerNumber,
+        projectile: String,
+    },
+    Explosion {
+        position: [f32; 3],
+        power: f32,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

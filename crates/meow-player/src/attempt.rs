@@ -2,6 +2,7 @@ use meow_protocol::{CollisionBox, GamePacket, ItemStack, StackRequest};
 use meow_world::World;
 
 use crate::combat::Death;
+use crate::projectile::Projectile;
 use crate::session::PlaySession;
 use crate::station::{Craft, Crafted, Station};
 
@@ -40,6 +41,7 @@ pub enum Attempt<'a> {
     Receive(&'a GamePacket),
     MoveItems(&'a StackRequest),
     Die(&'a mut Death),
+    Throw(&'a Projectile),
 }
 
 pub trait Surroundings {

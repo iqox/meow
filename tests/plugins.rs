@@ -9994,3 +9994,106 @@ fn a_plugin_hears_how_players_move_their_mode_and_their_chests() {
     server.tick();
     assert_eq!(server.messages(ana), ["close:chest:[2, 64, 0]"]);
 }
+
+const GUARD_PLUGIN: &str = r#"use meow::*;
+
+#[command("Goes home")]
+fn home() -> &'static str {
+    "home"
+}
+
+#[event]
+fn run_command(player: Player, line: String) -> Answer {
+    if line.starts_with("home") && player.is_sneaking() {
+        return deny("not now");
+    }
+    allow()
+}
+
+#[event]
+fn throw_projectile(player: Player, projectile: String) -> Answer {
+    if player.is_sneaking() {
+        return deny(format!("no {projectile}"));
+    }
+    allow()
+}
+
+#[event]
+fn explosion(position: Position, power: f32) -> Answer {
+    allow_if(power < 1.0 || position.x > 20.0)
+}
+
+#[event]
+fn place_block(block: Block) -> Answer {
+    allow_if(block.name() != "flowing_lava" && block.name() != "lava")
+}
+"#;
+
+fn guard_plugin() -> &'static [u8] {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    CODE.get_or_init(|| build(&written("guard_plugin", GUARD_PLUGIN), "guard_plugin"))
+}
+
+fn is_snowball(packet: &GamePacket) -> bool {
+    matches!(packet, GamePacket::AddActor(actor) if actor.kind == "minecraft:snowball")
+}
+
+#[test]
+fn a_plugin_refuses_commands_throws_explosions_and_buckets() {
+    let mut server = server(GameMode::Survival, [plugin("guard", guard_plugin())]);
+    let ana = server.join("Ana");
+    server.ticks(2);
+    assert_eq!(server.run(ana, "/home"), ["home"]);
+    assert!(server.hold(ana, "snowball", 2));
+    server.packets(ana);
+    server.click_air(ana);
+    server.tick();
+    assert!(server.packets(ana).iter().any(is_snowball));
+
+    server.press(ana, INPUT_START_SNEAKING);
+    server.ticks(60);
+    server.messages(ana);
+    assert_eq!(server.run(ana, "/home"), ["not now"]);
+    server.click_air(ana);
+    server.tick();
+    let packets = server.packets(ana);
+    assert!(!packets.iter().any(is_snowball));
+    assert!(packets.iter().any(
+        |packet| matches!(packet, GamePacket::Text(Text::System(said)) if said == "no snowball")
+    ));
+    let left = server.player(ana).unwrap().inventory().held().unwrap();
+    assert_eq!(left.count, 1);
+    server.press(ana, INPUT_STOP_SNEAKING);
+    server.console("gamemode creative Ana");
+
+    for (x, is_kept) in [(5, true), (26, false)] {
+        server.console(&format!("tp Ana {} 64 0", x - 3));
+        server.walk_to(ana, [if is_kept { 2.0 } else { 23.0 }, 64.0, 0.0]);
+        server.console(&format!("fill {x} 64 0 {x} 64 0 tnt"));
+        server.ticks(5);
+        server.console("clear Ana");
+        assert!(server.hold(ana, "flint_and_steel", 1));
+        server.click_block(ana, [x, 64, 0]);
+        server.ticks(100);
+        assert_eq!(server.block_at([x, 64, 0]), Some("minecraft:air"));
+        assert_eq!(
+            server.block_at([x, 63, 0]) != Some("minecraft:air"),
+            is_kept,
+            "{x}"
+        );
+    }
+
+    server.console("tp Ana 0 64 20");
+    server.walk_to(ana, [0.0, 64.0, 20.0]);
+    server.ticks(5);
+    for (bucket, is_poured) in [("lava_bucket", false), ("water_bucket", true)] {
+        server.console("clear Ana");
+        assert!(server.hold(ana, bucket, 1));
+        server.click_block(ana, [2, 63, 20]);
+        server.tick();
+        assert_eq!(
+            server.block_at([2, 64, 20]) != Some("minecraft:air"),
+            is_poured
+        );
+    }
+}

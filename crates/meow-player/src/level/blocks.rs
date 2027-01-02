@@ -229,6 +229,16 @@ impl Level {
         decision == Decision::Allow
     }
 
+    pub(super) fn may_blast(&mut self, position: [f32; 3], power: f32) -> bool {
+        let terrain = WorldTerrain {
+            world: &self.world,
+            palette: &self.catalog.blocks,
+        };
+        let decision = self.modules.may_blast(&terrain, position, power);
+        self.note_failures();
+        decision == Decision::Allow
+    }
+
     fn check_position(&self, position: [i32; 3]) -> Result<(), WorldError> {
         let column = column_position(position);
         if !(MIN_Y..=MAX_Y).contains(&position[1]) {

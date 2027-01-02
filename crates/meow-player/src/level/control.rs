@@ -283,6 +283,11 @@ impl<M: Module> Control<'_, M> {
         self.level.may_edit(zone)
     }
 
+    #[must_use]
+    pub fn may_blast(&mut self, position: [f32; 3], power: f32) -> bool {
+        self.level.may_blast(position, power)
+    }
+
     pub fn random_blocks(&mut self, per_sub_chunk: u8, wanted: &BlockSet) -> Vec<([i32; 3], u32)> {
         self.level.random_blocks(per_sub_chunk, wanted)
     }
@@ -1335,6 +1340,11 @@ impl PlayerControl<'_> {
 
     pub fn throw(&mut self, projectile: Projectile, speed: f32) -> Option<u64> {
         let (eyes, ahead) = self.session().filter(|session| session.is_alive())?.aim();
+        if let Decision::Refuse(reason) = self.level.ask(self.id, Attempt::Throw(&projectile)) {
+            self.show(|session, _| session.correct_inventory());
+            self.tell(reason);
+            return None;
+        }
         let velocity = ahead.map(|axis| axis * speed);
         let projectiles = &mut self.level.projectiles;
         projectiles.launch(projectile, Some(self.id), eyes, velocity)

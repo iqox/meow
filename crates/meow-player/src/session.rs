@@ -1401,6 +1401,10 @@ impl PlaySession {
         self.inventory_outdated = true;
     }
 
+    pub(crate) fn correct_inventory(&mut self) {
+        self.inventory_outdated = true;
+    }
+
     pub(crate) fn default_mode(&self) -> GameMode {
         self.default_mode
     }

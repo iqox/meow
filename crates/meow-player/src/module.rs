@@ -17,7 +17,7 @@ use crate::fact::{Click, Fact, News};
 use crate::form::FormHandler;
 use crate::level::{Caller, Control, Level, LevelEvent, PlayerId, PlayerProfile};
 use crate::note::Note;
-use crate::projectile::{FireworkBurst, Impact};
+use crate::projectile::{FireworkBurst, Impact, Projectile};
 use crate::reply::Reply;
 use crate::schedule::Awaited;
 use crate::session::PlaySession;
@@ -129,6 +129,14 @@ pub trait Module: Send + Sized + 'static {
         _player: &mut PlayerView<'_, Self::Player>,
         _terrain: &Terrain<'_>,
         _position: [i32; 3],
+    ) -> Decision {
+        Decision::Allow
+    }
+
+    fn may_throw(
+        &mut self,
+        _player: &mut PlayerView<'_, Self::Player>,
+        _projectile: &Projectile,
     ) -> Decision {
         Decision::Allow
     }
@@ -322,6 +330,10 @@ pub trait Module: Send + Sized + 'static {
         Decision::Allow
     }
 
+    fn may_blast(&mut self, _terrain: &Terrain<'_>, _position: [f32; 3], _power: f32) -> Decision {
+        Decision::Allow
+    }
+
     fn edited(&mut self, _level: &mut Control<'_, Self>, _zone: Zone) {}
 
     fn settled(&mut self, _level: &mut Control<'_, Self>, _changed: &[[i32; 3]]) {}
@@ -395,6 +407,8 @@ trait Installed: Send {
         inputs: &[ItemStack],
     ) -> Option<Crafted>;
     fn may_edit(&mut self, terrain: &Terrain<'_>, zone: Zone) -> Decision;
+
+    fn may_blast(&mut self, terrain: &Terrain<'_>, position: [f32; 3], power: f32) -> Decision;
     fn judge(
         &mut self,
         victim: Author<'_>,
@@ -607,6 +621,7 @@ impl<M: Module> Installed for Installation<M> {
             Attempt::Receive(packet) => module.may_receive(player, packet),
             Attempt::MoveItems(request) => module.may_move_items(player, request),
             Attempt::Die(death) => module.may_die(player, death),
+            Attempt::Throw(projectile) => module.may_throw(player, projectile),
         }
     }
 
@@ -623,6 +638,10 @@ impl<M: Module> Installed for Installation<M> {
 
     fn may_edit(&mut self, terrain: &Terrain<'_>, zone: Zone) -> Decision {
         self.module.may_edit(terrain, zone)
+    }
+
+    fn may_blast(&mut self, terrain: &Terrain<'_>, position: [f32; 3], power: f32) -> Decision {
+        self.module.may_blast(terrain, position, power)
     }
 
     fn judge(
@@ -796,6 +815,15 @@ impl InstalledModules {
 
     pub(crate) fn may_edit(&mut self, terrain: &Terrain<'_>, zone: Zone) -> Decision {
         self.first_refusal(|installed| installed.may_edit(terrain, zone))
+    }
+
+    pub(crate) fn may_blast(
+        &mut self,
+        terrain: &Terrain<'_>,
+        position: [f32; 3],
+        power: f32,
+    ) -> Decision {
+        self.first_refusal(|installed| installed.may_blast(terrain, position, power))
     }
 
     pub(crate) fn judge(

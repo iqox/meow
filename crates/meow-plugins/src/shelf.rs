@@ -7,8 +7,8 @@ use meow_contract::DataAnswer;
 use meow_player::{
     BlockBreak, BlockPlacement, Caller, ChatLine, Click, Control, Craftwork, Damage, DataError,
     Death, Decision, GameMode, Impact, ItemStack, Level, MessageFormat, Module, Modules, Note,
-    PlayerId, PlayerProfile, PlayerView, Reply, Setup, SetupError, StackRequest, Terrain, Touch,
-    Zone,
+    PlayerId, PlayerProfile, PlayerView, Projectile, Reply, Setup, SetupError, StackRequest,
+    Terrain, Touch, Zone,
 };
 
 use crate::blocks;
@@ -537,6 +537,22 @@ impl Module for Shelf {
     ) -> Decision {
         first_refusal(&mut self.plugins, |plugin| {
             plugin.may_click(player, terrain, position)
+        })
+    }
+
+    fn may_run(&mut self, player: &mut PlayerView<'_, ()>, line: &str) -> Decision {
+        first_refusal(&mut self.plugins, |plugin| plugin.may_run(player, line))
+    }
+
+    fn may_throw(&mut self, player: &mut PlayerView<'_, ()>, projectile: &Projectile) -> Decision {
+        first_refusal(&mut self.plugins, |plugin| {
+            plugin.may_throw(player, projectile.kind())
+        })
+    }
+
+    fn may_blast(&mut self, terrain: &Terrain<'_>, position: [f32; 3], power: f32) -> Decision {
+        first_refusal(&mut self.plugins, |plugin| {
+            plugin.may_blast(terrain, position, power)
         })
     }
 

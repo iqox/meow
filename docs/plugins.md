@@ -201,6 +201,9 @@ A [state parameter](#remembering-things) can have a name you choose.
 | `change_mode` | `player: Player`, `mode: GameMode` | no |
 | `open_container` | `player: Player`, `block: Block` | no |
 | `close_container` | `player: Player`, `block: Block` | no |
+| `run_command` | `player: Player`, `line: String` | yes |
+| `throw_projectile` | `player: Player`, `projectile: String` | yes |
+| `explosion` | `position: Position`, `power: f32` | yes |
 
 `use_item` happens when a player clicks with an item in the hand and the click
 did not open or use a block, `release_item`
@@ -225,7 +228,14 @@ Events marked **yes** ask before the action. Return `allow()` or
 `allow_if(is_right)` allows or refuses without a text. In `pick_up_item`, a
 refusal shows no message in chat. In `break_block`, `allow().without_drops()` breaks the block without dropping
 items. In `hurt`, `allow().with_damage(0.5)` sets the damage and `allow().without_critical()` removes the critical hit (both can be used together). In `dying`, `allow().keep_items()` keeps the player's items and `allow().respawn_at([x, y, z])` brings the player back at once at that place. In other events these act like `allow()`. Without an answer it is allowed.
-In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item` and `move_items`,
+`run_command` gets what the player wrote without the `/`, such as `spawn` or
+`give Ana diamond`, and capital letters as they were written. `throw_projectile`
+covers snowballs, eggs, pearls, potions, arrows, tridents and fishing hooks.
+Refusing an `explosion` leaves the blocks whole, and players near it are still
+hurt. Buckets ask with `place_block` when they are emptied and with
+`break_block` when they are filled.
+
+In `chat`, `drop_item`, `hurt`, `dying`, `pick_up_item`, `move_items`, `run_command` and `throw_projectile`,
 `block_at` gives `None` and `is_loaded` gives `false`. Orders given inside these events, such as `player.message`, happen on the next
 tick. In events that can answer, `player.take_item` takes nothing and returns
 `false`, `player.count_item` gives 0, `player.is_cooling_down` gives `false`,

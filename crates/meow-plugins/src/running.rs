@@ -555,6 +555,18 @@ impl RunningPlugin {
         verdict
     }
 
+    pub(crate) fn judge_place(
+        &mut self,
+        terrain: &Terrain<'_>,
+        event: &'static str,
+        what: Event,
+    ) -> Verdict {
+        let crowd = std::mem::take(&mut self.crowd);
+        let verdict = self.inspect(event, what, Some(terrain), &crowd);
+        self.crowd = crowd;
+        verdict
+    }
+
     pub(crate) fn inspect_message(
         &mut self,
         level: &Level,

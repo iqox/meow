@@ -49,6 +49,9 @@ macro_rules! event_catalog {
             ("change_mode", "ChangeMode", [("player", "Player"), ("mode", "GameMode")], no, "The game mode of a player changes."),
             ("open_container", "OpenContainer", [("player", "Player"), ("block", "Block")], no, "A player opens a chest, a furnace or another container."),
             ("close_container", "CloseContainer", [("player", "Player"), ("block", "Block")], no, "A player closes a container."),
+            ("run_command", "RunCommand", [("player", "Player"), ("line", "String")], yes, "Before a command of a player runs."),
+            ("throw_projectile", "ThrowProjectile", [("player", "Player"), ("projectile", "String")], yes, "Before a player throws or shoots something."),
+            ("explosion", "Explosion", [("position", "Position"), ("power", "f32")], yes, "Before TNT breaks blocks."),
         }
     };
 }
