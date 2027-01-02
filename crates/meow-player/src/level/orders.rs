@@ -4,6 +4,7 @@ use meow_command::{Access, Argument, Call, Command, CommandError, CommandSet, Co
 use meow_config::{MAX_LISTED_PLAYERS, WorldName};
 use meow_protocol::{
     AuthoredText, AvailableCommand, CommandOutput, CommandRequest, GameMode, GamePacket, Text,
+    Transfer,
 };
 
 use super::atlas::{Order, Report, ServerRequest};
@@ -16,6 +17,7 @@ use crate::attempt::Attempt;
 use crate::chat::{MAX_CHAT_CHARACTERS, clean_message};
 use crate::combat::Harm;
 use crate::effect::{ActiveEffect, Effect};
+use crate::experience::{Experience, HIGHEST_LEVEL};
 use crate::module::Decision;
 use crate::reply::{Phrase, Reply};
 use crate::session::PlaySession;
@@ -38,6 +40,7 @@ const SERVER_COMMANDS: [&str; 13] = [
 ];
 const PLAYER_COMMANDS: [&str; 2] = ["kick", "tell"];
 const CONSOLE: &str = "Server";
+const DEFAULT_PORT: u16 = 19_132;
 const HELP: &str = "help";
 const TICKS_PER_DAY: i64 = 24_000;
 const MESSAGE_KICKED: &str = "You were kicked from the game";
@@ -486,6 +489,21 @@ impl Level {
                 self.empty_inventories(caller, &named_or_caller(target), item, limit)
             }
             ("kill", target, ..) => self.kill(caller, &named_or_caller(target), out),
+            ("xp", Some(Argument::Word(amount)), target, _) => {
+                self.give_experience(caller, &amount, &named_or_caller(target), out)
+            }
+            (
+                "transferserver",
+                Some(Argument::Player(target)),
+                Some(Argument::Word(address)),
+                port,
+            ) => {
+                let port = match port {
+                    Some(Argument::Integer(port)) => u16::try_from(port).unwrap_or(DEFAULT_PORT),
+                    _ => DEFAULT_PORT,
+                };
+                self.send_away(caller, &target, &Transfer { address, port }, out)
+            }
             ("kick", Some(Argument::Player(target)), reason, _) => {
                 let reason = match reason {
                     Some(Argument::Text(reason)) => clean_message(&reason),
@@ -978,6 +996,77 @@ impl Level {
         for id in self.playing() {
             push_packets(id, vec![time.clone()], out);
         }
+    }
+
+    fn give_experience(
+        &mut self,
+        caller: Caller,
+        amount: &str,
+        target: &Target,
+        out: &mut Events,
+    ) -> Result<Vec<Reply>, Reply> {
+        let levels = amount.strip_suffix(['l', 'L']);
+        let count: i32 = levels
+            .unwrap_or(amount)
+            .parse()
+            .map_err(|_| Reply::failed(format!("{amount} is not an amount of experience")))?;
+        if levels.is_none() && count < 0 {
+            return Err(Reply::failed("Only levels can be taken, such as -5L"));
+        }
+        let mut replies = Vec::new();
+        for id in self.targets(caller, target)? {
+            let name = self.member_name(id);
+            self.change_session(
+                id,
+                |session, out| {
+                    let had = session.experience();
+                    let has = if levels.is_some() {
+                        let level = i32::from(had.level)
+                            .saturating_add(count)
+                            .clamp(0, i32::from(HIGHEST_LEVEL));
+                        Experience {
+                            level: u16::try_from(level).unwrap_or(HIGHEST_LEVEL),
+                            ..had
+                        }
+                    } else {
+                        had.plus(count.unsigned_abs())
+                    };
+                    session.set_experience(has, out);
+                },
+                out,
+            );
+            let unit = if levels.is_some() {
+                "levels"
+            } else {
+                "experience points"
+            };
+            replies.push(Reply::done(if count < 0 {
+                format!("Took {} {unit} from {name}", count.unsigned_abs())
+            } else {
+                format!("Gave {count} {unit} to {name}")
+            }));
+        }
+        Ok(replies)
+    }
+
+    fn send_away(
+        &mut self,
+        caller: Caller,
+        target: &Target,
+        transfer: &Transfer,
+        out: &mut Events,
+    ) -> Result<Vec<Reply>, Reply> {
+        let Transfer { address, port } = transfer;
+        let mut replies = Vec::new();
+        for id in self.targets(caller, target)? {
+            let name = self.member_name(id);
+            replies.push(if self.transfer(id, transfer.clone(), out) {
+                Reply::done(format!("Sent {name} to {address}:{port}"))
+            } else {
+                Reply::failed(format!("Could not send {name} to {address}:{port}"))
+            });
+        }
+        Ok(replies)
     }
 
     fn kick(

@@ -67,3 +67,19 @@ fn a_bad_address_keeps_the_player() {
     server.ticks(200);
     assert_eq!(server.kicked(ana), None);
 }
+
+#[test]
+fn an_operator_sends_a_player_away_with_a_command() {
+    let (mut server, ana) = portal();
+    server.console("transferserver Ana play.example.com");
+    let transfer = |port| {
+        GamePacket::Transfer(Transfer {
+            address: "play.example.com".to_owned(),
+            port,
+        })
+    };
+    assert!(server.packets(ana).contains(&transfer(19_132)));
+    let leo = server.join("Leo");
+    server.console("transfer Leo play.example.com 19140");
+    assert!(server.packets(leo).contains(&transfer(19_140)));
+}

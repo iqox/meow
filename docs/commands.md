@@ -29,6 +29,8 @@ In the game, commands start with `/`. In the server window, they do not. `help` 
 | `gamemode <mode> [player]` | `survival`, `creative`, `adventure`, or `spectator` |
 | `give <player> <item> [amount]` | Gives an item |
 | `enchant <player> <enchantment> [level]` | Enchants the item in the hand of a player |
+| `xp <amount> [player]` | Gives experience points. With an `L` they are levels: `xp 10L`, or `xp -5L` to take them |
+| `transferserver <player> <address> [port]` | Sends a player to another server. The port is 19132 when you leave it out |
 | `tp <place or player>` | Moves you. `tp <player> <place or player>` moves someone else. After coordinates you can add `[yaw] [pitch]` in degrees, or use `~` for an angle relative to the player being moved |
 | `setworldspawn [place]` | Chooses where new players appear |
 | `spawnpoint [player] [place]` | Chooses where a player appears after dying |

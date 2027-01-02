@@ -282,7 +282,7 @@ fn only_operators_may_use_and_see_their_commands() {
     server.spawn(LUIS, "Luis Dos", LoadedPlayer::New);
     let (ana, luis) = (server.take(ANA), server.take(LUIS));
     assert_eq!(listed(&luis), ["list", "ping", "tell"]);
-    assert_eq!(listed(&ana).len(), 30);
+    assert_eq!(listed(&ana).len(), 32);
     let operator = |packets| {
         abilities(packets).map(|(values, level)| (values & ABILITY_OPERATOR_COMMANDS != 0, level))
     };
@@ -598,7 +598,7 @@ fn operators_are_named_by_their_account() {
     assert_eq!(changed_operators(&mut server), Some(both));
     assert_eq!(changed_operators(&mut server), None);
     let packets = server.take(LUIS);
-    assert_eq!(listed(&packets).len(), 30);
+    assert_eq!(listed(&packets).len(), 32);
     assert_eq!(abilities(&packets).map(|(_, level)| level), Some(2));
     assert_eq!(
         server.console("op \"Luis Dos\""),
@@ -680,7 +680,7 @@ fn help_shows_only_what_the_caller_may_use() {
     let mut server = Server::playing(GameMode::Survival);
     let lines = server.run(LUIS, "/help");
     assert_eq!(lines.len(), 4);
-    assert_eq!(server.run(ANA, "/?").len(), 31);
+    assert_eq!(server.run(ANA, "/?").len(), 33);
     let lines = server.run(LUIS, "/help tell");
     assert_eq!(lines[1].1, "/tell <player: target> <message: text>");
     assert_eq!(
@@ -1160,4 +1160,33 @@ fn time_commands_pause_and_resume_the_world_clock() {
     server.console("time start");
     server.tick();
     assert_eq!(server.level.time(), stopped + 1);
+}
+
+#[test]
+fn an_operator_gives_and_takes_experience() {
+    let mut server = Server::playing(GameMode::Survival);
+    let level = |server: &Server| {
+        let session = server.level.player(ANA);
+        session.map(|session| session.experience().level)
+    };
+    for (line, answer, expected) in [
+        ("7", done("Gave 7 experience points to Ana"), 1),
+        ("10L @s", done("Gave 10 levels to Ana"), 11),
+        ("-4l", done("Took 4 levels from Ana"), 7),
+        ("-2147483648L", done("Took 2147483648 levels from Ana"), 0),
+        ("2147483647L", done("Gave 2147483647 levels to Ana"), 24_791),
+        (
+            "-3",
+            failed("Only levels can be taken, such as -5L"),
+            24_791,
+        ),
+        (
+            "many",
+            failed("many is not an amount of experience"),
+            24_791,
+        ),
+    ] {
+        assert_eq!(server.run(ANA, &format!("/xp {line}")), answer);
+        assert_eq!(level(&server), Some(expected));
+    }
 }

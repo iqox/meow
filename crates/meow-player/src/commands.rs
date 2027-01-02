@@ -317,6 +317,26 @@ pub fn vanilla_commands() -> Result<CommandSet, CommandSetError> {
             ],
         ),
         operator(
+            "xp",
+            "Gives experience points, or levels with an L after the number",
+            vec![vec![
+                Parameter::required("amount", Kind::Word),
+                Parameter::optional("player", Kind::Player),
+            ]],
+        ),
+        Command {
+            aliases: &["transfer"],
+            ..operator(
+                "transferserver",
+                "Sends a player to another server",
+                vec![vec![
+                    player(),
+                    Parameter::required("address", Kind::Word),
+                    Parameter::optional("port", Kind::Integer(1..=65_535)),
+                ]],
+            )
+        },
+        operator(
             "kick",
             "Disconnects a player",
             vec![vec![player(), Parameter::optional("reason", Kind::Text)]],
