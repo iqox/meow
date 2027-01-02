@@ -568,8 +568,10 @@ fn the_written_recipes_work_when_followed() -> TestResult {
     assert!(count > 2_600);
     server.join("Ana");
     place_table(&mut server);
-    for (number, recipe) in recipes.iter().step_by(SAMPLED) {
-        assert_eq!(recipe.station, Station::CraftingTable);
+    let at_the_table = recipes
+        .iter()
+        .filter(|(_, recipe)| recipe.station == Station::CraftingTable);
+    for (number, recipe) in at_the_table.step_by(SAMPLED) {
         let width = recipe.shape.map_or(3, |shape| shape.width);
         let mut items = InventoryItems::default();
         for (index, ingredient) in recipe.ingredients.iter().enumerate() {

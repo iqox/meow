@@ -10,6 +10,22 @@ use meow_protocol::ItemStack;
 const RECIPES: &str = include_str!("../data/recipes.txt");
 const TAGS: &str = include_str!("../data/tags.txt");
 const SMALL_GRID: usize = 4;
+const UPGRADE_TEMPLATE: &str = "minecraft:netherite_upgrade_smithing_template";
+const UPGRADE_MATERIAL: &str = "minecraft:netherite_ingot";
+const UPGRADED: [&str; 12] = [
+    "axe",
+    "boots",
+    "chestplate",
+    "helmet",
+    "hoe",
+    "horse_armor",
+    "leggings",
+    "nautilus_armor",
+    "pickaxe",
+    "shovel",
+    "spear",
+    "sword",
+];
 const SMALL_GRID_SIDE: usize = 2;
 const LARGE_GRID_SIDE: usize = 3;
 
@@ -32,6 +48,7 @@ impl Module for Crafting {
             read_recipe(line).ok_or_else(|| format!("this recipe cannot be read: {line}").into())
         });
         setup.recipes(recipes.collect::<Result<Vec<Recipe>, SetupError>>()?);
+        setup.recipes(UPGRADED.map(upgrade).into());
         Ok(())
     }
 
@@ -46,13 +63,17 @@ impl Module for Crafting {
             let items = items.map(|item| item.network_id).collect();
             self.tags.insert(tag, items);
         }
-        level.open_stations(&[Station::Inventory, Station::CraftingTable]);
+        level.open_stations(&[
+            Station::Inventory,
+            Station::CraftingTable,
+            Station::SmithingTable,
+        ]);
     }
 
     fn may_craft(
         &mut self,
         _player: &mut PlayerView<'_, ()>,
-        _station: Station,
+        station: Station,
         craft: &Craft,
         inputs: &[ItemStack],
     ) -> Option<Crafted> {
@@ -61,6 +82,9 @@ impl Module for Crafting {
             _ => return None,
         };
         let recipe = self.recipes.get(id)?;
+        if station == Station::SmithingTable {
+            return (times == 1).then(|| self.smith(recipe, inputs))?;
+        }
         let consumed = match craft {
             Craft::Recipe { .. } => self.spent_in_grid(recipe, times, inputs)?,
             _ => self.spent_from_book(recipe, times, inputs)?,
@@ -78,6 +102,31 @@ impl Module for Crafting {
 }
 
 impl Crafting {
+    fn smith(&self, recipe: &KnownRecipe, inputs: &[ItemStack]) -> Option<Crafted> {
+        let [base, _, _] = inputs else {
+            return None;
+        };
+        let [result] = recipe.results.as_slice() else {
+            return None;
+        };
+        let is_met = recipe.ingredients.len() == inputs.len()
+            && recipe.ingredients.iter().zip(inputs).all(|(wanted, laid)| {
+                laid.count > 0
+                    && wanted
+                        .as_ref()
+                        .is_some_and(|wanted| self.is_met(wanted, laid))
+            });
+        is_met.then(|| Crafted {
+            consumed: (0..inputs.len()).map(|cell| (cell, 1)).collect(),
+            results: vec![ItemStack {
+                network_id: result.network_id,
+                count: 1,
+                ..base.clone()
+            }],
+            levels: 0,
+        })
+    }
+
     fn is_met(&self, ingredient: &KnownIngredient, stack: &ItemStack) -> bool {
         match ingredient {
             KnownIngredient::Item { network_id, data } => {
@@ -250,6 +299,18 @@ pub(crate) fn items_tagged(tag: &str) -> impl Iterator<Item = &'static str> {
     let mut lines = TAGS.lines().map(|line| line.split(' '));
     let line = lines.find_map(|mut words| (words.next() == Some(tag)).then_some(words));
     line.into_iter().flatten()
+}
+
+fn upgrade(piece: &str) -> Recipe {
+    let item = |name: String| Ingredient::Item { name, data: None };
+    let name = format!("minecraft:netherite_{piece}");
+    Recipe::Smithing {
+        name: format!("smithing_netherite_{piece}"),
+        base: item(format!("minecraft:diamond_{piece}")),
+        addition: item(UPGRADE_MATERIAL.to_owned()),
+        template: item(UPGRADE_TEMPLATE.to_owned()),
+        result: Product::new(name, 1),
+    }
 }
 
 fn read_recipe(line: &str) -> Option<Recipe> {

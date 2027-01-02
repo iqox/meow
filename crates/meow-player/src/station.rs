@@ -4,9 +4,11 @@ use meow_protocol::{
     CONTAINER_ANVIL_INPUT, CONTAINER_ANVIL_MATERIAL, CONTAINER_BLAST_FURNACE_INGREDIENT,
     CONTAINER_CRAFTING_INPUT, CONTAINER_ENCHANTING_INPUT, CONTAINER_ENCHANTING_MATERIAL,
     CONTAINER_FURNACE_FUEL, CONTAINER_FURNACE_INGREDIENT, CONTAINER_FURNACE_RESULT,
+    CONTAINER_SMITHING_INPUT, CONTAINER_SMITHING_MATERIAL, CONTAINER_SMITHING_TEMPLATE,
     CONTAINER_SMOKER_INGREDIENT, CONTAINER_TYPE_ANVIL, CONTAINER_TYPE_BLAST_FURNACE,
     CONTAINER_TYPE_CRAFTING_TABLE, CONTAINER_TYPE_ENCHANTING_TABLE, CONTAINER_TYPE_FURNACE,
-    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMOKER, Enchantment, ItemStack, SlotRef,
+    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMITHING_TABLE, CONTAINER_TYPE_SMOKER, Enchantment,
+    ItemStack, SlotRef,
 };
 use meow_world::World;
 
@@ -17,10 +19,12 @@ use crate::session::PlaySession;
 
 const INVENTORY_GRID_SLOTS: usize = 4;
 const PAIR_SLOTS: usize = 2;
+const SMITHING_SLOTS: usize = 3;
 const INVENTORY_START: u8 = 28;
 const CRAFTING_TABLE_START: u8 = 32;
 const ENCHANTING_TABLE_START: u8 = 14;
 const ANVIL_START: u8 = 1;
+const SMITHING_TABLE_START: u8 = 51;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
@@ -32,6 +36,7 @@ pub enum Station {
     Smoker,
     EnchantingTable,
     Anvil,
+    SmithingTable,
 }
 
 impl Station {
@@ -42,6 +47,7 @@ impl Station {
             "minecraft:anvil" | "minecraft:chipped_anvil" | "minecraft:damaged_anvil" => {
                 Some(Self::Anvil)
             }
+            "minecraft:smithing_table" => Some(Self::SmithingTable),
             _ => None,
         }
     }
@@ -51,6 +57,7 @@ impl Station {
             Self::CraftingTable => CRAFTING_TABLE_START,
             Self::EnchantingTable => ENCHANTING_TABLE_START,
             Self::Anvil => ANVIL_START,
+            Self::SmithingTable => SMITHING_TABLE_START,
             Self::Inventory | Self::Furnace | Self::BlastFurnace | Self::Smoker => INVENTORY_START,
         }
     }
@@ -62,6 +69,9 @@ impl Station {
             (Self::EnchantingTable, _) => Some(CONTAINER_ENCHANTING_MATERIAL),
             (Self::Anvil, 0) => Some(CONTAINER_ANVIL_INPUT),
             (Self::Anvil, _) => Some(CONTAINER_ANVIL_MATERIAL),
+            (Self::SmithingTable, 0) => Some(CONTAINER_SMITHING_INPUT),
+            (Self::SmithingTable, 1) => Some(CONTAINER_SMITHING_MATERIAL),
+            (Self::SmithingTable, _) => Some(CONTAINER_SMITHING_TEMPLATE),
             (Self::Furnace | Self::BlastFurnace | Self::Smoker, _) => None,
         }
     }
@@ -89,6 +99,7 @@ impl Station {
             Self::Inventory => INVENTORY_GRID_SLOTS,
             Self::CraftingTable => GRID_SLOTS,
             Self::EnchantingTable | Self::Anvil => PAIR_SLOTS,
+            Self::SmithingTable => SMITHING_SLOTS,
             Self::Furnace | Self::BlastFurnace | Self::Smoker => 0,
         }
     }
@@ -121,6 +132,7 @@ impl Station {
             Self::Smoker => CONTAINER_TYPE_SMOKER,
             Self::EnchantingTable => CONTAINER_TYPE_ENCHANTING_TABLE,
             Self::Anvil => CONTAINER_TYPE_ANVIL,
+            Self::SmithingTable => CONTAINER_TYPE_SMITHING_TABLE,
         }
     }
 
@@ -132,6 +144,7 @@ impl Station {
             Self::Smoker => "smoker",
             Self::EnchantingTable => "enchanting_table",
             Self::Anvil => "anvil",
+            Self::SmithingTable => "smithing_table",
         }
     }
 }

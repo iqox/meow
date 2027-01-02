@@ -2524,8 +2524,10 @@ impl PlaySession {
             };
             self.set_experience(left, out);
         }
-        self.inventory_outdated |=
-            matches!(work.station, Station::EnchantingTable | Station::Anvil);
+        self.inventory_outdated |= matches!(
+            work.station,
+            Station::EnchantingTable | Station::Anvil | Station::SmithingTable
+        );
         self.facts.push(Fact::Crafted(work));
     }
 

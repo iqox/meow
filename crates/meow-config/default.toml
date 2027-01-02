@@ -63,7 +63,7 @@ hazards = true
 meals = true
 # Ores, furnaces, and beaten players give experience.
 experience = true
-# Recipes of the game, by hand and at the crafting table.
+# Recipes of the game, by hand, at the crafting table, and at the smithing table.
 crafting = true
 # Furnaces, blast furnaces, and smokers cook.
 furnaces = true

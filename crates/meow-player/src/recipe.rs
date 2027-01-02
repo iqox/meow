@@ -3,7 +3,8 @@ use std::sync::Arc;
 use meow_binary::Reader;
 use meow_nbt::{NbtEncoding, NbtTag};
 use meow_protocol::{
-    CraftingData, CraftingRecipe, ItemStack, RecipeIngredient, RecipeShape, SpawnCatalog,
+    CraftingData, CraftingRecipe, ItemStack, RecipeIngredient, RecipeShape, SmithingRecipe,
+    SpawnCatalog,
 };
 use thiserror::Error;
 
@@ -76,6 +77,13 @@ pub enum Recipe {
         ingredient: Ingredient,
         result: Product,
     },
+    Smithing {
+        name: String,
+        base: Ingredient,
+        addition: Ingredient,
+        template: Ingredient,
+        result: Product,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
@@ -101,6 +109,9 @@ pub struct KnownRecipe {
 
 impl KnownRecipe {
     pub(crate) fn fits(&self, station: Station) -> bool {
+        if self.station == Station::SmithingTable {
+            return station == self.station;
+        }
         let is_small = self.shape.map_or(
             self.ingredients.len() <= Station::Inventory.grid_slots(),
             |shape| shape.width <= SMALL_GRID_SIDE && shape.height <= SMALL_GRID_SIDE,
@@ -120,6 +131,7 @@ impl RecipeBook {
     pub fn new(recipes: Vec<Recipe>, catalog: &SpawnCatalog) -> Result<Self, RecipeError> {
         let mut known = Vec::with_capacity(recipes.len());
         let mut shown = Vec::with_capacity(recipes.len());
+        let mut smithing = Vec::new();
         for (network_id, recipe) in (1..).zip(recipes) {
             let described = Described::from(recipe);
             let refuse = |reason: String| RecipeError {
@@ -127,21 +139,41 @@ impl RecipeBook {
                 reason,
             };
             let recipe = described.known_in(catalog).map_err(refuse)?;
-            shown.push(CraftingRecipe {
-                network_id,
-                shape: recipe.shape,
-                ingredients: described.ingredients.iter().map(shown_ingredient).collect(),
-                results: recipe.results.clone(),
-                block: recipe.station.recipe_block().to_owned(),
-                priority: described.priority,
-                name: described.name,
-            });
+            let ingredients: Vec<_> = described.ingredients.iter().map(shown_ingredient).collect();
+            let block = recipe.station.recipe_block().to_owned();
+            match (
+                recipe.station,
+                ingredients.as_slice(),
+                recipe.results.as_slice(),
+            ) {
+                (Station::SmithingTable, [base, addition, template], [result]) => {
+                    smithing.push(SmithingRecipe {
+                        network_id,
+                        template: template.clone(),
+                        base: base.clone(),
+                        addition: addition.clone(),
+                        result: result.clone(),
+                        block,
+                        name: described.name,
+                    });
+                }
+                _ => shown.push(CraftingRecipe {
+                    network_id,
+                    shape: recipe.shape,
+                    ingredients,
+                    results: recipe.results.clone(),
+                    block,
+                    priority: described.priority,
+                    name: described.name,
+                }),
+            }
             known.push(recipe);
         }
         Ok(Self {
             recipes: known,
             packet: Arc::new(CraftingData {
                 recipes: shown,
+                smithing,
                 shield_runtime_id: catalog.creative.shield_runtime_id,
             }),
         })
@@ -217,6 +249,20 @@ impl From<Recipe> for Described {
                 station,
                 shape: None,
                 ingredients: vec![Some(ingredient)],
+                results: vec![result],
+                priority: 0,
+            },
+            Recipe::Smithing {
+                name,
+                base,
+                addition,
+                template,
+                result,
+            } => Self {
+                name,
+                station: Station::SmithingTable,
+                shape: None,
+                ingredients: vec![Some(base), Some(addition), Some(template)],
                 results: vec![result],
                 priority: 0,
             },

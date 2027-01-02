@@ -6,8 +6,8 @@ use meow_protocol::{
     ContainerClose, ContainerOpen, ContainerSetData, ContainerSlots, CraftingData, CraftingRecipe,
     EnchantOption, Enchantment, GamePacket, HeldItem, Interact, InventoryContent, ItemInstance,
     ItemStack, MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment, ProtocolError,
-    RecipeIngredient, RecipeShape, SlotInfo, SlotRef, StackAction, StackOutcome, StackRequest,
-    StackResponse,
+    RecipeIngredient, RecipeShape, SlotInfo, SlotRef, SmithingRecipe, StackAction, StackOutcome,
+    StackRequest, StackResponse,
 };
 
 const STONE: i32 = -2_144_268_767;
@@ -79,6 +79,15 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
                 priority: -1,
             },
         ],
+        smithing: vec![SmithingRecipe {
+            network_id: 5,
+            name: "s".to_owned(),
+            template: stone(None),
+            base: stone(Some(5)),
+            addition: RecipeIngredient::Empty,
+            result: stack(1, 1, STONE),
+            block: "b".to_owned(),
+        }],
         shield_runtime_id: 380,
     };
     let expected = concat!(
@@ -87,7 +96,11 @@ fn the_recipes_are_written_as_the_client_reads_them() -> Result<(), ProtocolErro
         "72616674696e675f7461626c6564010102000101037461670201086974656d5f746167106d696e65",
         "63726166743a706c616e6b73feff030201046e616d650f6d696e6563726166743a73746f6e650a02",
         "0102010000bdc7f7fc0f0a0000000000000000000000000000000000000000000000000000076675",
-        "726e61636501010200ac0200000000000000000001",
+        "726e61636501010200ac0200000000",
+        "01017301046e616d650f6d696e6563726166743a73746f6e65feff0302",
+        "01046e616d650f6d696e6563726166743a73746f6e650a0200feff0300",
+        "02010000bdc7f7fc0f0a00000000000000000000",
+        "0162050000000001",
     );
     let mut out = BytesMut::new();
     GamePacket::CraftingData(Arc::new(data)).encode(&mut out)?;

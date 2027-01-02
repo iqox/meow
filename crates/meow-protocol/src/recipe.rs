@@ -9,7 +9,8 @@ const DESCRIPTOR_NAMED: u32 = 1;
 const DESCRIPTOR_ITEM: &str = "name";
 const DESCRIPTOR_TAG: &str = "item_tag";
 const UNLOCK_ALWAYS: i32 = 1;
-const UNUSED_RECIPE_LISTS: usize = 9;
+const UNUSED_LISTS_BEFORE_SMITHING: usize = 4;
+const UNUSED_LISTS_AFTER_SMITHING: usize = 4;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecipeIngredient {
@@ -36,9 +37,21 @@ pub struct CraftingRecipe {
     pub priority: i32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SmithingRecipe {
+    pub network_id: u32,
+    pub name: String,
+    pub template: RecipeIngredient,
+    pub base: RecipeIngredient,
+    pub addition: RecipeIngredient,
+    pub result: ItemStack,
+    pub block: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CraftingData {
     pub recipes: Vec<CraftingRecipe>,
+    pub smithing: Vec<SmithingRecipe>,
     pub shield_runtime_id: i32,
 }
 
@@ -54,7 +67,20 @@ pub(crate) fn write_crafting_data(
             write_recipe(writer, recipe, data.shield_runtime_id)?;
         }
     }
-    for _ in 0..UNUSED_RECIPE_LISTS {
+    for _ in 0..UNUSED_LISTS_BEFORE_SMITHING {
+        writer.write_var_u32(0);
+    }
+    write_len(writer, data.smithing.len())?;
+    for recipe in &data.smithing {
+        writer.write_str(&recipe.name)?;
+        for ingredient in [&recipe.template, &recipe.base, &recipe.addition] {
+            write_ingredient(writer, ingredient)?;
+        }
+        write_item_stack(writer, &recipe.result, data.shield_runtime_id)?;
+        writer.write_str(&recipe.block)?;
+        writer.write_var_u32(recipe.network_id);
+    }
+    for _ in 0..UNUSED_LISTS_AFTER_SMITHING {
         writer.write_var_u32(0);
     }
     writer.write_bool(true);

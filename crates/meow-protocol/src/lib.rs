@@ -177,14 +177,16 @@ pub use inventory::{
     CONTAINER_CRAFTING_INPUT, CONTAINER_CREATED_OUTPUT, CONTAINER_CURSOR,
     CONTAINER_ENCHANTING_INPUT, CONTAINER_ENCHANTING_MATERIAL, CONTAINER_FURNACE_FUEL,
     CONTAINER_FURNACE_INGREDIENT, CONTAINER_FURNACE_RESULT, CONTAINER_HOTBAR, CONTAINER_INVENTORY,
-    CONTAINER_LEVEL_ENTITY, CONTAINER_OFFHAND, CONTAINER_SHULKER_BOX, CONTAINER_SMOKER_INGREDIENT,
+    CONTAINER_LEVEL_ENTITY, CONTAINER_OFFHAND, CONTAINER_SHULKER_BOX, CONTAINER_SMITHING_INPUT,
+    CONTAINER_SMITHING_MATERIAL, CONTAINER_SMITHING_TEMPLATE, CONTAINER_SMOKER_INGREDIENT,
     CONTAINER_TYPE_ANVIL, CONTAINER_TYPE_BLAST_FURNACE, CONTAINER_TYPE_CHEST,
     CONTAINER_TYPE_CRAFTING_TABLE, CONTAINER_TYPE_ENCHANTING_TABLE, CONTAINER_TYPE_FURNACE,
-    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMOKER, ContainerClose, ContainerOpen,
-    ContainerSetData, ContainerSlots, EnchantOption, HeldItem, INTERACT_OPEN_INVENTORY, Interact,
-    InventoryContent, InventorySlot, ItemInstance, MAX_FILTER_STRING_BYTES, MAX_FILTER_STRINGS,
-    MAX_ITEM_IDENTIFIER_BYTES, MAX_STACK_ACTIONS, MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS,
-    MobEquipment, SlotInfo, SlotRef, StackAction, StackOutcome, StackRequest, StackResponse,
+    CONTAINER_TYPE_INVENTORY, CONTAINER_TYPE_SMITHING_TABLE, CONTAINER_TYPE_SMOKER, ContainerClose,
+    ContainerOpen, ContainerSetData, ContainerSlots, EnchantOption, HeldItem,
+    INTERACT_OPEN_INVENTORY, Interact, InventoryContent, InventorySlot, ItemInstance,
+    MAX_FILTER_STRING_BYTES, MAX_FILTER_STRINGS, MAX_ITEM_IDENTIFIER_BYTES, MAX_STACK_ACTIONS,
+    MAX_STACK_ACTIONS_PER_PACKET, MAX_STACK_REQUESTS, MobEquipment, SlotInfo, SlotRef, StackAction,
+    StackOutcome, StackRequest, StackResponse,
 };
 pub use item::{
     Armour, ArmourTable, BlockEntry, BlockPalette, BlockState, CollisionBox, CollisionShapes,
@@ -213,7 +215,7 @@ pub use player::{
     MobArmourEquipment, MoveActorAbsolute, PLAYER_LIST_COLOUR, PlayerList, PlayerListEntry,
     RemoveActor, rotation_byte,
 };
-pub use recipe::{CraftingData, CraftingRecipe, RecipeIngredient, RecipeShape};
+pub use recipe::{CraftingData, CraftingRecipe, RecipeIngredient, RecipeShape, SmithingRecipe};
 pub use skin::{
     ClientControls, DevicePlatform, MAX_ANIMATION_TYPE, MAX_EXPRESSION_TYPE, MAX_PERSONA_PIECES,
     MAX_PIECE_TINTS, MAX_SKIN_ANIMATIONS, MAX_SKIN_SIDE, PersonaPiece, PieceTint, Skin,

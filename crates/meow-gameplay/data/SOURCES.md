@@ -4,6 +4,8 @@
 
 `tags.txt` (SHA-256 `f45764da72d7af359dfa9981c9a3fcb96dabcc8272c989f071b717a1870d43fd`) holds the eleven tags those recipes use. The membership comes from `ItemStack.getTags()` on the same official server and agrees with the previous Dragonfly table.
 
+The twelve netherite upgrades of the smithing table, in `src/crafting.rs`, follow the recipe table of the same Dragonfly commit named below.
+
 A line of `recipes.txt` is the name, the priority, the size (`any` when the order does not matter), the ingredients, `>`, and the results with their count. `-` is an empty place, `#` starts a tag, and `=` gives the metadata of an item that has several variants. After the result count, `@` introduces the result's network NBT in hexadecimal. The hashes are of the files with Unix line endings.
 
 `smelting.txt` (SHA-256 `eb7a1de974dd30de345114a672e3344f0b293ed9676fd30a340143680008c068`) comes from the official CraftingData furnace, blast furnace, and smoker entries. The charcoal recipe uses the official `logs_that_burn` tag. It is expanded to forty items using `ItemStack.getTags()`, with redundant entries merged. The result agrees with all 234 lines of the prior Cloudburst conversion.
