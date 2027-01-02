@@ -205,12 +205,10 @@ fn ender_chest_and_inventory_are_saved_together_when_stopping_with_the_window_op
     let new_player = stored(&after.players[0]);
     assert_eq!(old_player.key, new_player.key);
     for player_saved_first in [false, true] {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join(format!(
-                "ender-save-{}-{player_saved_first}",
-                std::process::id()
-            ));
+        let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+            "ender-save-{}-{player_saved_first}",
+            std::process::id()
+        ));
         let open = || {
             Storage::open(
                 &folder,
