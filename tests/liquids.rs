@@ -855,3 +855,29 @@ fn broken_ice_leaves_water_only_when_something_holds_it_and_without_silk_touch()
         rig.server.ticks(60);
     }
 }
+
+#[test]
+fn a_bucket_used_on_a_cauldron_does_not_pour_or_scoop_beside_it() {
+    let mut rig = Rig::new(GameMode::Survival);
+    let ana = rig.ana();
+    let cauldron = [2, GROUND + 1, 0];
+    let above = [2, GROUND + 2, 0];
+    rig.set_block(cauldron, "cauldron");
+    for (given, left) in [
+        ("water_bucket", "bucket"),
+        ("bucket", "water_bucket"),
+        ("lava_bucket", "bucket"),
+        ("bucket", "lava_bucket"),
+    ] {
+        rig.server.console("clear Ana");
+        assert!(rig.server.hold(ana, given, 1));
+        rig.server.ticks(10);
+        rig.server.click_block(ana, cauldron);
+        rig.server.ticks(5);
+        assert_eq!(rig.server.block_at(above), Some("minecraft:air"), "{given}");
+        let left = rig.server.level().item(left, 1).unwrap().network_id;
+        let held = rig.server.player(ana).unwrap().inventory().held().cloned();
+        assert_eq!(held.map(|held| held.network_id), Some(left), "{given}");
+        rig.server.ticks(60);
+    }
+}

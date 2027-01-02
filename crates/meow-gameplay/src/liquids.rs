@@ -146,6 +146,9 @@ impl Module for Liquids {
     }
 
     fn clicked(&mut self, level: &mut Control<'_, Self>, id: PlayerId, click: Click) {
+        if click.is_answered {
+            return;
+        }
         let shared: &Level = level;
         let held = shared
             .player(id)
