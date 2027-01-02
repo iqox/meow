@@ -10,12 +10,12 @@ use meow_protocol::{
 };
 use meow_world::{MIN_Y, World, column_position};
 
-use crate::block_drops::picked_item;
 use crate::container::filled_box;
+use crate::flower_pot::{FLOWER_POT, plant_in};
 use crate::frame::{framed_stack, is_frame};
 use crate::inventory::same_item;
-use crate::record::{RecordError, stored_block};
-use crate::stored_item::{StoredStack, item_named, known_items, read_stored, write_item};
+use crate::record::RecordError;
+use crate::stored_item::{StoredStack, known_items, read_stored, write_item};
 
 pub const MAX_DROPPED_ITEMS_PER_CHUNK: usize = 256;
 pub const FIRST_DROPPED_ITEM_ID: u64 = 1 << 32;
@@ -477,24 +477,8 @@ impl DroppedItems {
                     .into_iter()
                     .collect()
             }
-            Some(data) if state.is_some_and(|state| state.name == "minecraft:flower_pot") => {
-                match data.get("PlantBlock") {
-                    Some(plant) => {
-                        let (name, states) = stored_block(plant).ok()?;
-                        let catalog = &self.catalog;
-                        let item = catalog.blocks.hash(name, states).and_then(|block| {
-                            picked_item(&catalog.blocks, &catalog.mining, &catalog.creative, block)
-                        });
-                        vec![item.or_else(|| item_named(name, catalog))?]
-                    }
-                    None if data
-                        .get("item")
-                        .is_some_and(|item| item.as_i16() != Some(0)) =>
-                    {
-                        return None;
-                    }
-                    None => Vec::new(),
-                }
+            Some(data) if state.is_some_and(|state| state.name == FLOWER_POT) => {
+                plant_in(data, &self.catalog)?.into_iter().collect()
             }
             Some(data) => known_items(data, &self.catalog)?,
             None => Vec::new(),

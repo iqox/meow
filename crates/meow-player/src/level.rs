@@ -68,6 +68,7 @@ mod admission;
 mod atlas;
 mod attack;
 mod blocks;
+pub(crate) use blocks::with_block_property;
 mod camera;
 mod control;
 mod copies;

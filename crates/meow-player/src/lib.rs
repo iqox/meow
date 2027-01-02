@@ -26,6 +26,7 @@ mod fact;
 mod fall;
 mod falling;
 mod firework;
+mod flower_pot;
 mod form;
 mod frame;
 mod furnace;

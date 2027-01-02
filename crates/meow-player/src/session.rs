@@ -55,6 +55,7 @@ use crate::effect::{ActiveEffect, Effect, Effects, LONGEST_EFFECT_TICKS, effect_
 use crate::experience::Experience;
 use crate::fact::{Click, Fact};
 use crate::fall::{Fall, is_held, softness};
+use crate::flower_pot::{FLOWER_POT, PLANT, plant_block, plant_in, showing_plant};
 use crate::frame::{framed, framed_stack, is_frame, showing, turned, with_framed};
 use crate::furnace::Heat;
 use crate::health::{DEFAULT_MAX_HEALTH, Health};
@@ -3081,6 +3082,7 @@ impl PlaySession {
                     || self.use_sign(world, around, use_item, out)
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
+                    || self.use_flower_pot(world, dropped, around, use_item, out)
                     || self.use_block(world, around, use_item, out)
                     || self.fill_bottle(world, dropped, around, use_item, out);
                 if let Some(Fact::Clicked(click)) = click.and_then(|at| self.facts.get_mut(at)) {
@@ -3428,6 +3430,100 @@ impl PlaySession {
         self.last_use = Some((position, TICKS_BETWEEN_USES));
         self.tell_framed(position, WORLD_EVENT_FRAME_EMPTIED);
         dropped.apply_scatter(position, plan);
+        Some(())
+    }
+
+    fn use_flower_pot(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let position = use_item.position;
+        let Some(block) = world
+            .block(position)
+            .filter(|block| self.has_name(*block, FLOWER_POT))
+        else {
+            return false;
+        };
+        if (self.pose.sneaking && self.inventory.held().is_some())
+            || self.game_mode == GameMode::Spectator
+        {
+            return false;
+        }
+        if !self.is_repeated(use_item) && self.within_reach(position) && self.can_edit_blocks() {
+            self.last_use = Some((position, TICKS_BETWEEN_USES));
+            if around.allows(self, world, Attempt::Use(position))
+                && self
+                    .change_plant(world, dropped, position, block, out)
+                    .is_some()
+            {
+                self.facts.push(Fact::Used(position));
+            }
+        }
+        send_block(world, position, out);
+        if let Some(beside) = neighbour(position, use_item.face) {
+            send_block(world, beside, out);
+        }
+        self.push_slot(self.inventory.held_slot(), out);
+        true
+    }
+
+    fn change_plant(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        position: [i32; 3],
+        block: u32,
+        out: &mut Vec<GamePacket>,
+    ) -> Option<()> {
+        let data = match world.block_data(position) {
+            Some(data) => NbtTag::clone(data),
+            None => new_block_data(FLOWER_POT)?,
+        };
+        let present = plant_in(&data, &self.catalog)?;
+        let plant = self
+            .inventory
+            .held()
+            .and_then(|item| plant_block(&self.blocks, item));
+        let NbtTag::Compound(mut fields) = data else {
+            return None;
+        };
+        let shown = showing_plant(&self.blocks, block, present.is_none())?;
+        if let Some(item) = present {
+            if plant.is_some() {
+                return None;
+            }
+            let fits = self.inventory.has_room_for_some(&item);
+            let spill = if fits {
+                None
+            } else {
+                Some(dropped.plan_scatter(world, position, std::iter::once(&item))?)
+            };
+            fields.remove(PLANT);
+            world
+                .set_block_data(position, NbtTag::Compound(fields))
+                .ok()?;
+            if let Some(plan) = spill {
+                dropped.apply_scatter(position, plan);
+            } else {
+                self.pick_up(&item, out);
+            }
+        } else {
+            let plant = plant?;
+            self.inventory
+                .held()
+                .filter(|held| held.lock_mode().is_none())?;
+            fields.insert(PLANT.to_owned(), plant);
+            world
+                .set_block_data(position, NbtTag::Compound(fields))
+                .ok()?;
+            self.inventory.spend_held();
+        }
+        self.write_block(world, position, shown);
+        self.changed.push(position);
         Some(())
     }
 
@@ -4113,7 +4209,10 @@ impl PlaySession {
             let chunk = column_position(position);
             let mut reserved = BTreeMap::<_, usize>::new();
             for &part in parts.iter().skip(1) {
-                if world.block(part).is_some_and(|block| self.is_frame(block)) {
+                if world
+                    .block(part)
+                    .is_some_and(|block| self.is_frame(block) || self.has_name(block, FLOWER_POT))
+                {
                     let Some(stacks) = dropped.contents_to_scatter(world, part) else {
                         send_block(world, position, out);
                         return;
@@ -4476,15 +4575,19 @@ impl PlaySession {
                     self.write_block(world, position, connected)
                 } else {
                     let data = world.block_data(position);
-                    let framed = data.filter(|_| self.is_frame(block));
-                    let framed = framed.map(|data| framed_stack(data, &self.catalog));
-                    let Ok(framed) = framed.transpose() else {
+                    let contents = if self.is_frame(block) {
+                        data.map_or(Some(None), |data| framed_stack(data, &self.catalog).ok())
+                    } else if self.has_name(block, FLOWER_POT) {
+                        data.map_or(Some(None), |data| plant_in(data, &self.catalog))
+                    } else {
+                        Some(None)
+                    };
+                    let Some(contents) = contents else {
                         continue;
                     };
                     let fallen = self.replace_block(world, position, air);
                     if fallen.is_some() {
-                        self.spilled
-                            .extend(framed.flatten().map(|stack| (position, stack)));
+                        self.spilled.extend(contents.map(|stack| (position, stack)));
                     }
                     let is_whole = !are_halves(&self.blocks, removed, block);
                     self.fallen

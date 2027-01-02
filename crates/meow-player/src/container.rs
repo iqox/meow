@@ -910,12 +910,16 @@ pub(crate) fn separate_chest(world: &mut World, position: [i32; 3]) -> bool {
 pub(crate) fn new_block_data(name: &str) -> Option<NbtTag> {
     let kind = ContainerKind::named(name).filter(|kind| kind.station().is_none());
     let kind = kind.map(ContainerKind::id);
-    kind.or((name == "minecraft:enchanting_table").then_some("EnchantTable"))
-        .map(empty_data)
-        .or_else(|| new_sign_data(name))
-        .or_else(|| frame_data(name))
-        .or_else(|| (name == BED).then(|| bed_data(0)))
-        .or_else(|| is_skull(name).then(|| skull_data(0.0)))
+    kind.or(match name {
+        "minecraft:enchanting_table" => Some("EnchantTable"),
+        crate::flower_pot::FLOWER_POT => Some("FlowerPot"),
+        _ => None,
+    })
+    .map(empty_data)
+    .or_else(|| new_sign_data(name))
+    .or_else(|| frame_data(name))
+    .or_else(|| (name == BED).then(|| bed_data(0)))
+    .or_else(|| is_skull(name).then(|| skull_data(0.0)))
 }
 
 pub(crate) fn name_container(
