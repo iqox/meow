@@ -103,6 +103,7 @@ pub const SNEAKING_HEIGHT: f32 = 1.49;
 pub const LOW_POSE_HEIGHT: f32 = 0.6;
 pub const MAX_MOVE_DISTANCE: f32 = 15.0;
 const FLAMES: [&str; 2] = ["minecraft:fire", "minecraft:soul_fire"];
+const BELL: &str = "minecraft:bell";
 const ELYTRA: &str = "minecraft:elytra";
 const ELYTRA_ARMOUR_SLOT: usize = 1;
 const BASE_WATER_SPEED: f32 = 0.02;
@@ -216,6 +217,10 @@ pub enum BlockEffect {
         position: [i32; 3],
         event: i32,
     },
+    Bell {
+        position: [i32; 3],
+        direction: i32,
+    },
 }
 
 impl BlockEffect {
@@ -229,6 +234,7 @@ impl BlockEffect {
             | Self::Cracking { position, .. }
             | Self::Mended { position }
             | Self::Framed { position, .. }
+            | Self::Bell { position, .. }
             | Self::Hit { position, .. } => position,
         }
     }
@@ -295,6 +301,32 @@ impl BlockEffect {
                 position: position.map(|axis| axis as f32 + 0.5),
                 data: 0,
             }),
+            Self::Bell {
+                position,
+                direction,
+            } => {
+                let [x, y, z] = position;
+                let fields = [
+                    ("id", NbtTag::String("Bell".to_owned())),
+                    ("x", NbtTag::Int(x)),
+                    ("y", NbtTag::Int(y)),
+                    ("z", NbtTag::Int(z)),
+                    ("Ringing", NbtTag::Byte(1)),
+                    ("Direction", NbtTag::Int(direction)),
+                    ("Ticks", NbtTag::Int(0)),
+                ];
+                let data =
+                    NbtTag::Compound(fields.map(|(key, value)| (key.to_owned(), value)).into());
+                return vec![
+                    GamePacket::BlockActorData(BlockActorData { position, data }),
+                    GamePacket::WorldSound(WorldSound {
+                        sound: "block.bell.hit",
+                        position: position.map(|axis| axis as f32 + 0.5),
+                        data: -1,
+                        is_from_player: false,
+                    }),
+                ];
+            }
             Self::Hit {
                 position,
                 block,
@@ -3086,6 +3118,7 @@ impl PlaySession {
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
                     || self.use_item_holding_block(world, dropped, around, use_item, out)
+                    || self.use_bell(world, around, use_item, out)
                     || self.use_block(world, around, use_item, out)
                     || self.fill_bottle(world, dropped, around, use_item, out);
                 if let Some(Fact::Clicked(click)) = click.and_then(|at| self.facts.get_mut(at)) {
@@ -3580,6 +3613,61 @@ impl PlaySession {
         Some(())
     }
 
+    fn use_bell(
+        &mut self,
+        world: &World,
+        around: &mut dyn Surroundings,
+        use_item: &UseItem,
+        out: &mut Vec<GamePacket>,
+    ) -> bool {
+        let position = use_item.position;
+        if !self.is_bell_at(world, position)
+            || (self.pose.sneaking && self.inventory.held().is_some())
+            || self.game_mode == GameMode::Spectator
+        {
+            return false;
+        }
+        if !self.is_repeated(use_item) {
+            self.ring_bell(world, around, position, use_item.face);
+        }
+        if let Some(beside) = neighbour(position, use_item.face) {
+            send_block(world, beside, out);
+        }
+        true
+    }
+
+    fn is_bell_at(&self, world: &World, position: [i32; 3]) -> bool {
+        world
+            .block(position)
+            .is_some_and(|block| self.has_name(block, BELL))
+    }
+
+    fn ring_bell(
+        &mut self,
+        world: &World,
+        around: &mut dyn Surroundings,
+        position: [i32; 3],
+        face: u8,
+    ) {
+        if !self.within_reach(position)
+            || self.game_mode == GameMode::Spectator
+            || self.last_use.is_some_and(|(last, _)| last == position)
+        {
+            return;
+        }
+        self.last_use = Some((position, TICKS_BETWEEN_USES));
+        if around.allows(self, world, Attempt::Use(position)) {
+            let direction = Direction::from_face(face)
+                .unwrap_or_else(|| Direction::from_yaw(self.rotation[1]).opposite())
+                .quarter();
+            self.effects.push(BlockEffect::Bell {
+                position,
+                direction,
+            });
+            self.facts.push(Fact::Used(position));
+        }
+    }
+
     fn use_block(
         &mut self,
         world: &mut World,
@@ -3997,6 +4085,11 @@ impl PlaySession {
             BLOCK_ACTION_START_BREAK | BLOCK_ACTION_CONTINUE_DESTROY => {
                 self.swung = true;
                 let face = u8::try_from(action.face).unwrap_or(u8::MAX);
+                if action.action == BLOCK_ACTION_START_BREAK
+                    && self.is_bell_at(world, action.position)
+                {
+                    self.ring_bell(world, around, action.position, face);
+                }
                 self.start_break(world, dropped, around, action.position, face, out);
             }
             BLOCK_ACTION_PREDICT_DESTROY => {
