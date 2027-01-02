@@ -36,6 +36,7 @@ mod hit;
 mod hunger;
 mod interaction;
 mod inventory;
+mod jukebox;
 mod level;
 mod map_picture;
 mod memory_ledger;

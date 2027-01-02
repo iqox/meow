@@ -66,6 +66,9 @@ use crate::inventory::{
     ARMOUR_SLOTS, ContainerItems, ContainerSlot, GRID_SLOTS, InventoryItems, ItemPlace,
     PlayerInventory,
 };
+use crate::jukebox::{
+    JUKEBOX, RECORD_ITEM, has_record, music, record_in, record_sound, stop_music,
+};
 use crate::level::chunk_of;
 use crate::menu_window::{MenuWindow, clicked_slot};
 use crate::mining::{
@@ -3082,7 +3085,7 @@ impl PlaySession {
                     || self.use_sign(world, around, use_item, out)
                     || self.use_told_block(world, around, use_item, out)
                     || self.use_frame(world, around, use_item, out)
-                    || self.use_flower_pot(world, dropped, around, use_item, out)
+                    || self.use_item_holding_block(world, dropped, around, use_item, out)
                     || self.use_block(world, around, use_item, out)
                     || self.fill_bottle(world, dropped, around, use_item, out);
                 if let Some(Fact::Clicked(click)) = click.and_then(|at| self.facts.get_mut(at)) {
@@ -3433,7 +3436,7 @@ impl PlaySession {
         Some(())
     }
 
-    fn use_flower_pot(
+    fn use_item_holding_block(
         &mut self,
         world: &mut World,
         dropped: &mut DroppedItems,
@@ -3444,7 +3447,7 @@ impl PlaySession {
         let position = use_item.position;
         let Some(block) = world
             .block(position)
-            .filter(|block| self.has_name(*block, FLOWER_POT))
+            .filter(|block| self.has_name(*block, FLOWER_POT) || self.has_name(*block, JUKEBOX))
         else {
             return false;
         };
@@ -3455,12 +3458,15 @@ impl PlaySession {
         }
         if !self.is_repeated(use_item) && self.within_reach(position) && self.can_edit_blocks() {
             self.last_use = Some((position, TICKS_BETWEEN_USES));
-            if around.allows(self, world, Attempt::Use(position))
-                && self
-                    .change_plant(world, dropped, position, block, out)
-                    .is_some()
-            {
-                self.facts.push(Fact::Used(position));
+            if around.allows(self, world, Attempt::Use(position)) {
+                let changed = if self.has_name(block, JUKEBOX) {
+                    self.change_record(world, dropped, position)
+                } else {
+                    self.change_plant(world, dropped, position, block, out)
+                };
+                if changed.is_some() {
+                    self.facts.push(Fact::Used(position));
+                }
             }
         }
         send_block(world, position, out);
@@ -3523,6 +3529,53 @@ impl PlaySession {
             self.inventory.spend_held();
         }
         self.write_block(world, position, shown);
+        self.changed.push(position);
+        Some(())
+    }
+
+    fn change_record(
+        &mut self,
+        world: &mut World,
+        dropped: &mut DroppedItems,
+        position: [i32; 3],
+    ) -> Option<()> {
+        let data = match world.block_data(position) {
+            Some(data) => NbtTag::clone(data),
+            None => new_block_data(JUKEBOX)?,
+        };
+        let record = record_in(&data, &self.catalog)?;
+        let NbtTag::Compound(mut fields) = data else {
+            return None;
+        };
+        if let Some(item) = record {
+            let above = neighbour(position, 1)?;
+            let plan = dropped.plan_scatter(world, above, std::iter::once(&item))?;
+            fields.remove(RECORD_ITEM);
+            world
+                .set_block_data(position, NbtTag::Compound(fields))
+                .ok()?;
+            dropped.apply_scatter(above, plan);
+            self.effects.push(stop_music(position));
+        } else {
+            let sound = record_sound(self.held_name()?)?;
+            let held = self
+                .inventory
+                .held()
+                .filter(|item| item.lock_mode().is_none())?;
+            let item = ItemStack {
+                count: 1,
+                ..held.clone()
+            };
+            fields.insert(
+                RECORD_ITEM.to_owned(),
+                write_item(&item, &self.catalog).ok()?,
+            );
+            world
+                .set_block_data(position, NbtTag::Compound(fields))
+                .ok()?;
+            self.inventory.spend_held();
+            self.effects.push(music(position, sound));
+        }
         self.changed.push(position);
         Some(())
     }
@@ -4621,12 +4674,17 @@ impl PlaySession {
         if previous == block {
             return None;
         }
-        let written = if name(previous) == name(block) {
+        let stops_music = self.has_name(previous, JUKEBOX) && has_record(world, position);
+        let same_kind = name(previous) == name(block);
+        let written = if same_kind {
             world.set_state(position, block)
         } else {
             world.set(position, block)
         };
         written.ok()?;
+        if stops_music && !same_kind {
+            self.effects.push(stop_music(position));
+        }
         if world.block_data(position).is_none() {
             self.add_block_data(world, position, block);
         }

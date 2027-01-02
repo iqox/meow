@@ -913,6 +913,7 @@ pub(crate) fn new_block_data(name: &str) -> Option<NbtTag> {
     kind.or(match name {
         "minecraft:enchanting_table" => Some("EnchantTable"),
         crate::flower_pot::FLOWER_POT => Some("FlowerPot"),
+        crate::jukebox::JUKEBOX => Some("Jukebox"),
         _ => None,
     })
     .map(empty_data)

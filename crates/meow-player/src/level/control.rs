@@ -1691,8 +1691,13 @@ impl Level {
         data: Option<NbtTag>,
     ) -> Result<(), EditError> {
         let chest = partner(&self.catalog.blocks, &self.world, position);
+        let stops_music = crate::jukebox::has_record(&self.world, position);
         self.world.drain(position)?;
         self.world.set(position, block)?;
+        if stops_music {
+            self.effects
+                .push((None, crate::jukebox::stop_music(position)));
+        }
         match data {
             Some(data) => self.world.set_block_data(position, data)?,
             None => self.world.clear_block_data(position)?,
@@ -1838,12 +1843,16 @@ impl Level {
             };
             let chunk = column_position(part);
             let used = reserved.get(&chunk).copied().unwrap_or_default();
+            let stops_music = crate::jukebox::has_record(&self.world, part);
             if !self.world.is_editable(chunk)
                 || contents.len() > self.dropped.room(&self.world, chunk).saturating_sub(used)
                 || self.world.drain(part).is_err()
                 || self.world.set(part, air).is_err()
             {
                 continue;
+            }
+            if stops_music {
+                self.effects.push((None, crate::jukebox::stop_music(part)));
             }
             self.record_change(part, None);
             self.containers.forget(&mut self.world, part);
